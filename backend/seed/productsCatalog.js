@@ -92,8 +92,12 @@ export const PRODUCTS_CATALOG = [
     rating: 4.7,
     categoryIndex: 1,
     subCategoryIndex: 2,
-    specs: laptop("Apple", "32GB", "M3 Max", "1TB", "Apple", "16.2"),
-    colors: [{ name: "Space Gray", code: "#4d4d4d" }],
+    // Cau hinh goc 36GB / 1TB; cac cau hinh RAM x SSD khac nam o SEED_VARIANTS (seed/index.js)
+    specs: laptop("Apple", "36GB", "M3 Max", "1TB", "Apple", "16.2"),
+    colors: [
+      { name: "Space Black", code: "#2e2e30" },
+      { name: "Silver", code: "#c7c8ca" },
+    ],
   },
   {
     name: "Dell XPS 15",
