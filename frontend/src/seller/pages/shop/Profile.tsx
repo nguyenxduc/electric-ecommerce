@@ -5,6 +5,7 @@ import { apiErrorMessage } from '../../../lib/apiError'
 import { BadgeCheck, Clock, Ban, CircleSlash, Store } from 'lucide-react'
 import { getMyShop, updateMyShop } from '../../../client/services/shopService'
 import { updateShopSettings, uploadShopImages } from '../../services/sellerService'
+import { usdToVnd, vndToUsd } from '../../../client/utils/formatMoney'
 
 type Picked = { file: File; url: string } | null
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -87,12 +88,12 @@ export default function SellerShopProfile() {
       setAddress(shop.address || '')
       setShippingFee(
         shop.shipping_fee_override != null
-          ? String(shop.shipping_fee_override)
+          ? String(usdToVnd(shop.shipping_fee_override))
           : ''
       )
       setFreeShippingThreshold(
         shop.free_shipping_threshold_override != null
-          ? String(shop.free_shipping_threshold_override)
+          ? String(usdToVnd(shop.free_shipping_threshold_override))
           : ''
       )
     }
@@ -107,8 +108,9 @@ export default function SellerShopProfile() {
         contact_email: contactEmail,
         contact_phone: contactPhone,
         address,
-        shipping_fee_override: shippingFee,
-        free_shipping_threshold_override: freeShippingThreshold
+        shipping_fee_override: shippingFee === '' ? '' : String(vndToUsd(shippingFee)),
+        free_shipping_threshold_override:
+          freeShippingThreshold === '' ? '' : String(vndToUsd(freeShippingThreshold))
       })
       if (logo || banner) {
         // Thong tin da luu; anh loi (vd. Cloudinary chua cau hinh) chi bao rieng
@@ -314,7 +316,7 @@ export default function SellerShopProfile() {
         <div className="grid md:grid-cols-2 gap-4 border-t pt-4">
           <div>
             <label className="block text-sm font-medium mb-1">
-              Shipping fee (USD)
+              Shipping fee (₫)
             </label>
             <input
               type="number"
@@ -331,7 +333,7 @@ export default function SellerShopProfile() {
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">
-              Free shipping from (USD)
+              Free shipping from (₫)
             </label>
             <input
               type="number"

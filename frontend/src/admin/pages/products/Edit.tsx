@@ -20,6 +20,7 @@ import {
   variantsTotal
 } from './variantsUtil'
 import { SpecDetailEntry, SpecEntry } from '../../types'
+import { usdToVnd, vndToUsd } from '../../../client/utils/formatMoney'
 
 // Mot dong thong so chi tiet tren form; group rong = dong phang {label, value}
 type SpecDetailRow = { group: string; label: string; value: string }
@@ -158,12 +159,12 @@ export default function AdminProductEdit({
       const p = data.data
       setName(p.name)
       setDescription(p.description ?? '')
-      setPrice(Number(p.price))
+      setPrice(usdToVnd(p.price))
       // discount tra ve da la gia flash khi flash dang chay; form phai sua discount thuong
-      setDiscount(Number(p.flash_sale?.original_discount ?? p.discount ?? 0))
+      setDiscount(usdToVnd(p.flash_sale?.original_discount ?? p.discount ?? 0))
       // flash da het han thi de trong, khong chan luu
       const flashLive = !!p.flash_ends_at && new Date(p.flash_ends_at).getTime() > Date.now()
-      setFlashDiscount(flashLive && p.flash_discount ? Number(p.flash_discount) : '')
+      setFlashDiscount(flashLive && p.flash_discount ? usdToVnd(p.flash_discount) : '')
       setFlashStart(flashLive ? toLocalInput(p.flash_starts_at) : '')
       setFlashEnd(flashLive ? toLocalInput(p.flash_ends_at) : '')
       setStock(Number(p.quantity || 0))
@@ -272,8 +273,8 @@ export default function AdminProductEdit({
     const payload = {
       name: name.trim(),
       description,
-      price: Number(price),
-      discount: Number(discount || 0),
+      price: vndToUsd(price),
+      discount: vndToUsd(discount || 0),
       quantity: derivedStock ?? Number(stock),
       weight_grams: weightGrams || undefined,
       category_id: Number(categoryId),
@@ -297,7 +298,7 @@ export default function AdminProductEdit({
           ...payload,
           sub_category_id: subCategoryId === '' ? null : Number(subCategoryId),
           // '' = xoa flash sale
-          flash_discount: flashDiscount === '' ? '' : Number(flashDiscount),
+          flash_discount: flashDiscount === '' ? '' : vndToUsd(flashDiscount),
           flash_starts_at: flashDiscount === '' ? '' : new Date(flashStart).toISOString(),
           flash_ends_at: flashDiscount === '' ? '' : new Date(flashEnd).toISOString(),
           variants: variantsPayload // full set; missing ones are removed
@@ -416,7 +417,7 @@ export default function AdminProductEdit({
                   ))}
                 </select>
               </Field>
-              <Field label="Product Price" required error={errors.price}>
+              <Field label="Product price (₫)" required error={errors.price}>
                 <input
                   id="pf-price"
                   type="number"
@@ -429,7 +430,7 @@ export default function AdminProductEdit({
                   }}
                 />
               </Field>
-              <Field label="Discount (amount off price)" error={errors.discount}>
+              <Field label="Discount (₫ off price)" error={errors.discount}>
                 <input
                   id="pf-discount"
                   type="number"
@@ -449,7 +450,7 @@ export default function AdminProductEdit({
                       <input
                         type="number"
                         min={0}
-                        placeholder="Flash discount (amount)"
+                        placeholder="Flash discount (₫)"
                         aria-label="Flash discount"
                         className={inputCls(errors.flash)}
                         value={flashDiscount}

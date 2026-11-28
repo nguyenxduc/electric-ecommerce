@@ -9,3 +9,10 @@ export const formatPrice = (value: number | string | null | undefined) => {
   if (!Number.isFinite(n)) return '—'
   return `₫${Math.round(n * USD_TO_VND_RATE).toLocaleString('vi-VN')}`
 }
+
+// Form seller/admin nhap VND; DB luu USD Decimal(10,2) nen gia lam tron toi boi so
+// cua 250₫ (ty gia 25000). Gia chan nghin giu nguyen khi tai lai.
+export const usdToVnd = (usd: number | string | null | undefined) =>
+  Math.round(Number(usd || 0) * USD_TO_VND_RATE)
+export const vndToUsd = (vnd: number | string | null | undefined) =>
+  Math.round((Number(vnd || 0) / USD_TO_VND_RATE) * 100) / 100

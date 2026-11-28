@@ -70,7 +70,7 @@ export default function VariantsEditor({
       <p className="text-xs text-gray-500 mb-3">
         Add options (e.g. Color: Black, White) and generate every combination,
         or add rows manually with attributes as key=value pairs (color=Black,
-        storage=256GB). Price delta is added to the base price (USD).
+        storage=256GB). Price delta (₫) is added to the base price.
         {rows.length > 0 &&
           ` Total stock = sum of variants (${variantsTotal(rows)}).`}
       </p>

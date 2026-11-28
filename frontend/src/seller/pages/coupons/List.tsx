@@ -13,6 +13,7 @@ import {
 import ConfirmModal from '../../../client/components/common/ConfirmModal'
 import CouponStatusChip from '../../../client/components/common/CouponStatusChip'
 import { formatPrice } from '../../../client/utils/formatMoney'
+import { usdToVnd, vndToUsd } from '../../../client/utils/formatMoney'
 
 type FormState = {
   code: string
@@ -45,9 +46,9 @@ const toForm = (c: ShopCoupon): FormState => ({
   code: c.code,
   description: c.description ?? '',
   discount_type: c.discount_type,
-  discount_value: String(Number(c.discount_value)),
-  min_order: c.min_order != null ? String(Number(c.min_order)) : '',
-  max_discount: c.max_discount != null ? String(Number(c.max_discount)) : '',
+  discount_value: String(c.discount_type === 'percent' ? Number(c.discount_value) : usdToVnd(c.discount_value)),
+  min_order: c.min_order != null ? String(usdToVnd(c.min_order)) : '',
+  max_discount: c.max_discount != null ? String(usdToVnd(c.max_discount)) : '',
   usage_limit: c.usage_limit != null ? String(c.usage_limit) : '',
   per_user_limit: c.per_user_limit != null ? String(c.per_user_limit) : '',
   starts_at: toInputDate(c.starts_at),
@@ -57,9 +58,9 @@ const toForm = (c: ShopCoupon): FormState => ({
 const toPayload = (f: FormState) => ({
   description: f.description.trim(),
   discount_type: f.discount_type,
-  discount_value: Number(f.discount_value),
-  min_order: f.min_order ? Number(f.min_order) : null,
-  max_discount: f.discount_type === 'percent' && f.max_discount ? Number(f.max_discount) : null,
+  discount_value: f.discount_type === 'percent' ? Number(f.discount_value) : vndToUsd(f.discount_value),
+  min_order: f.min_order ? vndToUsd(f.min_order) : null,
+  max_discount: f.discount_type === 'percent' && f.max_discount ? vndToUsd(f.max_discount) : null,
   usage_limit: f.usage_limit ? Number(f.usage_limit) : null,
   per_user_limit: f.per_user_limit ? Number(f.per_user_limit) : null,
   starts_at: f.starts_at || null,
@@ -189,25 +190,25 @@ export default function SellerCouponsList() {
               <span className="block mb-1">Type</span>
               <select className={field} value={form.discount_type} onChange={set('discount_type')}>
                 <option value="percent">Percent (%)</option>
-                <option value="fixed">Fixed ($)</option>
+                <option value="fixed">Fixed (₫)</option>
               </select>
             </label>
             <label className="block text-sm">
               <span className="block mb-1">
-                Value * {form.discount_type === 'percent' ? '(%)' : '($)'}
+                Value * {form.discount_type === 'percent' ? '(%)' : '(₫)'}
               </span>
-              <input type="number" min="0" max={form.discount_type === 'percent' ? 100 : undefined} step="0.01" className={field} value={form.discount_value} onChange={set('discount_value')} />
+              <input type="number" min="0" max={form.discount_type === 'percent' ? 100 : undefined} step={form.discount_type === 'percent' ? '0.01' : '1000'} className={field} value={form.discount_value} onChange={set('discount_value')} />
             </label>
             <label className="block text-sm">
-              <span className="block mb-1">Min order ($)</span>
-              <input type="number" min="0" step="0.01" className={field} value={form.min_order} onChange={set('min_order')} />
+              <span className="block mb-1">Min order (₫)</span>
+              <input type="number" min="0" step="1000" className={field} value={form.min_order} onChange={set('min_order')} />
             </label>
             <label className="block text-sm">
-              <span className="block mb-1">Max discount ($)</span>
+              <span className="block mb-1">Max discount (₫)</span>
               <input
                 type="number"
                 min="0"
-                step="0.01"
+                step="1000"
                 className={`${field} disabled:bg-gray-100`}
                 disabled={form.discount_type !== 'percent'}
                 placeholder={form.discount_type === 'percent' ? 'No cap' : 'Percent vouchers only'}
