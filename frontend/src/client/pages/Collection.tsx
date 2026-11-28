@@ -18,7 +18,7 @@ import { COLLECTION_PAGE_SIZE } from '../services/productService'
 import { shouldShowPagination } from '../utils/normalizeProductList'
 import {
   MAX_COMPARE_PRODUCTS,
-  MIN_COMPARE_PRODUCTS,
+  MIN_COMPARE_PRODUCTS
 } from '../constants/compare'
 
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
@@ -43,7 +43,9 @@ const Collection = () => {
   const listCategory = useMemo(
     () =>
       collection && collection !== 'all'
-        ? categoriesData?.find(c => c.slug === collection || String(c.id) === collection)
+        ? categoriesData?.find(
+            c => c.slug === collection || String(c.id) === collection
+          )
         : undefined,
     [categoriesData, collection]
   )
@@ -54,8 +56,8 @@ const Collection = () => {
   const categoryId = listCategory
     ? Number(listCategory.id)
     : categoryData?.id
-    ? Number(categoryData.id)
-    : undefined
+      ? Number(categoryData.id)
+      : undefined
   const isCategoryLoading = !listCategory && isCategoryBySlugLoading
 
   // Determine the collection parameter for products API
@@ -78,9 +80,11 @@ const Collection = () => {
   // Fetch filters from API
   // Only pass categoryId if we're not on "All" collection
   // This ensures global filters only show on "All" collection
-  const { data: filtersData, isLoading: isLoadingFilters, isPlaceholderData: isFiltersStale } = useFilters(
-    collection === 'all' ? undefined : categoryId
-  )
+  const {
+    data: filtersData,
+    isLoading: isLoadingFilters,
+    isPlaceholderData: isFiltersStale
+  } = useFilters(collection === 'all' ? undefined : categoryId)
 
   // Map filter data from API to dynamic format
   const filterOptions = useMemo(() => {
@@ -250,7 +254,11 @@ const Collection = () => {
     return match?.name ?? null
   }, [compareCategoryId, categoriesData])
 
-  const { data: allProducts, isLoading, isPlaceholderData: isCollectionStale } = useCollectionProducts(
+  const {
+    data: allProducts,
+    isLoading,
+    isPlaceholderData: isCollectionStale
+  } = useCollectionProducts(
     productsFetchCategory,
     sortBy,
     filterString,
@@ -259,19 +267,20 @@ const Collection = () => {
     !!collectionParam // enable query only if collectionParam exists
   )
 
-  const { data: searchResults, isLoading: isSearching, isPlaceholderData: isSearchStale } = useSearchProducts(
-    searchQuery,
-    {
-      // "featured" khi tim kiem = xep theo do khop: khong gui sort de backend giu thu hang
-      sort: sortBy === 'featured' ? undefined : mappedSort,
-      page: currentPage,
-      limit: COLLECTION_PAGE_SIZE,
-      category_id:
-        compareIds.length > 0 && compareCategoryId != null
-          ? compareCategoryId
-          : categoryId
-    }
-  )
+  const {
+    data: searchResults,
+    isLoading: isSearching,
+    isPlaceholderData: isSearchStale
+  } = useSearchProducts(searchQuery, {
+    // "featured" khi tim kiem = xep theo do khop: khong gui sort de backend giu thu hang
+    sort: sortBy === 'featured' ? undefined : mappedSort,
+    page: currentPage,
+    limit: COLLECTION_PAGE_SIZE,
+    category_id:
+      compareIds.length > 0 && compareCategoryId != null
+        ? compareCategoryId
+        : categoryId
+  })
   // The products query is disabled (not "loading") while collectionParam is
   // null - the window right after switching category, before its slug
   // resolves to a category_id. Without folding that in, isLoading alone
@@ -313,7 +322,7 @@ const Collection = () => {
       return
     }
     const params = new URLSearchParams({
-      ids: compareIds.slice(0, MAX_COMPARE_PRODUCTS).join(','),
+      ids: compareIds.slice(0, MAX_COMPARE_PRODUCTS).join(',')
     })
     navigate(`/compare?${params.toString()}`)
   }
@@ -374,19 +383,33 @@ const Collection = () => {
   const categoryIndex = Math.max(
     0,
     categories.findIndex(
-      c => (c.id === 0 ? 'all' : ('slug' in c && c.slug) || String(c.id)) === (collection || 'all')
+      c =>
+        (c.id === 0 ? 'all' : ('slug' in c && c.slug) || String(c.id)) ===
+        (collection || 'all')
     )
   )
-  const gridMotionRef = useRef<{ key: string; cat: number; page: number; cls: string } | null>(null)
+  const gridMotionRef = useRef<{
+    key: string
+    cat: number
+    page: number
+    cls: string
+  } | null>(null)
   if (gridKey && gridMotionRef.current?.key !== gridKey) {
     const prev = gridMotionRef.current
     let cls = ''
     if (prev && prev.key) {
-      if (prev.cat !== categoryIndex) cls = categoryIndex > prev.cat ? 'page-in-right' : 'page-in-left'
-      else if (prev.page !== currentPage) cls = currentPage > prev.page ? 'page-in-right' : 'page-in-left'
+      if (prev.cat !== categoryIndex)
+        cls = categoryIndex > prev.cat ? 'page-in-right' : 'page-in-left'
+      else if (prev.page !== currentPage)
+        cls = currentPage > prev.page ? 'page-in-right' : 'page-in-left'
       else cls = 'page-in-up'
     }
-    gridMotionRef.current = { key: gridKey, cat: categoryIndex, page: currentPage, cls }
+    gridMotionRef.current = {
+      key: gridKey,
+      cat: categoryIndex,
+      page: currentPage,
+      cls
+    }
   }
   const gridMotion = gridMotionRef.current?.cls ?? ''
 
@@ -472,7 +495,6 @@ const Collection = () => {
     setSearchParams(newParams)
   }
 
-
   return (
     <div className="min-h-screen bg-white">
       {categories.length > 0 && <CategoryNav categories={categories} />}
@@ -487,7 +509,9 @@ const Collection = () => {
               aria-expanded={showFilters}
               className="lg:hidden self-start rounded-lg border px-4 py-2 text-sm font-medium"
             >
-              {showFilters ? 'Hide filters' : `Filters${selectedTags.length ? ` (${selectedTags.length})` : ''}`}
+              {showFilters
+                ? 'Hide filters'
+                : `Filters${selectedTags.length ? ` (${selectedTags.length})` : ''}`}
             </button>
             <div
               aria-busy={isFiltersStale}
@@ -516,12 +540,16 @@ const Collection = () => {
             {/* Hang cong cu: so ket qua ben trai, Sort by ben phai */}
             <div className="flex items-baseline justify-between gap-3">
               <p className="text-sm text-gray-600">
-                {products && products.products.length > 0 &&
+                {products &&
+                  products.products.length > 0 &&
                   (products.pagination
                     ? `Showing ${
-                        (products.pagination.current_page - 1) * products.pagination.per_page + 1
+                        (products.pagination.current_page - 1) *
+                          products.pagination.per_page +
+                        1
                       }–${Math.min(
-                        products.pagination.current_page * products.pagination.per_page,
+                        products.pagination.current_page *
+                          products.pagination.per_page,
                         products.pagination.total_count
                       )} of ${products.pagination.total_count} products`
                     : `${products.products.length} products`)}
@@ -580,7 +608,9 @@ const Collection = () => {
             <div
               aria-busy={searchQuery ? isSearchStale : isCollectionStale}
               className={`transition-opacity duration-200 ${
-                (searchQuery ? isSearchStale : isCollectionStale) ? 'pointer-events-none opacity-50' : ''
+                (searchQuery ? isSearchStale : isCollectionStale)
+                  ? 'pointer-events-none opacity-50'
+                  : ''
               }`}
             >
               {products.products.length === 0 ? (

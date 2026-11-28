@@ -14,9 +14,11 @@ export const validateToken = async (): Promise<{ user: AuthUser }> => {
   if (!token) {
     throw new Error('No access token')
   }
-  const { data } = await axiosClient.get<{ success: boolean; data?: AuthUser; user?: AuthUser }>(
-    '/auth/me'
-  )
+  const { data } = await axiosClient.get<{
+    success: boolean
+    data?: AuthUser
+    user?: AuthUser
+  }>('/auth/me')
   // Backend returns: { success: true, data: { id, name, email, role, phone, ... } }
   if (data.success && data.data) {
     return { user: data.data }
@@ -56,7 +58,8 @@ export const changePassword = async (payload: {
 }) => {
   const { data } = await axiosClient.post('/auth/change_password', payload)
   // Doi mat khau thu hoi token cu; luu token moi de thiet bi nay van dang nhap
-  if (data?.data?.accessToken) localStorage.setItem('accessToken', data.data.accessToken)
+  if (data?.data?.accessToken)
+    localStorage.setItem('accessToken', data.data.accessToken)
   return data
 }
 

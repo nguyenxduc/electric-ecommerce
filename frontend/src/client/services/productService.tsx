@@ -1,7 +1,5 @@
 import axiosClient from '../../lib/axios'
-import {
-  normalizeListProductRes
-} from '../utils/normalizeProductList'
+import { normalizeListProductRes } from '../utils/normalizeProductList'
 import type {
   ImageOverviewRes,
   ImageSearchRes,
@@ -30,10 +28,15 @@ export const fetchTopDeals = async (): Promise<ListProductRes> => {
 }
 
 // Flash sale dang chay, het som nhat truoc
-export const fetchFlashSale = async (limit = 12): Promise<{ products: Product[] }> => {
-  const { data } = await axiosClient.get<{ products: Product[] }>('/products/flash-sale', {
-    params: { limit }
-  })
+export const fetchFlashSale = async (
+  limit = 12
+): Promise<{ products: Product[] }> => {
+  const { data } = await axiosClient.get<{ products: Product[] }>(
+    '/products/flash-sale',
+    {
+      params: { limit }
+    }
+  )
   return data
 }
 
@@ -48,12 +51,15 @@ export const fetchHomeRecommendations = async (params?: {
   limit?: number
   category_id?: number | string
 }): Promise<RecommendationRes> => {
-  const { data } = await axiosClient.get<RecommendationRes>('/recommendations/home', {
-    params: {
-      limit: params?.limit ?? 12,
-      ...(params?.category_id ? { category_id: params.category_id } : {})
+  const { data } = await axiosClient.get<RecommendationRes>(
+    '/recommendations/home',
+    {
+      params: {
+        limit: params?.limit ?? 12,
+        ...(params?.category_id ? { category_id: params.category_id } : {})
+      }
     }
-  })
+  )
   return data
 }
 
@@ -118,7 +124,8 @@ type SearchParams = {
   price_min?: number
   price_max?: number
   rating_min?: number
-  sort?: 'price-asc' | 'price-desc' | 'rating' | 'popular' | 'newest' | 'discount'
+  sort?:
+    'price-asc' | 'price-desc' | 'rating' | 'popular' | 'newest' | 'discount'
   page?: number
   limit?: number
 }
@@ -151,7 +158,9 @@ export const fetchProductsByCategory = async (
   return data
 }
 
-export const searchProductsByImage = async (file: File): Promise<ImageSearchRes> => {
+export const searchProductsByImage = async (
+  file: File
+): Promise<ImageSearchRes> => {
   const formData = new FormData()
   formData.append('image', file)
   const { data } = await axiosClient.post<ImageSearchRes>(
@@ -178,17 +187,25 @@ export const fetchImageSearchOverview = async (payload: {
   return data
 }
 
-export const fetchSearchSuggest = async (q: string): Promise<SearchSuggestRes> => {
-  const { data } = await axiosClient.get<SearchSuggestRes>('/products/suggest', {
-    params: { q: q.trim().slice(0, 100) }
-  })
+export const fetchSearchSuggest = async (
+  q: string
+): Promise<SearchSuggestRes> => {
+  const { data } = await axiosClient.get<SearchSuggestRes>(
+    '/products/suggest',
+    {
+      params: { q: q.trim().slice(0, 100) }
+    }
+  )
   return data
 }
 
 // Nhieu san pham theo id (giu thu tu yeu cau, id an/khong co bi bo)
 export const fetchProductsByIds = async (ids: number[]): Promise<Product[]> => {
-  const { data } = await axiosClient.get<{ products: Product[] }>('/products/by-ids', {
-    params: { ids: ids.join(',') }
-  })
+  const { data } = await axiosClient.get<{ products: Product[] }>(
+    '/products/by-ids',
+    {
+      params: { ids: ids.join(',') }
+    }
+  )
   return data.products
 }

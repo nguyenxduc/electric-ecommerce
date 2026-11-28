@@ -5,7 +5,11 @@ import FlashSale from '../components/layout/FlashSale'
 import RecentlyViewed from '../components/products/RecentlyViewed'
 import TopDeals from '../components/layout/TopDeals'
 import ListProduct from '../components/products/ListProduct'
-import { useHomeRecommendations, useNewProducts, usePopularProducts } from '../hooks/useProducts'
+import {
+  useHomeRecommendations,
+  useNewProducts,
+  usePopularProducts
+} from '../hooks/useProducts'
 import { recommendationStrategyLabel } from '../utils/recommendationLabel'
 import type { ListProductRes, Product } from '../types/product'
 
@@ -13,17 +17,24 @@ const SECTION_SIZE = 4
 
 // Cac muc trang chu chon lan luot, bo san pham muc truoc da hien (nhu cac san);
 // het san pham khac thi dung lai danh sach goc de khong co muc rong.
-const takeUnseen = (res: ListProductRes | null | undefined, seen: Set<number>): ListProductRes | null => {
+const takeUnseen = (
+  res: ListProductRes | null | undefined,
+  seen: Set<number>
+): ListProductRes | null => {
   if (!res) return null
-  const fresh = res.products.filter((p: Product) => !seen.has(p.id)).slice(0, SECTION_SIZE)
-  const products = fresh.length > 0 ? fresh : res.products.slice(0, SECTION_SIZE)
+  const fresh = res.products
+    .filter((p: Product) => !seen.has(p.id))
+    .slice(0, SECTION_SIZE)
+  const products =
+    fresh.length > 0 ? fresh : res.products.slice(0, SECTION_SIZE)
   products.forEach(p => seen.add(p.id))
   return { ...res, products }
 }
 
 const Home = () => {
   const { data: newProduct, isLoading: loadingNew } = useNewProducts()
-  const { data: popularProduct, isLoading: loadingPopular } = usePopularProducts()
+  const { data: popularProduct, isLoading: loadingPopular } =
+    usePopularProducts()
   const { data: recommendationData, isLoading: loadingRecommendation } =
     useHomeRecommendations({ limit: 8 })
 
@@ -57,12 +68,24 @@ const Home = () => {
         </div>
         <ListProduct
           title="Recommended for you"
-          sectionLabel={recommendationStrategyLabel(recommendationData?.data?.strategy)}
+          sectionLabel={recommendationStrategyLabel(
+            recommendationData?.data?.strategy
+          )}
           products={recommended}
           isLoading={loadingRecommendation}
         />
-        <ListProduct title="New arrivals" sectionLabel="Just listed" products={newest} isLoading={loadingNew} />
-        <ListProduct title="Best sellers" sectionLabel="Most ordered" products={popular} isLoading={loadingPopular} />
+        <ListProduct
+          title="New arrivals"
+          sectionLabel="Just listed"
+          products={newest}
+          isLoading={loadingNew}
+        />
+        <ListProduct
+          title="Best sellers"
+          sectionLabel="Most ordered"
+          products={popular}
+          isLoading={loadingPopular}
+        />
       </div>
     </div>
   )
