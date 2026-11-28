@@ -20,7 +20,7 @@ export const resolveGatewayVndAmount = (usdAmount) => {
   if (vnd < MOMO_MIN_AMOUNT_VND) {
     const minUsd = momoMinOrderUsd();
     const err = new Error(
-      `MoMo yêu cầu tối thiểu ${MOMO_MIN_AMOUNT_VND.toLocaleString("vi-VN")}₫ (khoảng $${minUsd} USD). Tổng đơn sau giảm giá quá thấp — vui lòng chọn COD hoặc thêm sản phẩm.`
+      `MoMo yêu cầu tối thiểu ${MOMO_MIN_AMOUNT_VND.toLocaleString("vi-VN")}₫. Tổng đơn sau giảm giá quá thấp — vui lòng chọn COD hoặc thêm sản phẩm.`
     );
     err.status = 400;
     err.code = "MOMO_MIN_AMOUNT";

@@ -17,13 +17,28 @@ export const loadState = (): Record<string, unknown> => {
   }
 }
 
+// Token dung lai trong mot lan chay (workers: 1). Moi lan POST /auth/login ton
+// mot luot authLimiter (300/15 phut/IP); kiem lai bang GET /auth/me (khong ton
+// luot) vi token co the bi thu hoi (reset mat khau, tai khoan bi khoa).
+const tokenCache = new Map<string, string>()
+
 // Dang nhap bang API roi nhet token vao localStorage truoc khi app load (nhanh, on dinh)
 export async function loginAs(page: Page, email: string) {
-  const res = await page.request.post(`${API}/auth/login`, {
-    data: { email, password: PASSWORD }
-  })
-  expect(res.ok()).toBeTruthy()
-  const token = (await res.json()).data.accessToken as string
+  let token = tokenCache.get(email)
+  if (token) {
+    const me = await page.request.get(`${API}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    if (!me.ok()) token = undefined
+  }
+  if (!token) {
+    const res = await page.request.post(`${API}/auth/login`, {
+      data: { email, password: PASSWORD }
+    })
+    expect(res.ok()).toBeTruthy()
+    token = (await res.json()).data.accessToken as string
+    tokenCache.set(email, token)
+  }
   await page.addInitScript(t => localStorage.setItem('accessToken', t), token)
   return token
 }

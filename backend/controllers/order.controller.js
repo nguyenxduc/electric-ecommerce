@@ -44,6 +44,7 @@ import { asyncHandler } from "../middleware/error.middleware.js";
 import { effectiveDiscount } from "../lib/productQuery.js";
 import { isTxConflict, withTxConflictRetry } from "../lib/transaction.js";
 import { stockLockKey, compareStockLockKey } from "../lib/stockLock.js";
+import { toDisplayVnd } from "../lib/gatewayAmount.js";
 
 const HTTP_BY_CODE = { NOT_FOUND: 404, INVALID_TRANSITION: 400, CONFLICT: 409, SHIPMENT_ACTIVE: 409 };
 
@@ -837,7 +838,8 @@ export const exportShopOrdersCsv = asyncHandler(async (req, res) => {
       ? [a.address, a.ward, a.district, a.province].filter(Boolean).join(", ")
       : String(a ?? "");
   const csv = toCsv(
-    ["order_number", "date", "buyer", "phone", "shipping_address", "items", "shipping_fee", "total", "status", "payment_method"],
+    // Tien xuat bang VND nhu giao dien seller (DB luu USD)
+    ["order_number", "date", "buyer", "phone", "shipping_address", "items", "shipping_fee_vnd", "total_vnd", "status", "payment_method"],
     orders.map((o) => [
       o.order_number || o.id.toString(),
       vnTime(o.created_at),
@@ -845,8 +847,8 @@ export const exportShopOrdersCsv = asyncHandler(async (req, res) => {
       o.receiver_phone || "",
       addressOf(o.shipping_address),
       o.order_items.map((i) => `${i.product?.name || "Product"} x${i.quantity ?? 1}`).join("; "),
-      Number(o.shipping_fee || 0).toFixed(2),
-      Number(o.total_amount || 0).toFixed(2),
+      toDisplayVnd(o.shipping_fee),
+      toDisplayVnd(o.total_amount),
       o.status || "",
       o.payment_method || "",
     ])

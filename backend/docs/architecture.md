@@ -158,6 +158,16 @@ va `GET /coupons/shop/:slug` tra them co `claimed` cho nguoi dang xem. Nhap tay 
 cong khai o checkout van dung duoc ma khong can luu; luu chi de hien trong kho va
 de checkout tu chon voucher giam nhieu nhat trong kho.
 
+**Tien te.** DB, API, checkout, voucher, loyalty luu USD `Decimal(10,2)`. Nguoi
+dung chi thay VND, doi o bien theo `USD_TO_VND_RATE` (mac dinh 25000):
+- Hien thi frontend: `formatPrice` (`client/utils/formatMoney.ts`).
+- Form seller/admin (gia, giam gia, bien the, voucher, phi ship shop): nhap VND,
+  `usdToVnd` khi tai, `vndToUsd` khi luu. Gia lam tron toi boi so 250₫.
+- Backend: `formatVnd`/`toDisplayVnd` (`lib/gatewayAmount.js`) cho dashboard, thong
+  bao giam gia, loyalty, tro ly AI, hoa don HTML, CSV xuat don (`*_vnd`).
+- MoMo/VNPay: `usdToGatewayVnd`. Van don luu `*_vnd` that.
+Khong dinh dang tien bang `$`/`toFixed(2)` o cho moi.
+
 ---
 
 ## 2. Luong then chot: tach don khi thanh toan

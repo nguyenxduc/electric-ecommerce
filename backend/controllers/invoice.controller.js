@@ -4,6 +4,7 @@ import { parsePagination, buildPaginationMeta } from "../lib/pagination.js";
 import { ROLES } from "../constants/roles.js";
 import { shopYearSummary, periodReport, isPeriod } from "../services/tax.service.js";
 import { vnPeriod } from "../services/invoice.service.js";
+import { toDisplayVnd } from "../lib/gatewayAmount.js";
 
 const ID_RE = /^[1-9][0-9]{0,18}$/;
 const notFound = (res) =>
@@ -44,7 +45,8 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
-const money = (n) => Number(n).toFixed(2);
+// Hoa don GTGT o VN ghi bang VND; so lieu luu USD nen doi luc in
+const money = (n) => toDisplayVnd(n).toLocaleString("vi-VN");
 
 export const getInvoiceHtml = asyncHandler(async (req, res) => {
   await attachShop(req);
@@ -76,6 +78,7 @@ td,th{border:1px solid #999;padding:6px}.r{text-align:right}.x{color:#c00;font-w
 <p>Ky hieu: <b>${esc(inv.series)}</b> &nbsp; So: <b>${esc(inv.invoice_number)}</b> &nbsp; Ngay: ${esc(vnDate(inv.issued_at))}</p>
 <p><b>Nguoi ban:</b> ${esc(s.name)}<br>MST: ${esc(s.tax_code)}<br>Dia chi: ${esc(s.address)}</p>
 <p><b>Nguoi mua:</b> ${esc(b.company_name || b.name)}<br>${b.tax_code ? `MST: ${esc(b.tax_code)}<br>` : ""}Dia chi: ${esc(b.company_address || b.address)}${b.email ? `<br>Email: ${esc(b.email)}` : ""}</p>
+<p>Don vi tien te: VND</p>
 <table><thead><tr><th>STT</th><th>Bang hang</th><th>SL</th><th>Don gia</th><th>Thanh tien</th></tr></thead><tbody>${rows}</tbody></table>
 <table class="t"><tr><td class="r">Cong tien hang:</td><td class="r" style="width:140px">${money(inv.subtotal)}</td></tr>
 <tr><td class="r">Thue GTGT (${esc((Number(inv.vat_rate) * 100).toFixed(2))}%):</td><td class="r">${money(inv.vat_amount)}</td></tr>

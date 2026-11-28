@@ -90,7 +90,7 @@ test('export.csv returns own orders only and neutralises formulas', async () => 
   const lines = csv.replace(/^﻿/, '').split('\r\n')
   assert.equal(
     lines[0],
-    '"order_number","date","buyer","phone","shipping_address","items","shipping_fee","total","status","payment_method"'
+    '"order_number","date","buyer","phone","shipping_address","items","shipping_fee_vnd","total_vnd","status","payment_method"'
   )
 
   const [evilOrder, foreignOrder] = await Promise.all(

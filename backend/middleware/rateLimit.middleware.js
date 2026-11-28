@@ -13,13 +13,13 @@ const num = (key, fallback) => {
 
 const WINDOW_MS = num("RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000);
 
-const build = ({ max, message }) =>
+const build = ({ max, message, skip }) =>
   rateLimit({
     windowMs: WINDOW_MS,
     max,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: () => !RATE_LIMIT_ENABLED,
+    skip: (req) => !RATE_LIMIT_ENABLED || Boolean(skip?.(req)),
     handler: (req, res) =>
       res.status(429).json({ success: false, error: message }),
   });
@@ -38,8 +38,11 @@ export const apiLimiter = build({
 });
 
 // Đăng nhập / đăng ký / quên mật khẩu — chống dò mật khẩu tự động.
+// Chỉ đếm request ghi: GET /auth/me chạy mỗi lần tải trang, nếu bị đếm thì nhiều
+// người chung một IP (NAT, CGNAT di động) hết lượt và bị coi như đã đăng xuất.
 export const authLimiter = build({
   max: num("RATE_LIMIT_AUTH_MAX", 300),
+  skip: (req) => req.method === "GET" || req.method === "HEAD",
   message:
     "Quá nhiều lần thử xác thực từ địa chỉ này. Vui lòng thử lại sau 15 phút.",
 });
