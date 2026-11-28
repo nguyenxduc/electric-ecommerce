@@ -44,7 +44,7 @@ import { validateCoupon, type QuotedVoucher } from '../services/couponService'
 import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
 import { formatPrice } from '../utils/formatMoney'
-import { canPayWithMomo, momoMinOrderUsd } from '../utils/gatewayAmount'
+import { canPayWithMomo, MOMO_MIN_AMOUNT_VND } from '../utils/gatewayAmount'
 import { groupCartItemsByShop } from '../utils/groupCartItemsByShop'
 import { VN_PROVINCES } from '../utils/vnProvinces'
 
@@ -468,7 +468,7 @@ const Checkout = () => {
     const momoPayAmount = displayTotal
     if (!canPayWithMomo(momoPayAmount)) {
       toast.error(
-        `MoMo requires at least ~$${momoMinOrderUsd()} (1,000₫). Use COD or add more items.`
+        `MoMo requires at least ₫${MOMO_MIN_AMOUNT_VND.toLocaleString('vi-VN')}. Use COD or add more items.`
       )
       return
     }
@@ -496,7 +496,7 @@ const Checkout = () => {
       if (!canPayWithMomo(serverPayAmount)) {
         await rollbackPendingOrders()
         toast.error(
-          `Order total is too low for MoMo (min ~$${momoMinOrderUsd()}). Use COD instead.`
+          `Order total is too low for MoMo (min ₫${MOMO_MIN_AMOUNT_VND.toLocaleString('vi-VN')}). Use COD instead.`
         )
         return
       }

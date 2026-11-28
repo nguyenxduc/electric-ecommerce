@@ -131,9 +131,9 @@ export default function AdminCouponsList() {
                     <CouponStatusChip status={c.status} />
                   </div>
                   <div className="text-xs text-gray-500">
-                    {c.discount_type} {Number(c.discount_value)}
-                    {c.discount_type === 'percent' && c.max_discount != null && ` (max $${Number(c.max_discount)})`}
-                    {' · '}min {c.min_order ? Number(c.min_order) : '-'}
+                    {c.discount_type} {c.discount_type === 'percent' ? `${Number(c.discount_value)}%` : formatPrice(c.discount_value)}
+                    {c.discount_type === 'percent' && c.max_discount != null && ` (max ${formatPrice(c.max_discount)})`}
+                    {' · '}min {c.min_order ? formatPrice(c.min_order) : '-'}
                     {' · '}used {c.used_count ?? 0}/{c.usage_limit ?? '∞'}
                     {' · '}exp {c.expires_at ? fmtDate(c.expires_at) : '—'}
                   </div>
@@ -171,13 +171,13 @@ export default function AdminCouponsList() {
                     </td>
                     <td className="p-2">{c.discount_type}</td>
                     <td className="p-2 whitespace-nowrap">
-                      {Number(c.discount_value)}
+                      {c.discount_type === 'percent' ? `${Number(c.discount_value)}%` : formatPrice(c.discount_value)}
                       {c.discount_type === 'percent' && c.max_discount != null && (
                         <span className="text-xs text-gray-500"> (max {formatPrice(c.max_discount)})</span>
                       )}
                     </td>
                     <td className="p-2">
-                      {c.min_order ? Number(c.min_order) : '-'}
+                      {c.min_order ? formatPrice(c.min_order) : '-'}
                     </td>
                     <td className="p-2">
                       {c.used_count ?? 0}/{c.usage_limit ?? '∞'}

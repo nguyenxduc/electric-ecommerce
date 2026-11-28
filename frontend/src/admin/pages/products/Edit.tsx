@@ -227,8 +227,10 @@ export default function AdminProductEdit({
 
   const validate = () => {
     const e: Partial<Record<FieldKey, string>> = {}
-    const priceNum = Number(price)
-    const discountNum = Number(discount || 0)
+    // So sanh tren gia tri USD se luu (lam tron 250₫ co the lam hai so bang nhau)
+    const priceNum = vndToUsd(price)
+    const discountNum = vndToUsd(discount || 0)
+    const flashNum = vndToUsd(flashDiscount)
     if (isAdmin && isNew && shopId === '') e.shop = 'Select a shop'
     if (!name.trim()) e.name = 'Product name is required'
     if (categoryId === '') e.category = 'Select a category'
@@ -238,9 +240,9 @@ export default function AdminProductEdit({
     if (flashDiscount !== '') {
       const start = new Date(flashStart).getTime()
       const end = new Date(flashEnd).getTime()
-      if (!(Number(flashDiscount) > 0) || (priceNum > 0 && Number(flashDiscount) >= priceNum))
+      if (!(flashNum > 0) || (priceNum > 0 && flashNum >= priceNum))
         e.flash = 'Flash discount must be greater than 0 and less than the price'
-      else if (Number(flashDiscount) <= Number(discount || 0))
+      else if (flashNum <= discountNum)
         e.flash = 'Flash discount must be bigger than the regular discount'
       else if (Number.isNaN(start) || Number.isNaN(end)) e.flash = 'Set flash sale start and end time'
       else if (end <= start) e.flash = 'Flash sale end must be after start'

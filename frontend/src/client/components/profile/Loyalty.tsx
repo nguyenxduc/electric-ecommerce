@@ -278,9 +278,9 @@ export default function Loyalty() {
                   <p className="text-xs text-gray-600">
                     {v.discount_type === 'percent'
                       ? `Discount ${v.discount_value}%`
-                      : `Discount $${Number(v.discount_value).toLocaleString('en-US')}`}
+                      : `Discount ${formatPrice(v.discount_value)}`}
                     {v.min_order
-                      ? ` • Min order $${Number(v.min_order).toLocaleString('en-US')}`
+                      ? ` • Min order ${formatPrice(v.min_order)}`
                       : ''}
                   </p>
                 </div>
