@@ -7,7 +7,6 @@ import Search from './Search'
 import NotificationBell from './NotificationBell'
 
 import CartDrawer from '../layout/CartDrawer'
-import ConfirmModal from './ConfirmModal'
 
 import Logo from '../../../assets/logo.svg'
 import { useValidateToken } from '../../hooks/useAuth'
@@ -39,11 +38,15 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 const Navbar = () => {
   const [openAuth, setOpenAuth] = useState(false)
   const [userLoggedIn, setUserLoggedIn] = useState(false)
-  const [infoModal, setInfoModal] = useState<string | null>(null)
   const { data: settings } = usePublicSettings('general')
   const storeName = settings?.settings?.store_name || 'Tech Shop'
 
-  const { data: user, isLoading, isError, refetch: refetchUser } = useValidateToken()
+  const {
+    data: user,
+    isLoading,
+    isError,
+    refetch: refetchUser
+  } = useValidateToken()
   const isLoggedIn = !isError && !isLoading && !!user
 
   useEffect(() => {
@@ -63,14 +66,28 @@ const Navbar = () => {
 
   const { data: cartProducts, isLoading: isCartLoading } = useCart()
   const me = user?.user
-  const tier = me?.segment || (me?.loyalty_points != null ? getTierInfo(me.loyalty_points).label : null)
+  const tier =
+    me?.segment ||
+    (me?.loyalty_points != null ? getTierInfo(me.loyalty_points).label : null)
 
   return (
     <>
       <nav className="section-wrap flex items-center gap-3 sm:gap-6 h-16">
-        <Link to="/" className="flex items-center gap-2 shrink-0" aria-label={`${storeName} home`}>
-          <img src={Logo} alt="" className="h-7 w-auto" width={28} height={28} />
-          <span className="hidden sm:block text-[17px] font-bold tracking-tight text-ink">{storeName}</span>
+        <Link
+          to="/"
+          className="flex items-center gap-2 shrink-0"
+          aria-label={`${storeName} home`}
+        >
+          <img
+            src={Logo}
+            alt=""
+            className="h-7 w-auto"
+            width={28}
+            height={28}
+          />
+          <span className="hidden sm:block text-[17px] font-bold tracking-tight text-ink">
+            {storeName}
+          </span>
         </Link>
 
         <div className="hidden lg:flex items-center gap-7">
@@ -88,7 +105,9 @@ const Navbar = () => {
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <CartDrawer cartProducts={isCartLoading ? null : cartProducts?.cart || null} />
+          <CartDrawer
+            cartProducts={isCartLoading ? null : cartProducts?.cart || null}
+          />
           {userLoggedIn ? (
             <>
               {me?.role === 'admin' && (
@@ -119,25 +138,37 @@ const Navbar = () => {
                 className="group ml-1 flex items-center gap-2 rounded-full py-1 pl-1 pr-1 sm:pr-3"
               >
                 {me?.avatar ? (
-                  <img src={me.avatar} alt="" className="w-8 h-8 rounded-full object-cover" width={32} height={32} />
+                  <img
+                    src={me.avatar}
+                    alt=""
+                    className="w-8 h-8 rounded-full object-cover"
+                    width={32}
+                    height={32}
+                  />
                 ) : (
                   <span className="w-8 h-8 rounded-full bg-brand-700 text-white text-xs font-semibold flex items-center justify-center">
                     {initials(me?.name)}
                   </span>
                 )}
                 <span className="hidden lg:flex flex-col leading-tight text-left max-w-[120px]">
-                  <span className="text-xs font-semibold text-ink truncate underline-offset-2 group-hover:underline">{me?.name}</span>
+                  <span className="text-xs font-semibold text-ink truncate underline-offset-2 group-hover:underline">
+                    {me?.name}
+                  </span>
                   {tier && (
                     <span className="text-[11px] text-gray-500 truncate">
                       {tier}
-                      {typeof me?.loyalty_points === 'number' && ` · ${me.loyalty_points.toLocaleString()} pts`}
+                      {typeof me?.loyalty_points === 'number' &&
+                        ` · ${me.loyalty_points.toLocaleString()} pts`}
                     </span>
                   )}
                 </span>
               </Link>
             </>
           ) : (
-            <button className="btn-primary ml-1 !px-4 !py-2" onClick={() => setOpenAuth(true)}>
+            <button
+              className="btn-primary ml-1 !px-4 !py-2"
+              onClick={() => setOpenAuth(true)}
+            >
               Login / Sign Up
             </button>
           )}
@@ -157,18 +188,6 @@ const Navbar = () => {
         open={openAuth}
         onClose={() => setOpenAuth(false)}
         onSuccess={handleAuthSuccess}
-        onForgotPassword={() => setInfoModal('Forgot password feature will be available soon.')}
-        onLoginWithGoogle={() => setInfoModal('Google OAuth is being prepared.')}
-        onLoginWithFacebook={() => setInfoModal('Facebook OAuth is being prepared.')}
-      />
-      <ConfirmModal
-        open={!!infoModal}
-        title="Notification"
-        description={infoModal || ''}
-        confirmText="Close"
-        cancelText="Cancel"
-        onConfirm={() => setInfoModal(null)}
-        onClose={() => setInfoModal(null)}
       />
     </>
   )

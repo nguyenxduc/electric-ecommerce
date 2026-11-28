@@ -1,4 +1,10 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -36,9 +42,6 @@ interface AuthModalProps {
     email: string
     password: string
   }) => void
-  onForgotPassword?: () => void
-  onLoginWithGoogle?: () => void
-  onLoginWithFacebook?: () => void
   brand?: string
   onSuccess?: () => void
 }
@@ -51,11 +54,21 @@ type FieldProps = {
 } & React.InputHTMLAttributes<HTMLInputElement>
 
 // O nhap co nhan hien thi (khong chi placeholder), icon trai, nut phu ben phai
-const Field = ({ label, icon: Icon, trailing, hint, className = '', ...input }: FieldProps) => {
+const Field = ({
+  label,
+  icon: Icon,
+  trailing,
+  hint,
+  className = '',
+  ...input
+}: FieldProps) => {
   const id = useId()
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-700">
+      <label
+        htmlFor={id}
+        className="mb-1.5 block text-sm font-medium text-gray-700"
+      >
         {label}
       </label>
       <div className="relative">
@@ -69,14 +82,21 @@ const Field = ({ label, icon: Icon, trailing, hint, className = '', ...input }: 
             Icon ? 'pl-10' : 'pl-3.5'
           } ${trailing ? 'pr-11' : 'pr-3.5'} ${className}`}
         />
-        {trailing && <div className="absolute right-1.5 top-1/2 -translate-y-1/2">{trailing}</div>}
+        {trailing && (
+          <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+            {trailing}
+          </div>
+        )}
       </div>
       {hint && <p className="mt-1.5 text-xs text-gray-500">{hint}</p>}
     </div>
   )
 }
 
-const TextButton = ({ className = '', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+const TextButton = ({
+  className = '',
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button
     type="button"
     {...props}
@@ -164,7 +184,8 @@ const Login = ({
 
   // Doi buoc thi dua focus ve o nhap dau tien cua buoc moi
   useEffect(() => {
-    if (open) dialogRef.current?.querySelector<HTMLElement>('form input')?.focus()
+    if (open)
+      dialogRef.current?.querySelector<HTMLElement>('form input')?.focus()
   }, [mode, resetStep, open])
 
   // Handle login success
@@ -180,7 +201,7 @@ const Login = ({
       onClose()
       loginMutation.reset()
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- loginMutation doi object moi render, chi can reset khi isSuccess
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loginMutation doi object moi render, chi can reset khi isSuccess
   }, [loginMutation.isSuccess, queryClient, refetchUser, onSuccess, onClose])
 
   // Handle login error
@@ -213,7 +234,7 @@ const Login = ({
       setAgreeCondition(false)
       registerMutation.reset()
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- registerMutation doi object moi render, chi can reset khi isSuccess
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- registerMutation doi object moi render, chi can reset khi isSuccess
   }, [registerMutation.isSuccess, email])
 
   // Handle register error
@@ -324,7 +345,8 @@ const Login = ({
     }
     resendVerifyMutation.mutate(verifyEmail, {
       onSuccess: () => toast.success('Verification code resent'),
-      onError: (err: unknown) => toast.error(apiErrorMessage(err, 'Failed to send code'))
+      onError: (err: unknown) =>
+        toast.error(apiErrorMessage(err, 'Failed to send code'))
     })
   }
 
@@ -332,47 +354,47 @@ const Login = ({
     mode === 'login'
       ? loginMutation.isPending
       : mode === 'register'
-      ? registerMutation.isPending
-      : mode === 'verify'
-      ? verifyMutation.isPending
-      : resetStep === 'request'
-      ? forgotMutation.isPending
-      : resetMutation.isPending
+        ? registerMutation.isPending
+        : mode === 'verify'
+          ? verifyMutation.isPending
+          : resetStep === 'request'
+            ? forgotMutation.isPending
+            : resetMutation.isPending
 
   const title =
     mode === 'login'
       ? `Log in to ${brandName}`
       : mode === 'register'
-      ? `Create your ${brandName} account`
-      : mode === 'verify'
-      ? 'Verify your email'
-      : resetStep === 'request'
-      ? 'Forgot your password?'
-      : 'Set a new password'
+        ? `Create your ${brandName} account`
+        : mode === 'verify'
+          ? 'Verify your email'
+          : resetStep === 'request'
+            ? 'Forgot your password?'
+            : 'Set a new password'
 
   const subtitle =
     mode === 'login'
       ? 'Track orders, save vouchers and check out faster.'
       : mode === 'register'
-      ? 'Buy from verified shops, earn loyalty points on every order.'
-      : mode === 'verify'
-      ? verifyEmail
-        ? `Enter the 6-digit code we sent to ${verifyEmail}.`
-        : 'Enter your email and the 6-digit code we sent you.'
-      : resetStep === 'request'
-      ? 'Step 1 of 2 · We will email you a reset code.'
-      : `Step 2 of 2 · Enter the code sent to ${resetEmail} and a new password.`
+        ? 'Buy from verified shops, earn loyalty points on every order.'
+        : mode === 'verify'
+          ? verifyEmail
+            ? `Enter the 6-digit code we sent to ${verifyEmail}.`
+            : 'Enter your email and the 6-digit code we sent you.'
+          : resetStep === 'request'
+            ? 'Step 1 of 2 · We will email you a reset code.'
+            : `Step 2 of 2 · Enter the code sent to ${resetEmail} and a new password.`
 
   const submitLabel =
     mode === 'login'
       ? 'Log in'
       : mode === 'register'
-      ? 'Create account'
-      : mode === 'verify'
-      ? 'Verify email'
-      : resetStep === 'request'
-      ? 'Send reset code'
-      : 'Reset password'
+        ? 'Create account'
+        : mode === 'verify'
+          ? 'Verify email'
+          : resetStep === 'request'
+            ? 'Send reset code'
+            : 'Reset password'
 
   const passwordToggle = (
     <button
@@ -381,7 +403,11 @@ const Login = ({
       aria-label={showPassword ? 'Hide password' : 'Show password'}
       className="rounded-lg p-2 text-gray-400 hover:bg-paper hover:text-ink"
     >
-      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      {showPassword ? (
+        <EyeOff className="h-4 w-4" />
+      ) : (
+        <Eye className="h-4 w-4" />
+      )}
     </button>
   )
 
@@ -416,14 +442,21 @@ const Login = ({
             <X className="h-4 w-4" />
           </button>
 
-          {(mode === 'login' || mode === 'register') ? (
+          {mode === 'login' || mode === 'register' ? (
             // Chuyen dang nhap / dang ky dang segmented control
-            <div role="tablist" aria-label="Account" className="relative mr-10 inline-grid grid-cols-2 rounded-full bg-paper p-1 text-sm font-medium">
+            <div
+              role="tablist"
+              aria-label="Account"
+              className="relative mr-10 inline-grid grid-cols-2 rounded-full bg-paper p-1 text-sm font-medium"
+            >
               {/* Nen trang truot ngang sang tab dang chon */}
               <span
                 aria-hidden
                 className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-white shadow-sm ring-1 ring-gray-200/80 transition-transform duration-300 ease-out"
-                style={{ transform: mode === 'register' ? 'translateX(100%)' : 'translateX(0)' }}
+                style={{
+                  transform:
+                    mode === 'register' ? 'translateX(100%)' : 'translateX(0)'
+                }}
               />
               {(['login', 'register'] as const).map(m => (
                 <button
@@ -456,208 +489,257 @@ const Login = ({
             className="-mx-2 overflow-hidden px-2 transition-[height] duration-300 ease-out"
             style={stageHeight != null ? { height: stageHeight } : undefined}
           >
-          <div ref={stageInnerRef} className="flow-root -mb-2 pb-2">
-          <div
-            key={stepKey}
-            className={slide === 'right' ? 'animate-slide-in-right' : slide === 'left' ? 'animate-slide-in-left' : ''}
-          >
-          {mode === 'verify' && (
-            <span className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-paper">
-              <MailCheck className="h-5 w-5 text-ink" />
-            </span>
-          )}
-          {mode === 'reset' && (
-            <span className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-paper">
-              <KeyRound className="h-5 w-5 text-ink" />
-            </span>
-          )}
-
-          <h2 id="auth-title" className="mt-5 text-2xl font-semibold tracking-tight text-ink">
-            {title}
-          </h2>
-          <p className="mt-1.5 text-sm text-gray-500">{subtitle}</p>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            {mode === 'register' && (
-              <Field
-                label="Full name"
-                icon={User}
-                type="text"
-                required
-                autoComplete="name"
-                value={fullName}
-                onChange={e => setFullName(e.target.value)}
-                placeholder="Jane Nguyen"
-              />
-            )}
-
-            {(mode === 'login' || mode === 'register' || (mode === 'reset' && resetStep === 'request')) && (
-              <Field
-                label="Email"
-                icon={Mail}
-                type="email"
-                required
-                autoComplete="email"
-                value={mode === 'reset' ? resetEmail : email}
-                onChange={e =>
-                  mode === 'reset' ? setResetEmail(e.target.value) : setEmail(e.target.value)
+            <div ref={stageInnerRef} className="flow-root -mb-2 pb-2">
+              <div
+                key={stepKey}
+                className={
+                  slide === 'right'
+                    ? 'animate-slide-in-right'
+                    : slide === 'left'
+                      ? 'animate-slide-in-left'
+                      : ''
                 }
-                placeholder="you@example.com"
-              />
-            )}
-
-            {(mode === 'login' || mode === 'register') && (
-              <div>
-                <Field
-                  label="Password"
-                  icon={Lock}
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  {...(mode === 'register' && { minLength: 8 })}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder={mode === 'login' ? 'Your password' : 'At least 8 characters'}
-                  trailing={passwordToggle}
-                />
-                {mode === 'login' && (
-                  <div className="mt-2 text-right text-sm">
-                    <TextButton
-                      onClick={() => {
-                        setResetEmail(email)
-                        setResetStep('request')
-                        setMode('reset')
-                      }}
-                    >
-                      Forgot password?
-                    </TextButton>
-                  </div>
+              >
+                {mode === 'verify' && (
+                  <span className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-paper">
+                    <MailCheck className="h-5 w-5 text-ink" />
+                  </span>
                 )}
+                {mode === 'reset' && (
+                  <span className="mt-6 flex h-11 w-11 items-center justify-center rounded-full bg-paper">
+                    <KeyRound className="h-5 w-5 text-ink" />
+                  </span>
+                )}
+
+                <h2
+                  id="auth-title"
+                  className="mt-5 text-2xl font-semibold tracking-tight text-ink"
+                >
+                  {title}
+                </h2>
+                <p className="mt-1.5 text-sm text-gray-500">{subtitle}</p>
+
+                <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                  {mode === 'register' && (
+                    <Field
+                      label="Full name"
+                      icon={User}
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={e => setFullName(e.target.value)}
+                      placeholder="Jane Nguyen"
+                    />
+                  )}
+
+                  {(mode === 'login' ||
+                    mode === 'register' ||
+                    (mode === 'reset' && resetStep === 'request')) && (
+                    <Field
+                      label="Email"
+                      icon={Mail}
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={mode === 'reset' ? resetEmail : email}
+                      onChange={e =>
+                        mode === 'reset'
+                          ? setResetEmail(e.target.value)
+                          : setEmail(e.target.value)
+                      }
+                      placeholder="you@example.com"
+                    />
+                  )}
+
+                  {(mode === 'login' || mode === 'register') && (
+                    <div>
+                      <Field
+                        label="Password"
+                        icon={Lock}
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete={
+                          mode === 'login' ? 'current-password' : 'new-password'
+                        }
+                        {...(mode === 'register' && { minLength: 8 })}
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        placeholder={
+                          mode === 'login'
+                            ? 'Your password'
+                            : 'At least 8 characters'
+                        }
+                        trailing={passwordToggle}
+                      />
+                      {mode === 'login' && (
+                        <div className="mt-2 text-right text-sm">
+                          <TextButton
+                            onClick={() => {
+                              setResetEmail(email)
+                              setResetStep('request')
+                              setMode('reset')
+                            }}
+                          >
+                            Forgot password?
+                          </TextButton>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {mode === 'register' && (
+                    <Field
+                      label="Confirm password"
+                      icon={Lock}
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={e => setConfirmPassword(e.target.value)}
+                      placeholder="Repeat your password"
+                      aria-invalid={
+                        !!confirmPassword && confirmPassword !== password
+                      }
+                      hint={
+                        confirmPassword && confirmPassword !== password
+                          ? 'Passwords do not match yet.'
+                          : undefined
+                      }
+                    />
+                  )}
+
+                  {mode === 'verify' && (
+                    <>
+                      <Field
+                        label="Email"
+                        icon={Mail}
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={verifyEmail}
+                        onChange={e => setVerifyEmail(e.target.value)}
+                        placeholder="you@example.com"
+                      />
+                      <Field
+                        label="Verification code"
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={verifyCode}
+                        onChange={e =>
+                          setVerifyCode(e.target.value.replace(/\D/g, ''))
+                        }
+                        placeholder="••••••"
+                        className="text-center font-mono text-lg tracking-[0.5em]"
+                      />
+                      <p className="text-sm text-gray-500">
+                        Didn’t get it?{' '}
+                        <TextButton
+                          onClick={resendVerify}
+                          disabled={resendVerifyMutation.isPending}
+                        >
+                          {resendVerifyMutation.isPending
+                            ? 'Sending…'
+                            : 'Resend code'}
+                        </TextButton>
+                      </p>
+                    </>
+                  )}
+
+                  {mode === 'reset' && resetStep === 'confirm' && (
+                    <>
+                      <Field
+                        label="Reset code"
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        value={resetCode}
+                        onChange={e => setResetCode(e.target.value)}
+                        placeholder="Code from your email"
+                        className="font-mono tracking-widest"
+                      />
+                      <Field
+                        label="New password"
+                        icon={Lock}
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={e => setNewPassword(e.target.value)}
+                        placeholder="At least 6 characters"
+                        trailing={passwordToggle}
+                      />
+                      <div className="flex items-center justify-between text-sm">
+                        <TextButton
+                          onClick={() => setResetStep('request')}
+                          className="text-gray-600"
+                        >
+                          Change email
+                        </TextButton>
+                        <TextButton
+                          onClick={sendResetCode}
+                          disabled={forgotMutation.isPending}
+                        >
+                          {forgotMutation.isPending
+                            ? 'Sending…'
+                            : 'Resend code'}
+                        </TextButton>
+                      </div>
+                    </>
+                  )}
+
+                  {mode === 'register' && (
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm text-gray-600">
+                      <input
+                        type="checkbox"
+                        checked={agreeCondition}
+                        onChange={e => setAgreeCondition(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-ink"
+                      />
+                      <span>
+                        I agree to the{' '}
+                        <Link
+                          to="#"
+                          className="font-medium text-ink underline underline-offset-4"
+                        >
+                          Terms & Conditions
+                        </Link>
+                      </span>
+                    </label>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={pending}
+                    className="btn-primary !mt-6 w-full py-3 text-[15px]"
+                  >
+                    {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {submitLabel}
+                  </button>
+
+                  {(mode === 'login' || mode === 'register') && (
+                    <p className="text-center text-sm text-gray-500">
+                      {mode === 'login'
+                        ? 'New to ' + brandName + '? '
+                        : 'Already have an account? '}
+                      <TextButton
+                        onClick={() =>
+                          setMode(mode === 'login' ? 'register' : 'login')
+                        }
+                      >
+                        {mode === 'login' ? 'Create an account' : 'Log in'}
+                      </TextButton>
+                    </p>
+                  )}
+                </form>
               </div>
-            )}
-
-            {mode === 'register' && (
-              <Field
-                label="Confirm password"
-                icon={Lock}
-                type={showPassword ? 'text' : 'password'}
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                placeholder="Repeat your password"
-                aria-invalid={!!confirmPassword && confirmPassword !== password}
-                hint={
-                  confirmPassword && confirmPassword !== password
-                    ? 'Passwords do not match yet.'
-                    : undefined
-                }
-              />
-            )}
-
-            {mode === 'verify' && (
-              <>
-                <Field
-                  label="Email"
-                  icon={Mail}
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={verifyEmail}
-                  onChange={e => setVerifyEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
-                <Field
-                  label="Verification code"
-                  type="text"
-                  required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={verifyCode}
-                  onChange={e => setVerifyCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="••••••"
-                  className="text-center font-mono text-lg tracking-[0.5em]"
-                />
-                <p className="text-sm text-gray-500">
-                  Didn’t get it?{' '}
-                  <TextButton onClick={resendVerify} disabled={resendVerifyMutation.isPending}>
-                    {resendVerifyMutation.isPending ? 'Sending…' : 'Resend code'}
-                  </TextButton>
-                </p>
-              </>
-            )}
-
-            {mode === 'reset' && resetStep === 'confirm' && (
-              <>
-                <Field
-                  label="Reset code"
-                  type="text"
-                  required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={resetCode}
-                  onChange={e => setResetCode(e.target.value)}
-                  placeholder="Code from your email"
-                  className="font-mono tracking-widest"
-                />
-                <Field
-                  label="New password"
-                  icon={Lock}
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={e => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  trailing={passwordToggle}
-                />
-                <div className="flex items-center justify-between text-sm">
-                  <TextButton onClick={() => setResetStep('request')} className="text-gray-600">
-                    Change email
-                  </TextButton>
-                  <TextButton onClick={sendResetCode} disabled={forgotMutation.isPending}>
-                    {forgotMutation.isPending ? 'Sending…' : 'Resend code'}
-                  </TextButton>
-                </div>
-              </>
-            )}
-
-            {mode === 'register' && (
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-gray-600">
-                <input
-                  type="checkbox"
-                  checked={agreeCondition}
-                  onChange={e => setAgreeCondition(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-ink"
-                />
-                <span>
-                  I agree to the{' '}
-                  <Link to="#" className="font-medium text-ink underline underline-offset-4">
-                    Terms & Conditions
-                  </Link>
-                </span>
-              </label>
-            )}
-
-            <button type="submit" disabled={pending} className="btn-primary !mt-6 w-full py-3 text-[15px]">
-              {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {submitLabel}
-            </button>
-
-            {(mode === 'login' || mode === 'register') && (
-              <p className="text-center text-sm text-gray-500">
-                {mode === 'login' ? 'New to ' + brandName + '? ' : 'Already have an account? '}
-                <TextButton onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-                  {mode === 'login' ? 'Create an account' : 'Log in'}
-                </TextButton>
-              </p>
-            )}
-          </form>
-          </div>
-          </div>
+            </div>
           </div>
         </div>
       </div>
