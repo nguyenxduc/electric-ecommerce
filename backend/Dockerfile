@@ -1,5 +1,5 @@
 # Image prod cho API, worker va job migrate/seed (cung mot image, khac command).
-FROM node:22.23.5-alpine AS base
+FROM node:26.13.1-alpine AS base
 WORKDIR /app
 ENV NODE_ENV=production
 # Prisma query engine tren musl can openssl.
