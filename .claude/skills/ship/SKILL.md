@@ -18,7 +18,10 @@ Chỉ chạy phần liên quan đến file đã đổi (`git status`, `git diff 
 2. `cd frontend && npm run build` (chỉ `vite build`, không type-check) rồi `npx tsc --noEmit -p tsconfig.json` để bắt lỗi kiểu.
 3. Đổi luồng UI có spec e2e → `npm run e2e` (cần backend chạy).
 
-## 3. Commit và push
+## 3. Review bảo mật (nếu đổi chỗ nhạy cảm)
+Đổi `.github/workflows/`, `Dockerfile`, `backend/middleware/`, auth, thanh toán (MoMo), hoặc upload file → gọi subagent review bảo mật (chỉ đọc) trên `git diff` trước khi commit. Người viết code không tự duyệt chính mình. Có mục CRITICAL/HIGH → sửa rồi review lại, không commit.
+
+## 4. Commit và push
 - Có bước nào đỏ → dừng, báo lỗi nguyên văn, không commit.
 - Bước nào bỏ qua (VD: Docker không chạy) → nói rõ với user là chưa chạy.
 - `git add` đúng file của task. Không add `.env*`, `backups/`, file rác.

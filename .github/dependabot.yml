@@ -1,0 +1,48 @@
+# Cap nhat dependency tu dong (npm, action pin SHA, base image Dockerfile).
+# Gom theo nhom de moi tuan chi vai PR; cooldown 7 ngay: khong lay ban vua phat hanh
+# (ban moi la noi supply-chain attack hay xuat hien nhat).
+# Image cong cu goi bang `docker run` trong workflow (trivy, semgrep, ...) KHONG duoc Dependabot
+# theo doi, phai bump tay.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      backend-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      frontend-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns: ["*"]
