@@ -81,12 +81,13 @@ Luu y: dev DB thuc te la container `ngx-ecommerce-db` o cong host 55432.
 
 ## 3. CI (`.github/workflows/ci.yml`)
 
-Chay khi push va pull request.
+Khong tu chay: `devsecops.yml` goi qua `workflow_call` (job `Test`), moi push/PR chay mot lan.
 
-- `backend`: Postgres `pgvector/pgvector:pg15`, Node 22, `npm ci`,
+- `backend`: Postgres `pgvector/pgvector:pg15` (pin digest), Node 22, `npm ci`,
   `prisma migrate deploy`, seed, khoi dong server nen
-  (`JOBS_IN_API=0`, `AUTO_EMBED_PRODUCTS=0`, `RATE_LIMIT_ENABLED=0`), cho cong 3000, `npm test`.
-- `frontend`: `npm ci` + `npm run build`.
+  (`JOBS_IN_API=0`, `AUTO_EMBED_PRODUCTS=0`, `RATE_LIMIT_ENABLED=0`), cho cong 3000, `npm test`,
+  roi DAST ZAP baseline tren API (chi chan muc FAIL).
+- `frontend`: `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 - Test MoMo sandbox goi mang ngoai nen co the fail khi dich vu ben thu ba loi;
   khong tat test, xem log de phan biet.
 - Test AI can `GEMINI_API_KEY`; CI khong cap, cac test phu thuoc AI nen duoc xem xet rieng.

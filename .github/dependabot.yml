@@ -1,8 +1,8 @@
 # Cap nhat dependency tu dong (npm, action pin SHA, base image Dockerfile).
 # Gom theo nhom de moi tuan chi vai PR; cooldown 7 ngay: khong lay ban vua phat hanh
 # (ban moi la noi supply-chain attack hay xuat hien nhat).
-# Image cong cu goi bang `docker run` trong workflow (trivy, semgrep, ...) KHONG duoc Dependabot
-# theo doi, phai bump tay.
+# Image cong cu goi bang `docker run` trong workflow (trivy, semgrep, ...) pin tag@digest,
+# KHONG duoc Dependabot theo doi, phai bump tay (doi ca tag lan digest).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -43,6 +43,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Node major doi runtime prod, ma test CI chay setup-node 22: nang tay Dockerfile cung
+    # node-version trong ci.yml mot luot.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     groups:
       base-images:
-        patterns: ["*"]
+        update-types: [minor, patch]

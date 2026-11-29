@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg15
+        # pg15 la tag troi: pin digest cho CI on dinh, bump tay.
+        image: pgvector/pgvector:pg15@sha256:e0b617fffc06dd37323ee99873c7a8683f19f1dce34633670262b0113ce32638
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -66,7 +67,8 @@ jobs:
       # DAST: ZAP baseline (quet thu dong) tren API dang chay. Chi chan muc FAIL; WARN chi in ra.
       - name: DAST (ZAP baseline)
         run: >
-          docker run --rm --network host ghcr.io/zaproxy/zaproxy:2.17.0
+          docker run --rm --network host
+          ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
           zap-baseline.py -t http://localhost:3000/api/products -m 1 -I
       - if: failure()
         run: cat server.log
@@ -86,4 +88,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # vite build khong type-check: lint + tsc chan loi truoc khi build image.
+      - run: npm run lint
+      - run: npx tsc --noEmit -p tsconfig.json
       - run: npm run build
