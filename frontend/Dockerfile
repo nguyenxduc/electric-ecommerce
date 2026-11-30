@@ -18,7 +18,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
 RUN npm run build
 
 # nginx goi cua Alpine (duoc va nhanh hon image nginx-unprivileged chinh chu), chay non-root.
-FROM alpine:3.23 AS runtime
+FROM alpine:3.24 AS runtime
 RUN apk upgrade --no-cache && apk add --no-cache nginx
 COPY nginx-main.conf /etc/nginx/nginx.conf
 COPY nginx.conf /etc/nginx/http.d/default.conf
