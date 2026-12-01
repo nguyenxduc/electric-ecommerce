@@ -27,7 +27,6 @@ jobs:
       ACCESS_TOKEN_SECRET: ci-dummy-secret-not-for-production
       JOBS_IN_API: '0'
       AUTO_EMBED_PRODUCTS: '0'
-      AUTO_SETUP_SIMILARITY: '0'
       RATE_LIMIT_ENABLED: '0'
       PORT: '3000'
       # Chi cho test: lo ma OTP trong response va cho seller gia lap van don.
