@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { logout } from '../../client/services/authService'
+import { useLogout } from '../../client/hooks/useAuth'
 import { getMyShop } from '../../client/services/shopService'
 
 type NavItem = {
@@ -107,9 +107,11 @@ export default function SellerLayout() {
 
   const banner = shop && shop.status !== 'active' ? STATUS_BANNER[shop.status] : null
 
+  // Hook dung chung: dang xuat + xoa cache TanStack Query cua tai khoan truoc
+  const logoutMutation = useLogout()
   const handleLogout = async () => {
     try {
-      await logout()
+      await logoutMutation.mutateAsync()
       toast.success('Logged out successfully')
       navigate('/')
     } catch {

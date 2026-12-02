@@ -2,7 +2,6 @@ import { useMemo, useState, useEffect, useRef } from 'react'
 import { PLACEHOLDER_IMAGE } from '../utils/placeholderImage'
 import { apiErrorMessage, apiErrorResponse } from '../../lib/apiError'
 import {
-  Truck,
   CreditCard,
   Home,
   User,
@@ -43,6 +42,7 @@ import {
 import { validateCoupon, type QuotedVoucher } from '../services/couponService'
 import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
+import CheckoutStepper from '../components/checkout/CheckoutStepper'
 import { formatPrice } from '../utils/formatMoney'
 import { canPayWithMomo, MOMO_MIN_AMOUNT_VND } from '../utils/gatewayAmount'
 import { groupCartItemsByShop } from '../utils/groupCartItemsByShop'
@@ -660,9 +660,9 @@ const Checkout = () => {
   // lai, tranh nguoi mua bam dat lan nua thanh don thu hai.
   if (momoOrderMeta && !showQRModal) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="bg-white shadow rounded-lg p-8 text-center space-y-4 max-w-md">
-          <p className="text-lg font-semibold text-gray-900">
+      <div className="min-h-[65vh] bg-paper flex items-center justify-center p-4">
+        <div className="bg-white ring-1 ring-gray-200/80 rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
+          <p className="text-lg font-bold text-ink">
             Order {momoOrderMeta.orderNumber} created
           </p>
           <p className="text-sm text-gray-600">
@@ -670,7 +670,7 @@ const Checkout = () => {
           </p>
           <button
             onClick={handleConfirmPayment}
-            className="px-5 py-3 bg-blue-600 text-white rounded-lg"
+            className="btn-primary"
           >
             View order status
           </button>
@@ -693,9 +693,9 @@ const Checkout = () => {
     const onlyUnavailable = !available.length && (cart?.items?.length ?? 0) > 0
     const toCart = nothingSelected || onlyUnavailable
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="bg-white shadow rounded-lg p-8 text-center space-y-4">
-          <p className="text-lg text-gray-600">
+      <div className="min-h-[65vh] bg-paper flex items-center justify-center p-4">
+        <div className="bg-white ring-1 ring-gray-200/80 rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
+          <p className="text-lg font-semibold text-ink">
             {nothingSelected
               ? 'No items selected for checkout'
               : onlyUnavailable
@@ -704,7 +704,7 @@ const Checkout = () => {
           </p>
           <button
             onClick={() => navigate(toCart ? '/cart' : '/collection/all')}
-            className="px-5 py-3 bg-blue-600 text-white rounded-lg"
+            className="btn-primary"
           >
             {toCart ? 'Back to cart' : 'Continue shopping'}
           </button>
@@ -714,39 +714,8 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28 lg:pb-12 overflow-x-hidden">
-      <div className="bg-white border-b">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
-          <div className="flex items-center justify-center gap-3 sm:gap-16">
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                <CartIcon />
-              </div>
-              <span className="text-sm font-medium text-blue-600 mt-2">
-                Cart
-              </span>
-            </div>
-            <div className="w-8 sm:w-16 h-0.5 bg-gray-300" />
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                <Truck className="w-6 h-6" />
-              </div>
-              <span className="text-sm font-medium text-blue-600 mt-2">
-                Checkout
-              </span>
-            </div>
-            <div className="w-8 sm:w-16 h-0.5 bg-gray-300" />
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center">
-                <CreditCard className="w-6 h-6" />
-              </div>
-              <span className="text-sm font-medium text-gray-500 mt-2">
-                Payment
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="min-h-screen bg-paper pb-28 lg:pb-12 overflow-x-hidden">
+      <CheckoutStepper current={2} />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 sm:gap-8">
         <div className="space-y-6 min-w-0">
@@ -1362,30 +1331,5 @@ const Checkout = () => {
     </div>
   )
 }
-
-const CartIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    className="h-6 w-6"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-  >
-    <path
-      d="M6 6h15l-1.5 9h-11z"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="9" cy="19" r="1" />
-    <circle cx="18" cy="19" r="1" />
-    <path
-      d="M6 6L4 3H2"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
 
 export default Checkout

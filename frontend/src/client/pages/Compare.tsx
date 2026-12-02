@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft, GitCompareArrows, Loader2 } from 'lucide-react'
 import { useAiProductComparison, useCompareProducts } from '../hooks/useProducts'
 import { ProductDetailSkeleton } from '../components/common/LoadingSkeleton'
 import { getProductColors } from '../utils/productColors'
@@ -81,18 +81,21 @@ type ComparePanelProps = {
 }
 
 const ComparePanel = ({ title, description, onAction }: ComparePanelProps) => (
-  <div className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-16">
-    <div className="w-full max-w-md text-center">
-      <h1 className="text-2xl font-semibold text-gray-900">{title}</h1>
-      <p className="mt-3 text-sm leading-6 text-gray-600">{description}</p>
+  <div className="flex min-h-[68vh] items-center justify-center bg-paper px-4 py-16">
+    <div className="w-full max-w-md rounded-3xl bg-white p-8 sm:p-10 text-center ring-1 ring-gray-200/80">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-paper text-ink">
+        <GitCompareArrows className="h-5 w-5" aria-hidden="true" />
+      </div>
+      <h1 className="mt-4 text-2xl font-bold text-ink">{title}</h1>
+      <p className="mt-2.5 text-sm leading-6 text-gray-600">{description}</p>
       {onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700"
+          className="btn-primary mt-7"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back to products
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Browse products to compare
         </button>
       )}
     </div>

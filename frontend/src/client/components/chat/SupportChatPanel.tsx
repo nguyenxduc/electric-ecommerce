@@ -34,30 +34,30 @@ export default function SupportChatPanel({
 }: Props) {
   return (
     <div
-      className="fixed bottom-3 left-3 right-3 z-[9999] flex flex-col overflow-hidden rounded-xl border border-gray-200/90 bg-white shadow-xl sm:bottom-6 sm:left-auto sm:right-6 sm:w-[min(100vw-2rem,400px)]"
-      style={{ height: `${panelHeight}px` }}
+      className="fixed bottom-3 left-3 right-3 z-[9999] flex flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-2xl sm:bottom-5 sm:left-auto sm:right-5 sm:w-[min(100vw-2rem,400px)]"
+      style={{ height: `${panelHeight}px`, maxHeight: 'calc(100dvh - 32px)' }}
     >
       <div
-        className="h-1 shrink-0 cursor-ns-resize bg-gray-100 hover:bg-blue-100"
+        className="h-1.5 shrink-0 cursor-ns-resize bg-gray-100 hover:bg-brand-100"
         onMouseDown={onResizeStart}
         title="Drag to resize"
       />
 
       <header className="shrink-0 border-b border-gray-100 bg-white">
-        <div className="flex h-9 items-center gap-2 px-2.5">
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
-            <MessageCircle className="h-3.5 w-3.5" />
+        <div className="flex h-11 items-center gap-2.5 px-3.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
           </div>
-          <p className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold leading-none text-gray-900">
+          <p className="m-0 min-w-0 flex-1 truncate text-sm font-semibold leading-none text-ink">
             Customer Support
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-paper hover:text-ink"
             aria-label="Close"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       </header>

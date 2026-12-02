@@ -14,6 +14,7 @@ import type { ProductVariant } from '../../types/product'
 import { fetchCart } from '../../services/cartService'
 import { setExcluded } from '../../utils/cartSelection'
 import { formatPrice } from '../../utils/formatMoney'
+import { openLoginModal } from '../../utils/loginModal'
 
 interface ProductProps {
   discount: number
@@ -112,7 +113,8 @@ const Payment = ({
 
     const token = localStorage.getItem('accessToken')
     if (!token) {
-      toast.error('Please login to add to cart')
+      toast.info('Please log in to add items to your cart')
+      openLoginModal()
       return
     }
 
@@ -157,7 +159,8 @@ const Payment = ({
 
     const token = localStorage.getItem('accessToken')
     if (!token) {
-      toast.error('Please login to buy')
+      toast.info('Please log in to continue to checkout')
+      openLoginModal()
       return
     }
 
@@ -208,7 +211,8 @@ const Payment = ({
 
   const handleToggleWishlist = () => {
     if (!userData?.user) {
-      toast.error('Please login to add to wishlist')
+      toast.info('Please log in to save products to your wishlist')
+      openLoginModal()
       return
     }
 
@@ -328,7 +332,6 @@ const Payment = ({
           <button
             onClick={handleToggleWishlist}
             disabled={
-              !userData?.user ||
               addToWishlistMutation.isPending ||
               removeFromWishlistMutation.isPending
             }

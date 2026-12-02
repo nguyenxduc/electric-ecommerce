@@ -90,12 +90,29 @@ const ProductCard = ({
             Flash
           </span>
         )}
+        {product.quantity <= 0 && (
+          <span className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-ink/85 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+            Out of stock
+          </span>
+        )}
         {product.img && product.img.length > 0 ? (
-          <ProductImage
-            src={product.img[0]}
-            alt={product.name}
-            className="absolute inset-0 h-full w-full object-contain p-5 mix-blend-multiply"
-          />
+          <>
+            <ProductImage
+              src={product.img[0]}
+              alt={product.name}
+              className={`absolute inset-0 h-full w-full object-contain p-5 mix-blend-multiply transition-opacity duration-300 ${
+                product.img.length > 1 ? 'group-hover:opacity-0' : ''
+              }`}
+            />
+            {product.img.length > 1 && (
+              <ProductImage
+                src={product.img[1]}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-contain p-5 mix-blend-multiply opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              />
+            )}
+          </>
         ) : (
           <div className="flex h-full w-full items-center justify-center text-sm text-gray-400">
             No image

@@ -87,16 +87,29 @@ function CartPopover({ anchorRef, onClose, cartItemCount, totalCost, cartProduct
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-gray-500">Shipping and vouchers are applied at checkout.</p>
-              <button
-                className="btn-primary mt-4 w-full py-3"
-                onClick={() => {
-                  navigate('/cart')
-                  onClose()
-                }}
-              >
-                View cart
-                <ArrowRight className="h-4 w-4" />
-              </button>
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  className="btn-secondary w-full py-2.5"
+                  onClick={() => {
+                    navigate('/cart')
+                    onClose()
+                  }}
+                >
+                  View cart
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary w-full py-2.5"
+                  onClick={() => {
+                    navigate('/checkout')
+                    onClose()
+                  }}
+                >
+                  Checkout
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </footer>
           </>
         ) : (

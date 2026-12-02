@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import {
   ShoppingCart,
   Truck,
-  CreditCard,
   Trash2,
   Minus,
   Plus,
@@ -11,6 +10,7 @@ import {
   ShieldCheck
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import CheckoutStepper from '../components/checkout/CheckoutStepper'
 import {
   useCart,
   useUpdateCartQuantity,
@@ -159,48 +159,7 @@ const Cart = () => {
         onClose={() => setPendingRemove(null)}
         onConfirm={confirmRemove}
       />
-      {/* Progress Bar */}
-      <div className="bg-white border-b">
-        <div className="section-wrap py-8">
-          <div className="flex items-center justify-center">
-            <div className="flex items-center w-full max-w-md">
-              {/* Cart Step */}
-              <div className="flex flex-col items-center flex-1">
-                <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center mb-2">
-                  <ShoppingCart className="w-6 h-6 text-white" />
-                </div>
-                <span className="text-sm font-medium text-blue-600">Cart</span>
-              </div>
-
-              {/* Line */}
-              <div className="flex-1 h-0.5 bg-gray-300 mx-4"></div>
-
-              {/* Checkout Step */}
-              <div className="flex flex-col items-center flex-1">
-                <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center mb-2">
-                  <Truck className="w-6 h-6 text-gray-500" />
-                </div>
-                <span className="text-sm font-medium text-gray-500">
-                  Checkout
-                </span>
-              </div>
-
-              {/* Line */}
-              <div className="flex-1 h-0.5 bg-gray-300 mx-4"></div>
-
-              {/* Payment Step */}
-              <div className="flex flex-col items-center flex-1">
-                <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center mb-2">
-                  <CreditCard className="w-6 h-6 text-gray-500" />
-                </div>
-                <span className="text-sm font-medium text-gray-500">
-                  Payment
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <CheckoutStepper current={1} />
 
       {/* Main Content */}
       <div className="section-wrap py-8">
@@ -233,11 +192,11 @@ const Cart = () => {
             )}
 
             {!isLoading && items.length === 0 ? (
-              <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-                <div className="w-16 h-16 mx-auto rounded-full bg-blue-50 flex items-center justify-center">
-                  <ShoppingCart className="w-8 h-8 text-blue-600" />
+              <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-12 text-center">
+                <div className="w-16 h-16 mx-auto rounded-full bg-paper flex items-center justify-center">
+                  <ShoppingCart className="w-7 h-7 text-ink" />
                 </div>
-                <p className="text-lg font-semibold text-gray-900 mt-4">
+                <p className="text-lg font-bold text-ink mt-4">
                   Your cart is empty
                 </p>
                 <p className="text-sm text-gray-500 mt-1">
@@ -245,7 +204,7 @@ const Cart = () => {
                 </p>
                 <Link
                   to="/collection/all"
-                  className="inline-block mt-6 px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700"
+                  className="btn-primary mt-6"
                 >
                   Continue shopping
                 </Link>
@@ -513,31 +472,31 @@ const Cart = () => {
                   <div className="h-10 bg-gray-200 rounded" />
                 </div>
               ) : (
-                <div className="bg-white rounded-lg shadow p-6 sticky top-8">
-                  <h2 className="text-xl font-bold mb-6">Order summary</h2>
+                <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6 sticky top-24">
+                  <h2 className="text-xl font-bold text-ink mb-6">Order summary</h2>
 
-                  <div className="space-y-4 mb-6">
+                  <div className="space-y-4 mb-6 text-sm">
                     <div className="flex justify-between text-gray-600">
                       <span>Subtotal</span>
-                      <span>{formatPrice(subtotal)}</span>
+                      <span className="price font-medium text-ink">{formatPrice(subtotal)}</span>
                     </div>
 
                     {discount > 0 && (
-                      <div className="flex justify-between text-green-600">
+                      <div className="flex justify-between text-brand-700">
                         <span>Discount</span>
-                        <span>-{formatPrice(discount)}</span>
+                        <span className="price font-medium">-{formatPrice(discount)}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-gray-600">
                       <span>Shipping</span>
-                      <span className="text-sm">Calculated at checkout</span>
+                      <span>Calculated at checkout</span>
                     </div>
                   </div>
 
-                  <div className="border-t pt-4 mb-6">
-                    <div className="flex justify-between items-center">
-                      <span className="text-lg font-bold">Grand Total</span>
-                      <span className="text-xl font-bold text-blue-600">
+                  <div className="border-t border-gray-200 pt-4 mb-6">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-base font-bold text-ink">Grand Total</span>
+                      <span className="price text-2xl font-extrabold text-ink">
                         {formatPrice(grandTotal)}
                       </span>
                     </div>
@@ -546,10 +505,10 @@ const Cart = () => {
                   <button
                     onClick={() => navigate('/checkout')}
                     disabled={chosen.length === 0}
-                    className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className="btn-primary w-full py-3.5"
                   >
                     Proceed to checkout ({chosenCount})
-                    <Truck className="w-5 h-5" />
+                    <Truck className="w-4 h-4" />
                   </button>
                   {chosenShops > 1 && (
                     <p className="mt-3 text-xs text-gray-500 text-center">

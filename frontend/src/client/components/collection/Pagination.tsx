@@ -1,5 +1,4 @@
-import { Pagination as AntPagination } from 'antd'
-import { useEffect } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 interface PaginationProps {
   currentPage: number
@@ -9,128 +8,86 @@ interface PaginationProps {
   pageSize?: number
 }
 
+// Sinh danh sach so trang gon voi dau "..." (luon giu trang dau, trang cuoi va lan can trang hien tai)
+function buildPages(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1)
+  }
+  const pages: Array<number | 'ellipsis'> = [1]
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+
+  if (start > 2) pages.push('ellipsis')
+  for (let p = start; p <= end; p++) pages.push(p)
+  if (end < total - 1) pages.push('ellipsis')
+  pages.push(total)
+  return pages
+}
+
 const Pagination = ({
   currentPage,
   totalPages,
-  onPageChange,
-  total,
-  pageSize = 9
+  onPageChange
 }: PaginationProps) => {
-  // Calculate total items if not provided
-  const totalItems = total || totalPages * pageSize
-
-  // Add custom styles to the document head
-  useEffect(() => {
-    const styleId = 'custom-pagination-styles'
-
-    // Remove existing styles if any
-    const existingStyle = document.getElementById(styleId)
-    if (existingStyle) {
-      existingStyle.remove()
-    }
-
-    // Create new style element
-    const style = document.createElement('style')
-    style.id = styleId
-    style.textContent = `
-      .custom-pagination .ant-pagination-item {
-        border: none !important;
-        background: transparent !important;
-      }
-      
-      .custom-pagination .ant-pagination-item a {
-        color: #9ca3af !important;
-        font-size: 14px !important;
-        transition: color 0.2s !important;
-      }
-      
-      .custom-pagination .ant-pagination-item:hover a {
-        color: #6b7280 !important;
-      }
-      
-      .custom-pagination .ant-pagination-item-active {
-        background: transparent !important;
-        border: none !important;
-      }
-      
-      .custom-pagination .ant-pagination-item-active a {
-        color: #2563eb !important;
-        font-weight: 500 !important;
-        position: relative !important;
-      }
-      
-      .custom-pagination .ant-pagination-item-active a::after {
-        content: '';
-        position: absolute;
-        bottom: -2px;
-        left: 0;
-        right: 0;
-        height: 2px;
-        background: #2563eb;
-        border-radius: 1px;
-      }
-      
-      .custom-pagination .ant-pagination-prev,
-      .custom-pagination .ant-pagination-next {
-        border: none !important;
-        background: transparent !important;
-      }
-      
-      .custom-pagination .ant-pagination-prev .ant-pagination-item-link,
-      .custom-pagination .ant-pagination-next .ant-pagination-item-link {
-        border: none !important;
-        background: transparent !important;
-        color: #6b7280 !important;
-        transition: color 0.2s !important;
-      }
-      
-      .custom-pagination .ant-pagination-prev:hover .ant-pagination-item-link,
-      .custom-pagination .ant-pagination-next:hover .ant-pagination-item-link {
-        color: #374151 !important;
-      }
-      
-      .custom-pagination .ant-pagination-disabled .ant-pagination-item-link {
-        color: #d1d5db !important;
-      }
-      
-      .custom-pagination .ant-pagination-jump-prev .ant-pagination-item-container .ant-pagination-item-link-icon,
-      .custom-pagination .ant-pagination-jump-next .ant-pagination-item-container .ant-pagination-item-link-icon {
-        color: #9ca3af !important;
-      }
-    `
-
-    document.head.appendChild(style)
-
-    // Cleanup function
-    return () => {
-      const styleToRemove = document.getElementById(styleId)
-      if (styleToRemove) {
-        styleToRemove.remove()
-      }
-    }
-  }, [])
-
   const safeTotalPages = Math.max(1, totalPages)
+  const pages = buildPages(currentPage, safeTotalPages)
 
   return (
     <nav
       className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between"
       aria-label="Product pages"
     >
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-500 price">
         Page {currentPage} of {safeTotalPages}
       </p>
-      <AntPagination
-        current={currentPage}
-        total={totalItems}
-        pageSize={pageSize}
-        onChange={onPageChange}
-        showSizeChanger={false}
-        showQuickJumper={false}
-        showPrevNextJumpers
-        showTitle={false}
-        className="custom-pagination"
-      />
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={currentPage <= 1}
+          aria-label="Previous page"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-white hover:text-ink hover:ring-1 hover:ring-gray-200 disabled:pointer-events-none disabled:opacity-35"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        {pages.map((item, idx) =>
+          item === 'ellipsis' ? (
+            <span
+              key={`e-${idx}`}
+              className="inline-flex h-9 w-8 items-center justify-center text-sm text-gray-400 select-none"
+              aria-hidden="true"
+            >
+              …
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onPageChange(item)}
+              aria-current={item === currentPage ? 'page' : undefined}
+              className={`price inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-sm font-medium transition-colors ${
+                item === currentPage
+                  ? 'bg-ink text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-white hover:text-ink hover:ring-1 hover:ring-gray-200'
+              }`}
+            >
+              {item}
+            </button>
+          )
+        )}
+
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage >= safeTotalPages}
+          aria-label="Next page"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-white hover:text-ink hover:ring-1 hover:ring-gray-200 disabled:pointer-events-none disabled:opacity-35"
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
     </nav>
   )
 }

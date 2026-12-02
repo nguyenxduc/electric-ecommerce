@@ -53,11 +53,11 @@ const ShopPublic = () => {
 
   if (shopLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-4">
-        <div className="h-48 bg-gray-200 rounded-xl animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-72 bg-gray-200 rounded-lg animate-pulse" />
+      <div className="section-wrap py-8 space-y-4">
+        <div className="h-48 bg-gray-200 rounded-3xl animate-pulse" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+          {[...Array(8)].map((_, i) => (
+            <div key={i} className="h-72 bg-gray-200 rounded-2xl animate-pulse" />
           ))}
         </div>
       </div>
@@ -66,20 +66,22 @@ const ShopPublic = () => {
 
   if (shopError || !shop) {
     return (
-      <div className="min-h-[50vh] flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <Store className="w-12 h-12 text-gray-300 mx-auto" />
-          <h1 className="text-xl font-semibold text-gray-800">
+      <div className="section-wrap min-h-[60vh] flex items-center justify-center py-12">
+        <div className="w-full max-w-md rounded-3xl bg-white p-8 sm:p-10 text-center ring-1 ring-gray-200/80 space-y-3">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-paper text-gray-500">
+            <Store className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-ink">
             Shop not found
           </h1>
-          <p className="text-gray-500">
-            This shop doesn't exist or is not open yet.
+          <p className="text-sm text-gray-500">
+            This shop doesn&apos;t exist or is not open yet.
           </p>
           <Link
-            to="/collection/all"
-            className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+            to="/shops"
+            className="btn-primary mt-2"
           >
-            <ChevronLeft className="w-4 h-4" /> Browse products
+            <ChevronLeft className="w-4 h-4" /> Browse shops
           </Link>
         </div>
       </div>
@@ -90,9 +92,9 @@ const ShopPublic = () => {
   const pagination = productsData?.pagination
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+    <div className="section-wrap py-8 space-y-6">
       {/* Shop header */}
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 overflow-hidden">
         {shop.banner_url ? (
           <div
             className="h-40 bg-cover bg-center"
