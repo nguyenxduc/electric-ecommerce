@@ -1,278 +1,130 @@
-# NGX E-Commerce — Sàn thương mại điện tử đa gian hàng (Multi-shop Marketplace)
+# NGX E-Commerce: multi-shop marketplace with a signed, scanned delivery pipeline
 
-Đồ án xây dựng sàn TMĐT theo mô hình Shopee: nhiều seller mở gian hàng độc lập,
-người mua đặt hàng từ nhiều shop trong một lần thanh toán, admin quản trị sàn.
-Tích hợp AI: chatbot tư vấn (RAG + pgvector), tìm kiếm bằng hình ảnh, so sánh
-sản phẩm bằng AI, gợi ý cá nhân hoá.
+[![DevSecOps](https://github.com/nguyenxduc/electric-ecommerce/actions/workflows/devsecops.yml/badge.svg?branch=main)](https://github.com/nguyenxduc/electric-ecommerce/actions/workflows/devsecops.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/nguyenxduc/electric-ecommerce/badge)](https://scorecard.dev/viewer/?uri=github.com/nguyenxduc/electric-ecommerce)
 
-**Stack**: React 19 + Vite + TypeScript + TanStack Query · Node.js/Express ·
-Prisma + PostgreSQL (pgvector) · Socket.IO · LangChain/Gemini · Docker.
+A Shopee-style marketplace (many independent sellers, one checkout across shops, platform admin) with AI
+features, shipped through a DevSecOps pipeline: an image is only signed after it has passed secret,
+SAST, dependency, config, test, DAST and image scans; promotion verifies the signature and SLSA
+provenance, and the cluster refuses any image without that signature.
 
----
+This repo is the **application and its CI/CD pipeline**. The Kubernetes platform that deploys it
+(GitOps with ArgoCD, Kyverno admission policies, observability, and a guarded multi-agent operations
+harness) lives in **[ngx-platform](https://github.com/nguyenxduc/ngx-platform)**.
 
-## 1. Chạy dự án
+**Stack:** React 19, Vite, TypeScript, TanStack Query · Node.js/Express · Prisma, PostgreSQL + pgvector ·
+Socket.IO · LangChain/Gemini · Docker · GitHub Actions · Trivy, Semgrep, gitleaks, OWASP ZAP, cosign.
 
-### Cách 1 — Chạy dev tại máy (khuyên dùng khi demo)
+## Supply chain at a glance
 
-```bash
-# 1. Khởi động database (docker, port 55432)
-docker compose up -d db
-
-# 2. Migrate + seed dữ liệu demo
-cd backend
-npx prisma migrate deploy
-npm run seed
-
-# 3. Chạy cả backend + frontend từ thư mục gốc
-cd ..
-npm run dev
+```mermaid
+flowchart LR
+  push([push to main]) --> secrets[gitleaks<br/>full git history]
+  push --> sast[Semgrep SAST]
+  push --> sca[Trivy fs<br/>dependencies]
+  push --> config[hadolint · Trivy config<br/>zizmor workflow audit]
+  push --> test[API tests ·<br/>lint · type-check · build]
+  push --> dast[OWASP ZAP<br/>on prod images]
+  secrets & sast & sca & config & test & dast --> build[build image]
+  build --> iscan[Trivy image scan] --> sbom[CycloneDX SBOM] --> ghcr[(GHCR<br/>by digest)]
+  ghcr --> sign[cosign keyless sign<br/>+ SBOM attestation] --> prov[SLSA provenance]
+  prov -.-> promote{{"ngx-platform promote.yml<br/>verify signer + provenance"}}
+  promote --> pr[PR pins image digest] --> argocd[ArgoCD sync] --> kyverno{{"Kyverno verifyImages<br/>signature at admission"}}
 ```
 
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:3000/api
-
-> **Lưu ý port**: database chạy ở port **55432** (không phải 5432) vì máy dev
-> có sẵn PostgreSQL 18 chiếm port 5432. `backend/.env` đã trỏ sẵn đúng port.
-
-### Cách 2 — Docker toàn bộ
-
-```bash
-docker compose up
-```
-
-(Compose tự migrate + seed rồi khởi động backend và frontend.)
-
-### Reset dữ liệu demo về trạng thái ban đầu
-
-```bash
-cd backend && npm run seed:full
-```
-
-> **Quan trọng trước khi demo AI**: `npm run seed` xoá sạch dữ liệu cũ, trong đó
-> có bảng `product_embeddings`. Nếu chỉ chạy `npm run seed`, chatbot RAG sẽ âm
-> thầm tụt xuống chế độ tìm theo từ khoá vì không còn vector nào để truy hồi.
-> Dùng `npm run seed:full` (seed + sinh lại embedding), hoặc chạy `npm run seed`
-> rồi **khởi động lại backend** — startup task sẽ tự sinh embedding.
-
----
-
-## 2. Tài khoản demo
-
-| Vai trò | Email | Mật khẩu | Ghi chú |
+| Stage | Tool | Blocks the release on | Evidence |
 |---|---|---|---|
-| **Admin sàn** | `admin@example.com` | `password123` | Quản trị `/admin` |
-| **Seller 1** | `seller1@example.com` | `password123` | Chủ shop **Tech World** (điện thoại/laptop/tablet) |
-| **Seller 2** | `seller2@example.com` | `password123` | Chủ shop **Gadget Hub** (âm thanh/wearable/camera/gaming) — phí ship riêng $4.99, freeship từ $150 |
-| **Người mua** | `john@example.com`, `jane@example.com` | `password123` | Khách hàng thường (jane có sẵn đơn đã giao để demo đánh giá / trả hàng) |
-| **Người chờ duyệt** | `seller3@example.com` | `password123` | Đã nộp hồ sơ mở shop "New Corner Store" (pending) |
+| Secrets | gitleaks over the **full git history** | any finding | redacted job log |
+| SAST | Semgrep `p/default` | `ERROR` findings | SARIF in the Security tab |
+| Dependencies | Trivy `fs` | CRITICAL with a fix available (HIGH reported) | SARIF in the Security tab |
+| Config | hadolint, Trivy `config`, zizmor | Dockerfile lint rules, IaC HIGH+, workflow issues medium+ | job log |
+| Tests | 61 `node:test` API suites, ESLint, `tsc`, Vite build | any failure | job log |
+| DAST | OWASP ZAP baseline + AJAX spider against the **production images** behind an ingress-like proxy ([dast/](dast/)) | any High-risk alert | HTML/JSON report artifact, job summary table |
+| Image | Trivy `image` | CRITICAL with a fix available | SARIF in the Security tab |
+| SBOM | Trivy, CycloneDX | (not a gate) | artifact + cosign attestation on the image |
+| Signature | cosign keyless (GitHub OIDC, Sigstore) | (not a gate) | signature in GHCR |
+| Provenance | `actions/attest-build-provenance` (SLSA v1) | (not a gate) | GitHub attestation |
+| Promotion | `promote.yml` in ngx-platform: `cosign verify` + `gh attestation verify` | signer must be exactly `devsecops.yml@refs/heads/main`; run must be green | auto-opened PR pinning the digest |
+| Admission | Kyverno `verify-shop-images` (signature), `restrict-registries`, `pod-hygiene` | unsigned image, wrong signer, registry outside the allow-list, missing tag or resources | Kyverno policy reports |
 
-**Voucher demo có sẵn**: `TECHWORLD10` (giảm 10% hàng Tech World, đơn tối thiểu $50),
-`GADGET5` (giảm $5 hàng Gadget Hub, đơn tối thiểu $30), `WELCOME10`/`FLAT50` (voucher sàn).
+Supporting controls: GitHub Actions and tool images pinned by SHA / `tag@digest`, `persist-credentials: false`
+on every checkout, least-privilege `permissions:` per job, Dependabot for npm, Docker and Actions,
+weekly [OpenSSF Scorecard](.github/workflows/scorecard.yml). Images run as non-root (`node`, nginx as UID 101).
 
----
+**Why a signature means every gate passed:** the image job `needs` all gates, DAST included, and only it
+holds the OIDC token used for signing. The cluster's admission policy only checks the signature, but
+because nothing is signed before the gates pass, a High-risk DAST finding keeps that build out of the
+cluster even if someone promotes it by hand. The latest run scanned 161 URLs with 0 High alerts; Medium
+and Low findings (mostly missing hardening headers) are listed in the job summary.
 
-## 3. Quay video demo
+## The application
 
-### 3.1. Chuẩn bị (5 phút trước khi quay)
+- **Multi-shop marketplace:** `Shop` lifecycle (pending → active → suspended/rejected); one checkout
+  (`OrderGroup`) splits into one `Order` per shop with its own status machine; per-shop shipping fees and
+  vouchers; returns; buyer↔seller and buyer↔support chat over Socket.IO.
+- **Payments:** COD, VNPay, MoMo. One `Payment` per checkout; HMAC-verified IPN callbacks update all child
+  orders; child order totals always sum exactly to the checkout total.
+- **AI:** RAG chatbot on pgvector, image search with Gemini Vision, AI product comparison, collaborative
+  filtering recommendations. Measured, not claimed: [ai-evaluation.md](backend/docs/ai-evaluation.md).
+- **Fraud and compliance:** phone OTP, checkout risk scoring, voucher-abuse and fake-review detection,
+  shipper fraud detection (z-test on delivery areas), VAT invoices and withholding tax.
+- **Application security:** `helmet`, three-tier rate limiting (general / auth / Gemini endpoints), JWT secret
+  required at startup (fail fast), parameterized raw SQL, three-layer authorization
+  (`protectRoute` → role → `requireShopOwnership`), central error handler that never leaks internals,
+  prompt-injection guard on AI endpoints. On the cluster the API connects to PostgreSQL as a DML-only role.
 
-1. Mở **Docker Desktop** (sau khi khởi động lại máy nó không tự chạy) → `docker compose up -d db`.
-2. Reset dữ liệu demo về trạng thái đẹp (xoá đơn/người dùng sinh ra lúc thử, sinh lại embedding cho AI):
-   ```bash
-   npm run demo:reset
-   ```
-3. Chạy app: `npm run dev` (gốc repo) → mở http://localhost:5173.
-   Nên đặt `RATE_LIMIT_ENABLED=false` trong `backend/.env` khi quay để không bị chặn đăng nhập
-   nếu phải làm lại nhiều lần.
-4. Trình duyệt: zoom 100%, cửa sổ 1440×900 hoặc toàn màn hình, tắt thông báo hệ thống,
-   dùng cửa sổ ẩn danh để không lẫn phiên đăng nhập cũ.
+Design docs: [architecture.md](backend/docs/architecture.md) (sequence diagrams, state machines),
+[erd.md](backend/docs/erd.md) (42 tables, generated from `schema.prisma`), [load-test.md](backend/docs/load-test.md),
+[rag-evaluation.md](backend/docs/rag-evaluation.md).
 
-### 3.2. Hai cách quay
+## Tests
 
-- **Tự động (khuyên dùng để có bản dự phòng)**: Playwright tự đi qua toàn bộ kịch bản
-  bên dưới, có chú thích tiếng Việt trên màn hình, và xuất video `.webm`:
-  ```bash
-  npm run demo:reset          # luôn reset trước khi quay
-  npm run demo:record         # chạy ẩn, video ở frontend/demo-videos/
-  npm --prefix frontend run demo:record:headed   # xem trực tiếp trong lúc quay
-  ```
-  Video `.webm` mở được bằng trình duyệt/VLC; muốn ra `.mp4` thì kéo vào
-  https://handbrake.fr hoặc dùng `ffmpeg -i demo.webm demo.mp4`.
-- **Tự thao tác + thuyết minh**: dùng **OBS Studio** (miễn phí) hoặc **Xbox Game Bar**
-  có sẵn trên Windows (`Win + Alt + R` bắt đầu/dừng quay, video lưu ở `Videos\Captures`).
-  Làm theo kịch bản 3.3, nói rõ mình đang demo vai trò nào.
+61 end-to-end API suites with the built-in `node:test` runner (`backend/tests/`), including authorization
+matrices, concurrent voucher/stock races, payment callback tampering (`09-payment-security`),
+API contract checks (bad IDs return 400, errors leak nothing), and prompt-injection guards.
+Playwright covers the UI (`frontend/e2e/`).
 
-### 3.3. Kịch bản (8–10 phút, đủ 3 vai trò + AI)
+```bash
+cd backend && npm test        # needs the API running (npm run dev); reseeds the database
+cd frontend && npm run e2e    # needs backend + database
+```
 
-**Màn 1 — Người mua (john@example.com)**
+## Run locally
 
-1. **Trang chủ**: banner, danh mục, *Top deals*, *Featured shops* → thấy đây là sàn nhiều người bán.
-2. **Tìm kiếm**: gõ `lap` → ra laptop (tìm theo một phần từ, không dấu vẫn ra).
-   Tuỳ chọn: bấm icon camera để **tìm bằng ảnh**.
-3. **Chi tiết sản phẩm** (Xiaomi 14): chọn biến thể 512GB (giá đổi theo), bấm **Collect**
-   voucher `TECHWORLD10` của shop, xem thẻ shop + "More from Tech World" → **Add to cart**.
-4. Thêm một sản phẩm Gadget Hub → **giỏ hàng nhóm theo shop**, có ô chọn từng sản phẩm/shop.
-5. **Checkout**: địa chỉ lấy từ **sổ địa chỉ** (hoặc nhập mới + "Save this address"),
-   **phí ship riêng từng shop**, mở **voucher picker** (hiện lý do voucher không dùng được,
-   tự chọn voucher có lợi nhất) → đặt **COD** → trang thành công → **View order**.
-6. **Đơn hàng của tôi**: tab To pay / To ship / To receive / Completed..., chi tiết đơn có
-   timeline vận chuyển, tổng tiền tách rõ giảm giá. Với đơn đã giao (đăng nhập jane): **Buy again**,
-   **Write review**, **Request return**.
-7. **AI**: mở trợ lý AI, hỏi *"Tư vấn điện thoại chụp ảnh đẹp tầm 1000 đô"* → trả lời kèm thẻ sản phẩm.
-   Tuỳ chọn: tick 2 sản phẩm → **Compare** → bảng so sánh do AI sinh.
+```bash
+docker compose up -d db                     # PostgreSQL + pgvector on host port 55432
+cd backend && npx prisma migrate deploy && npm run seed:full && cd ..
+npm run dev                                 # frontend http://localhost:5173, API http://localhost:3000/api
+```
 
-**Màn 2 — Seller (seller1@example.com)**
+Or the whole stack in containers: `docker compose up`. To run the DAST stage locally:
 
-1. **Seller dashboard**: khối **To-do** (chờ xác nhận / chờ giao / trả hàng / tin nhắn / sắp hết hàng).
-2. **My Orders**: bấm *To confirm* → **Confirm** ngay trên dòng (hoặc chọn nhiều đơn → *Confirm selected*),
-   **Export CSV**. Đơn MoMo chưa trả tiền hiện *Awaiting payment* (không cho giao).
-3. **Chi tiết đơn**: **Create shipment** → **Print label** → giả lập vận chuyển (Demo) → delivered.
-4. **My income**: đã giải ngân / đang chờ / phí sàn 5% / thực nhận.
-5. **Products**: form có kiểm tra lỗi, **ma trận biến thể** (Color × Storage tự sinh dòng),
-   bật/tắt **Live/Hidden**. **Shop Vouchers**: sửa / tạm dừng / hẹn giờ voucher.
+```bash
+export DAST_JWT_SECRET="$(openssl rand -hex 32)"   # production mode refuses secrets under 32 chars
+docker compose -f dast/compose.yml build
+docker compose -f dast/compose.yml up -d --wait db
+docker compose -f dast/compose.yml run --rm migrate
+docker compose -f dast/compose.yml up -d --wait api web edge
+docker run --rm --network dast_default -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
+  zap-baseline.py -t http://edge:8080 -j -I -r zap.html
+```
 
-**Màn 3 — Đăng ký bán hàng + Admin**
+### Demo accounts
 
-1. Đăng nhập `charlie@example.com` (user thường, chưa có shop — đăng ký tài khoản mới thì
-   phải nhập mã gửi qua email) → Profile → **Sell on Marketplace** → wizard 4 bước
-   (thông tin shop → địa chỉ lấy hàng → thuế → xác nhận) → trạng thái *Under review*.
-2. **Admin** (`/admin`): To-do → *Shop applications* → **Review** hồ sơ → **Approve**
-   (Reject bắt buộc ghi lý do). User được chuyển thành seller ngay.
-3. **Kiểm duyệt**: Products → **Take down** một sản phẩm kèm lý do → người mua không thấy nữa,
-   seller không tự bật lại được → **Restore**.
-4. **Customers**: **Suspend** một tài khoản → người đó bị đăng xuất ngay và thấy lý do; khoá seller
-   thì shop của họ cũng tạm ngừng bán → **Unsuspend**.
+All passwords are `password123`.
 
-> Mẹo: quay từng màn thành file riêng rồi ghép, lỡ sai thì chỉ quay lại một màn.
-> Trước mỗi lần quay lại toàn bộ, chạy `npm run demo:reset`.
-
----
-
-## 4. Kiến trúc chính (tóm tắt cho báo cáo)
-
-- **Đa gian hàng**: `Shop` (1 user – 1 shop, vòng đời pending → active →
-  suspended/rejected) · `Product.shop_id` · Checkout tách `OrderGroup`
-  (1 lần mua) → N `Order` (mỗi shop 1 đơn, tự quản trạng thái).
-- **Thanh toán**: 3 phương thức COD / VNPay / MoMo. 1 `Payment` gắn với
-  `OrderGroup`; IPN từ cổng thanh toán cập nhật đồng
-  loạt các đơn con. Tổng các đơn con luôn khớp tuyệt đối tổng checkout
-  (chia khuyến mãi theo tỉ lệ, đơn cuối hấp thụ sai số làm tròn).
-- **Bảo mật**: `helmet` đặt header bảo vệ, `express-rate-limit` chia 3 mức
-  (chung / xác thực / endpoint gọi Gemini), secret JWT bắt buộc lấy từ biến
-  môi trường và fail-fast nếu thiếu, truy vấn raw SQL đều tham số hoá.
-- **Hằng số tập trung**: `constants/status.js` giữ toàn bộ trạng thái vòng đời
-  (shop / đơn hàng / thanh toán / đổi trả) cùng bảng chuyển trạng thái hợp lệ,
-  thay cho chuỗi rời rạc — tránh nhầm `cancelled` (đơn) với `canceled` (thanh toán).
-- **Lưới an toàn lỗi**: `middleware/error.middleware.js` gom 404 và xử lý lỗi về
-  một chỗ; `middleware/validateId.middleware.js` chặn ID sai ngay tầng route nên
-  đầu vào hỏng trả 400 thay vì 500 kèm thông báo nội bộ.
-- **Phân quyền 3 lớp**: `protectRoute` (JWT) → `adminRoute`/`sellerRoute`
-  (vai trò) → `requireShopOwnership` (đúng shop sở hữu tài nguyên).
-- **Voucher 2 cấp**: voucher sàn (giảm cả giỏ) và voucher shop (chỉ giảm phần
-  hàng của shop đó, seller tự tạo, hiển thị trên trang shop).
-- **Phí ship theo shop**: shop tự đặt phí + ngưỡng freeship, fallback về
-  cấu hình sàn.
-- **Đổi/trả**: `ReturnRequest` (buyer yêu cầu trên đơn delivered → seller
-  approve/reject; approve tự hoàn kho + đơn chuyển `returned`).
-- **Chat 2 kênh**: buyer ↔ admin sàn (hỗ trợ) và buyer ↔ seller (theo shop),
-  realtime qua Socket.IO + polling fallback.
-- **AI**: RAG trên pgvector (chatbot), Gemini Vision (tìm bằng ảnh), so sánh
-  sản phẩm sinh bảng có cấu trúc, collaborative filtering (gợi ý). Mọi nguồn
-  hiển thị sản phẩm đều lọc shop `active`.
-- **Vận chuyển**: provider mock / GHN / GHTK (`services/shipping/`), phí theo
-  cân nặng + tỉnh (`shipping_rate_mode=carrier`), vận đơn, nhãn in, webhook
-  trạng thái có token riêng mỗi hãng, job đồng bộ dự phòng, đối soát COD.
-- **Tồn kho theo biến thể (SKU)**: `ProductVariant` (thuộc tính, chênh giá, tồn
-  riêng), trừ kho có điều kiện khi checkout; đơn MoMo chưa trả bị huỷ và hoàn kho.
-- **Chống gian lận**: OTP số điện thoại, chấm điểm rủi ro lúc checkout (tốc độ
-  đặt đơn, tự mua của shop, lạm dụng voucher theo thiết bị/SĐT/địa chỉ), quét
-  review giả, và phát hiện shipper gian lận (giao giả, giữ COD, khu vực bất
-  thường theo kiểm định z, Gemini viết nhận định) — admin xử lý ở trang Fraud.
-- **Hoá đơn & thuế**: hoá đơn VAT phát hành khi giao, khấu trừ thuế hộ kinh
-  doanh (1% VAT + 0,5% TNCN), bút toán đảo khi trả hàng ghi vào kỳ phát sinh.
-
-## 5. Tài liệu thiết kế & số liệu thực nghiệm
-
-| Tài liệu | Nội dung | Sinh bằng |
+| Role | Email | Notes |
 |---|---|---|
-| [`backend/docs/erd.md`](backend/docs/erd.md) | ERD 42 bảng, chia theo 6 miền nghiệp vụ | `npm run docs:erd` — đọc thẳng `schema.prisma` nên không bao giờ lệch |
-| [`backend/docs/architecture.md`](backend/docs/architecture.md) | Kiến trúc tổng thể, sơ đồ tuần tự (tách đơn, RAG, IPN MoMo), máy trạng thái đơn & shop, phân quyền 3 lớp | viết tay |
-| [`backend/docs/ai-evaluation.md`](backend/docs/ai-evaluation.md) | Số liệu đo thật: độ chính xác truy hồi RAG, ma trận nhầm lẫn kiểm duyệt, độ phủ gợi ý | `npm run eval:ai` |
+| Platform admin | `admin@example.com` | `/admin` |
+| Seller | `seller1@example.com` | shop **Tech World** (phones, laptops, tablets) |
+| Seller | `seller2@example.com` | shop **Gadget Hub**, own shipping fee $4.99, free over $150 |
+| Buyer | `john@example.com`, `jane@example.com` | jane has a delivered order (review / return) |
+| Pending seller | `seller3@example.com` | shop application under review |
 
-Sơ đồ viết bằng Mermaid nên hiển thị trực tiếp trên GitHub.
+Vouchers: `TECHWORLD10`, `GADGET5` (shop), `WELCOME10`, `FLAT50` (platform).
 
-```bash
-cd backend
-npm run docs:erd     # sinh lại ERD sau khi đổi schema
-npm run eval:ai      # đo lại chất lượng AI (gọi Gemini thật, mất vài phút)
-npm run eval:ai -- --quick   # bản rút gọn khi chỉ cần thử
-```
+## More docs
 
-> `eval:ai` yêu cầu backend đang chạy và đã có embedding. Kết quả ghi đè
-> `docs/ai-evaluation.md` — đây là số liệu để đưa vào chương thực nghiệm.
-
----
-
-## 6. Kiểm thử
-
-Bộ kiểm thử API end-to-end viết bằng **node:test** (test runner có sẵn của
-Node.js, không cần cài thêm), chia 26 suite theo nghiệp vụ trong `backend/tests/`:
-
-| Suite | Phạm vi |
-|---|---|
-| `01-auth` | Đăng nhập, token, vai trò |
-| `02-authz` | Ma trận phân quyền admin/seller/user, ownership theo shop |
-| `03-shops` | Vòng đời shop: apply → reject → resubmit → approve → suspend |
-| `04-products` | CRUD sản phẩm theo shop, ẩn toàn diện khi shop bị đình chỉ |
-| `05-cart` | Giỏ hàng + thông tin shop trên từng item |
-| `06-vouchers` | Voucher sàn/voucher shop, validate, CRUD của seller |
-| `07-marketplace-flow` | Checkout tách đơn, phí ship theo shop, điểm loyalty, máy trạng thái đơn, đổi/trả, chat buyer↔seller |
-| `08-loyalty-notifications` | Điểm thưởng, thông báo broadcast |
-| `09-payment-security` | Xác minh chữ ký HMAC của IPN MoMo: chặn callback giả mạo, sửa số tiền, sửa resultCode |
-| `10-api-contract` | Hợp đồng tầng hạ tầng: 404 dạng JSON, ID sai trả 400 (không phải 500), lỗi không lộ chi tiết nội bộ |
-| `11-business-rules` | Quy tắc nghiệp vụ: voucher không bị dùng vượt hạn mức khi mua đồng thời, bảng chi tiết tiền cộng đúng bằng tổng, mọi trạng thái đơn đều chuyển tiếp được, đơn huỷ không tính vào doanh thu |
-| `12`–`18` | AI guard chống prompt injection, truy hồi RRF + cache, tranh chấp tồn kho/IPN, tính giá, analytics hành vi, health metrics |
-| `19-shipping` | Phí ship, vận đơn, nhãn, webhook, mô phỏng giao, đối soát COD |
-| `20-variants` | Biến thể SKU: giỏ, đơn, trừ/hoàn kho, tranh chấp đơn vị cuối, hết hạn giữ chỗ |
-| `21-fraud` | OTP, chặn COD chưa xác thực, chấm điểm checkout, lạm dụng voucher, review giả |
-| `22-invoice-tax` | Hoá đơn VAT, phân quyền xem, khấu trừ thuế hộ kinh doanh |
-| `23`–`25` | Hồi quy sau các vòng review (số lượng âm, giá ≤ 0, vận đơn còn sống, giờ VN, kỳ thuế) |
-| `26-shipper-fraud` | Luật phát hiện shipper gian lận, kiểm định khu vực, báo chưa nhận hàng |
-
-Giao diện có thêm E2E bằng Playwright (`frontend/e2e/`, chạy `cd frontend && npm run e2e`).
-
-```bash
-# Yêu cầu: backend đang chạy (npm run dev). Lệnh test tự seed lại dữ liệu.
-cd backend
-npm test
-```
-
-### Kiểm tra sẵn sàng trước khi demo
-
-Mười một suite ở trên là kiểm thử hồi quy: chúng **seed lại dữ liệu** rồi kiểm chứng
-nghiệp vụ. Còn `test:demo` chạy trên **đúng dữ liệu sắp đem đi demo** và **chỉ
-đọc** — không tạo đơn, không đình chỉ shop, không đổi trạng thái gì:
-
-```bash
-cd backend
-npm run test:demo
-```
-
-Bộ này soi lại toàn bộ kịch bản demo ở mục 3: 5 tài khoản đăng nhập được, hai
-gian hàng còn active và còn hàng, Gadget Hub còn phí ship riêng, 4 mã voucher
-còn hiệu lực, còn đơn mở shop chờ duyệt cho Màn 3, dashboard seller còn khối
-doanh thu/phí sàn, và **quan trọng nhất: `product_embeddings` không rỗng** —
-đây là cái bẫy hay gặp nhất vì `npm run seed` xoá sạch bảng này và làm chatbot
-RAG âm thầm tụt xuống chế độ tìm theo từ khoá.
-
-Muốn kiểm chứng luôn cả đường RAG thật (tốn một lượt gọi Gemini):
-
-```bash
-DEMO_CHECK_AI=1 npm run test:demo
-```
-
-> Thứ tự khuyên dùng ngay trước buổi bảo vệ:
-> `npm run seed:full` → khởi động backend → `npm run test:demo` → tất cả xanh thì demo.
-
-## 7. Vận hành & hạ tầng
-
-Job nền (worker), backup DB, CI và checklist production: xem [docs/ops-infra.md](docs/ops-infra.md).
+- [docs/ops-infra.md](docs/ops-infra.md): background worker, database backups, production checklist.
+- [docs/demo-recording.md](docs/demo-recording.md): demo script and pre-demo checks (Vietnamese).
+- [ngx-platform](https://github.com/nguyenxduc/ngx-platform): how this app is deployed, enforced and operated.

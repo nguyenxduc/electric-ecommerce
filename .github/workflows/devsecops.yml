@@ -115,7 +115,7 @@ jobs:
 
   # DAST: OWASP ZAP quet thu dong + AJAX spider vao image prod chay sau proxy giong ingress
   # (dast/compose.yml). Chan khi co canh bao muc High; Medium/Low chi bao cao (baseline thu dong,
-  # nhieu canh bao header). Run do thi promote.yml (chi lay run success) khong dua ban nay len cluster.
+  # nhieu canh bao header). Job image can job nay: DAST do thi image khong duoc push/ky.
   dast:
     name: DAST (OWASP ZAP baseline)
     runs-on: ubuntu-latest
@@ -162,7 +162,9 @@ jobs:
 
   image:
     name: Image ${{ matrix.name }}
-    needs: [secrets, sast, sca, config, test]
+    # Gom ca dast: chu ky cosign = ban build da qua moi gate, nen Kyverno (chi verify chu ky) cung
+    # chan duoc image chua qua DAST, ke ca khi promote tay theo SHA.
+    needs: [secrets, sast, sca, config, test, dast]
     runs-on: ubuntu-latest
     permissions:
       contents: read

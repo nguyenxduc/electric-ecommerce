@@ -63,12 +63,7 @@ jobs:
           cat server.log; exit 1
       # Test MoMo sandbox goi mang ngoai, co the fail do dich vu ben thu ba.
       - run: npm test
-      # DAST: ZAP baseline (quet thu dong) tren API dang chay. Chi chan muc FAIL; WARN chi in ra.
-      - name: DAST (ZAP baseline)
-        run: >
-          docker run --rm --network host
-          ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
-          zap-baseline.py -t http://localhost:3000/api/products -m 1 -I
+      # DAST nam o job `dast` cua devsecops.yml (image prod sau proxy, gate muc High).
       - if: failure()
         run: cat server.log
 
