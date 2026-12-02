@@ -15,8 +15,8 @@ x-api-env: &api-env
   JOBS_IN_API: '0'
   TRUST_PROXY: '1'
   DATABASE_URL: 'postgresql://postgres:postgres@db:5432/ecommerce?schema=public'
-  # Chi dung cho moi truong quet tam thoi, khong phai secret that.
-  ACCESS_TOKEN_SECRET: dast-only-not-a-secret
+  # Sinh ngau nhien moi lan chay (prod bat buoc >= 32 ky tu): export DAST_JWT_SECRET="$(openssl rand -hex 32)"
+  ACCESS_TOKEN_SECRET: ${DAST_JWT_SECRET:?export DAST_JWT_SECRET truoc khi chay}
   FRONTEND_URL: http://edge:8080
   FRONTEND_BASE_URL: http://edge:8080
   BACKEND_URL: http://edge:8080

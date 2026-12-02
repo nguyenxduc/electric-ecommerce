@@ -130,6 +130,8 @@ jobs:
           persist-credentials: false
       - name: Start stack (prod images behind edge proxy)
         run: |
+          DAST_JWT_SECRET="$(openssl rand -hex 32)"
+          export DAST_JWT_SECRET
           $COMPOSE build
           $COMPOSE up -d --wait db
           $COMPOSE run --rm migrate
