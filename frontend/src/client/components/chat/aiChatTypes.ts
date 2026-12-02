@@ -9,7 +9,19 @@ export type OptimisticUserMessage = {
   _optimistic: true
 }
 
-export type RenderableMessage = AiMessage | OptimisticUserMessage
+export type StreamingAssistantMessage = {
+  id: string
+  role: 'assistant'
+  chatId: string
+  content: string
+  created_at: string
+  _streaming: true
+}
+
+export type RenderableMessage =
+  | AiMessage
+  | OptimisticUserMessage
+  | StreamingAssistantMessage
 
 export type MessagePreview = {
   content: string
