@@ -10,7 +10,9 @@ provenance, and the cluster refuses any image without that signature.
 
 This repo is the **application and its CI/CD pipeline**. The Kubernetes platform that deploys it
 (GitOps with ArgoCD, Kyverno admission policies, observability, and a guarded multi-agent operations
-harness) lives in **[ngx-platform](https://github.com/nguyenxduc/ngx-platform)**.
+harness) lives in **[ngx-platform](https://github.com/nguyenxduc/ngx-platform)**, together with
+[case studies](https://github.com/nguyenxduc/ngx-platform/tree/main/docs/case-studies) of real incidents
+from running it.
 
 **Stack:** React 19, Vite, TypeScript, TanStack Query · Node.js/Express · Prisma, PostgreSQL + pgvector ·
 Socket.IO · LangChain/Gemini · Docker · GitHub Actions · Trivy, Semgrep, gitleaks, OWASP ZAP, cosign.
@@ -44,8 +46,8 @@ flowchart LR
 | SBOM | Trivy, CycloneDX | (not a gate) | artifact + cosign attestation on the image |
 | Signature | cosign keyless (GitHub OIDC, Sigstore) | (not a gate) | signature in GHCR |
 | Provenance | `actions/attest-build-provenance` (SLSA v1) | (not a gate) | GitHub attestation |
-| Promotion | `promote.yml` in ngx-platform: `cosign verify` + `gh attestation verify` | signer must be exactly `devsecops.yml@refs/heads/main`; run must be green | auto-opened PR pinning the digest |
-| Admission | Kyverno `verify-shop-images` (signature), `restrict-registries`, `pod-hygiene` | unsigned image, wrong signer, registry outside the allow-list, missing tag or resources | Kyverno policy reports |
+| Promotion | [`promote.yml`](https://github.com/nguyenxduc/ngx-platform/blob/main/.github/workflows/promote.yml) in ngx-platform: `cosign verify` + `gh attestation verify` | signer must be exactly `devsecops.yml@refs/heads/main`; run must be green | auto-opened PR pinning the digest |
+| Admission | Kyverno [`verify-shop-images`](https://github.com/nguyenxduc/ngx-platform/blob/main/policies/verify-shop-images.yaml) (signature), `restrict-registries`, `pod-hygiene` | unsigned image, wrong signer, registry outside the allow-list, missing tag or resources | Kyverno policy reports |
 
 Supporting controls: GitHub Actions and tool images pinned by SHA / `tag@digest`, `persist-credentials: false`
 on every checkout, least-privilege `permissions:` per job, Dependabot for npm, Docker and Actions,
@@ -54,8 +56,11 @@ weekly [OpenSSF Scorecard](.github/workflows/scorecard.yml). Images run as non-r
 **Why a signature means every gate passed:** the image job `needs` all gates, DAST included, and only it
 holds the OIDC token used for signing. The cluster's admission policy only checks the signature, but
 because nothing is signed before the gates pass, a High-risk DAST finding keeps that build out of the
-cluster even if someone promotes it by hand. The latest run scanned 161 URLs with 0 High alerts; Medium
-and Low findings (mostly missing hardening headers) are listed in the job summary.
+cluster even if someone promotes it by hand. Each run crawls about 150 URLs (the AJAX spider varies);
+current result: 0 High, 61 rules passing, 7 Medium/Low warnings (mostly missing hardening headers),
+listed in the job summary.
+
+![A DevSecOps run on main: seven gates in parallel, the image build and signing matrix starts only after all of them pass](docs/images/devsecops-run.png)
 
 ## The application
 
@@ -74,7 +79,7 @@ and Low findings (mostly missing hardening headers) are listed in the job summar
   prompt-injection guard on AI endpoints. On the cluster the API connects to PostgreSQL as a DML-only role.
 
 Design docs: [architecture.md](backend/docs/architecture.md) (sequence diagrams, state machines),
-[erd.md](backend/docs/erd.md) (42 tables, generated from `schema.prisma`), [load-test.md](backend/docs/load-test.md),
+[erd.md](backend/docs/erd.md) (47 tables, generated from `schema.prisma`), [load-test.md](backend/docs/load-test.md),
 [rag-evaluation.md](backend/docs/rag-evaluation.md).
 
 ## Tests
@@ -88,6 +93,15 @@ Playwright covers the UI (`frontend/e2e/`).
 cd backend && npm test        # needs the API running (npm run dev); reseeds the database
 cd frontend && npm run e2e    # needs backend + database
 ```
+
+## Limitations
+
+- DAST is a passive, unauthenticated ZAP baseline: it does not log in or fuzz inputs. Authorization and
+  injection cases are covered by the API test suites instead.
+- Only High-risk DAST alerts block; Medium/Low findings (mostly missing hardening headers) are reported.
+- `main` has no branch protection (solo project, direct pushes). Every push to `main` is still fully
+  gated before it is signed, and the cluster only admits images signed by this repo's `main` workflow,
+  but a malicious push to `main` would be built and signed.
 
 ## Run locally
 
