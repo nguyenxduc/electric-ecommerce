@@ -113,6 +113,50 @@ jobs:
     name: Test
     uses: ./.github/workflows/ci.yml
 
+  # DAST: OWASP ZAP quet thu dong + AJAX spider vao image prod chay sau proxy giong ingress
+  # (dast/compose.yml). Chan khi co canh bao muc High; Medium/Low chi bao cao (baseline thu dong,
+  # nhieu canh bao header). Run do thi promote.yml (chi lay run success) khong dua ban nay len cluster.
+  dast:
+    name: DAST (OWASP ZAP baseline)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      COMPOSE: docker compose -f dast/compose.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start stack (prod images behind edge proxy)
+        run: |
+          $COMPOSE build
+          $COMPOSE up -d --wait db
+          $COMPOSE run --rm migrate
+          $COMPOSE up -d --wait --wait-timeout 300 api web edge
+      - name: ZAP baseline + AJAX spider
+        run: |
+          mkdir -p zap && chmod 777 zap
+          rc=0
+          docker run --rm --network dast_default -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://edge:8080 -j -I -J zap.json -r zap.html || rc=$?
+          # -I: canh bao khong lam fail buoc nay (gate o buoc sau); 3 = ZAP loi, khong co ket qua.
+          [ "$rc" -lt 3 ] || { echo "::error::ZAP loi (exit $rc)"; exit 1; }
+      - name: Gate on High risk
+        run: |
+          jq -r '.site[].alerts[] | "| \(.riskdesc) | \(.alert) | \(.count) |"' zap/zap.json | sort -r > rows.md
+          { echo "### ZAP baseline"; echo "| Risk | Alert | Count |"; echo "|---|---|---|"; cat rows.md; } >> "$GITHUB_STEP_SUMMARY"
+          high=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) >= 3)] | length' zap/zap.json)
+          [ "$high" -eq 0 ] || { echo "::error::ZAP: $high canh bao muc High"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: zap/
+          if-no-files-found: ignore
+      - if: failure()
+        run: $COMPOSE logs --no-color --tail 200
+
   image:
     name: Image ${{ matrix.name }}
     needs: [secrets, sast, sca, config, test]

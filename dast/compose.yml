@@ -1,0 +1,82 @@
+# DAST trong CI (job `dast` cua .github/workflows/devsecops.yml): chay image prod (backend runtime,
+# frontend nginx) sau mot proxy `edge` dinh tuyen giong ingress tren cluster (/api, /socket.io -> api).
+# Khong mo port ra host: ZAP chay trong cung network `dast_default`. Thu tu (xem job dast):
+#   docker compose -f dast/compose.yml build
+#   docker compose -f dast/compose.yml up -d --wait db
+#   docker compose -f dast/compose.yml run --rm migrate      # one-shot: `up --wait` coi container da thoat la loi
+#   docker compose -f dast/compose.yml up -d --wait api web edge
+name: dast
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: '3000'
+  HOME: /tmp
+  CHECKPOINT_DISABLE: '1'
+  JOBS_IN_API: '0'
+  TRUST_PROXY: '1'
+  DATABASE_URL: 'postgresql://postgres:postgres@db:5432/ecommerce?schema=public'
+  # Chi dung cho moi truong quet tam thoi, khong phai secret that.
+  ACCESS_TOKEN_SECRET: dast-only-not-a-secret
+  FRONTEND_URL: http://edge:8080
+  FRONTEND_BASE_URL: http://edge:8080
+  BACKEND_URL: http://edge:8080
+  CORS_ORIGIN: http://edge:8080
+  SHIPPING_FEE: '9.99'
+  FREE_SHIPPING_THRESHOLD: '199'
+  USD_TO_VND_RATE: '25000'
+
+services:
+  db:
+    image: pgvector/pgvector:pg15@sha256:e0b617fffc06dd37323ee99873c7a8683f19f1dce34633670262b0113ce32638
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ecommerce
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d ecommerce']
+      interval: 3s
+      retries: 20
+
+  # Migrate + seed de spider co san pham, shop, trang chi tiet de di qua.
+  migrate:
+    build: ../backend
+    image: dast-api
+    environment: *api-env
+    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node seed/index.js']
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ../backend
+    image: dast-api
+    environment: *api-env
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/readyz']
+      interval: 3s
+      retries: 40
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ../frontend
+    image: dast-web
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/']
+      interval: 3s
+      retries: 20
+
+  edge:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    volumes:
+      - ./edge.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/products?limit=1']
+      interval: 3s
+      retries: 20
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
