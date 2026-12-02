@@ -156,8 +156,9 @@ jobs:
           name: zap-report
           path: zap/
           if-no-files-found: ignore
+      # logs khong can secret that, chi can bien co gia tri de compose noi suy duoc.
       - if: failure()
-        run: $COMPOSE logs --no-color --tail 200
+        run: DAST_JWT_SECRET=unused $COMPOSE logs --no-color --tail 200
 
   image:
     name: Image ${{ matrix.name }}
