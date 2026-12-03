@@ -165,7 +165,7 @@ const Compare = () => {
 
   if (isComparisonLoading) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-paper">
         <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
         <p className="text-sm text-gray-500">Building your comparison…</p>
       </div>
@@ -203,8 +203,8 @@ const CompareContent = ({ products, comparison, onBack }: CompareContentProps) =
   const productGridClass = getProductGridClass(products.length)
 
   return (
-    <div className="min-h-screen bg-white pb-20">
-      <div className={`mx-auto w-full ${PAGE_MAX_WIDTH} px-4 sm:px-6 lg:px-8`}>
+    <div className="min-h-screen bg-paper pb-20">
+      <div className={`mx-auto w-full ${PAGE_MAX_WIDTH} px-4 sm:px-6 lg:px-12`}>
         <header className="border-b border-gray-100 py-8 text-left">
           <button
             type="button"

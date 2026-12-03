@@ -369,7 +369,12 @@ const Payment = ({
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
         <div className="min-w-0">
           {needsVariant ? (
-            <p className="text-sm font-semibold text-gray-700 leading-tight">Select options</p>
+            <>
+              <p className="price text-base font-bold text-ink leading-tight">
+                {formatPrice(finalPrice)}
+              </p>
+              <p className="text-xs text-gray-500">Choose variant</p>
+            </>
           ) : (
             <>
               <p className="price text-lg font-bold text-ink leading-tight">{formatPrice(finalPrice * buyQty)}</p>

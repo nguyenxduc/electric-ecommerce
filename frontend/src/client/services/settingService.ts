@@ -14,6 +14,5 @@ export const fetchPublicSettings = async (
     { params }
   )
 
-  console.log(data)
   return data
 }

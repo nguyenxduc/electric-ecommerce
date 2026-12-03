@@ -123,32 +123,34 @@ export default function AdminDashboard() {
             <div className="font-semibold">Store overview</div>
             <div className="text-xs text-gray-400">All time</div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 p-4 text-center text-sm">
-            <div>
-              <div className="text-2xl font-semibold">{stats?.customers.formatted || '0'}</div>
-              <div className="text-gray-500">Customers</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 text-center text-sm">
+            <div className="rounded-lg bg-gray-50/70 p-3">
+              <div className="text-2xl font-semibold price">{stats?.customers.formatted || '0'}</div>
+              <div className="text-gray-500 mt-0.5">Customers</div>
             </div>
             {stats?.followers && (
-              <div>
-                <div className="text-2xl font-semibold">{stats.followers.formatted}</div>
-                <div className="text-gray-500">Followers</div>
+              <div className="rounded-lg bg-gray-50/70 p-3">
+                <div className="text-2xl font-semibold price">{stats.followers.formatted}</div>
+                <div className="text-gray-500 mt-0.5">Followers</div>
               </div>
             )}
-            <div>
-              <div className="text-2xl font-semibold">{stats?.products.formatted.total || '0'}</div>
-              <div className="text-gray-500">Total Products</div>
+            <div className="rounded-lg bg-gray-50/70 p-3">
+              <div className="text-2xl font-semibold price">{stats?.products.formatted.total || '0'}</div>
+              <div className="text-gray-500 mt-0.5">Total Products</div>
             </div>
-            <div>
-              <div className="text-2xl font-semibold">{stats?.products.formatted.inStock || '0'}</div>
-              <div className="text-gray-500">Stock Products</div>
+            <div className="rounded-lg bg-gray-50/70 p-3">
+              <div className="text-2xl font-semibold price">{stats?.products.formatted.inStock || '0'}</div>
+              <div className="text-gray-500 mt-0.5">Stock Products</div>
             </div>
-            <div>
-              <div className="text-2xl font-semibold">{stats?.products.formatted.outOfStock || '0'}</div>
-              <div className="text-gray-500">Out of Stock</div>
+            <div className="rounded-lg bg-gray-50/70 p-3">
+              <div className="text-2xl font-semibold price">{stats?.products.formatted.outOfStock || '0'}</div>
+              <div className="text-gray-500 mt-0.5">Out of Stock</div>
             </div>
-            <div>
-              <div className="text-2xl font-semibold">{stats?.revenue.formatted || '₫0'}</div>
-              <div className="text-gray-500">Revenue</div>
+            <div className="col-span-2 sm:col-span-1 rounded-lg bg-brand-50/60 p-3">
+              <div className="text-xl xl:text-2xl font-semibold text-brand-800 price break-words">
+                {stats?.revenue.formatted || '₫0'}
+              </div>
+              <div className="text-gray-500 mt-0.5">Revenue</div>
             </div>
           </div>
         </div>

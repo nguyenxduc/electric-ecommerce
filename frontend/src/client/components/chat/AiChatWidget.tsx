@@ -26,14 +26,14 @@ function AiChatGuestWidget() {
   const [open, setOpen] = useState(false)
 
   if (!open) {
-    return <AiChatFab onClick={() => setOpen(true)} />
+    return <AiChatFab onClick={() => setOpen(true)} hasSupportBelow={false} />
   }
 
   return (
     <div
       role="dialog"
       aria-label="AI Shopping Assistant"
-      className="fixed bottom-4 left-4 right-4 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[360px] z-[9999] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-200/90"
+      className="fixed bottom-4 left-4 right-4 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[360px] z-50 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-200/90"
     >
       <header className="flex items-center gap-2.5 border-b border-gray-100 px-4 py-3">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-white">
@@ -80,10 +80,10 @@ const AiChatWidget = () => {
 
   if (!hasToken || !userData?.user) return <AiChatGuestWidget />
 
-  return <AiChatWidgetInner />
+  return <AiChatWidgetInner isAdmin={userData.user.role === 'admin'} />
 }
 
-function AiChatWidgetInner() {
+function AiChatWidgetInner({ isAdmin = false }: { isAdmin?: boolean }) {
   const qc = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
   const [message, setMessage] = useState('')
@@ -332,7 +332,12 @@ function AiChatWidgetInner() {
 
   return (
     <>
-      {!isOpen && <AiChatFab onClick={() => setIsOpen(true)} />}
+      {!isOpen && (
+        <AiChatFab
+          onClick={() => setIsOpen(true)}
+          hasSupportBelow={!isAdmin}
+        />
+      )}
 
       {isOpen && (
         <AiChatPanel

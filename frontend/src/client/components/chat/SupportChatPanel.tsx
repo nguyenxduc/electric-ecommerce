@@ -34,7 +34,7 @@ export default function SupportChatPanel({
 }: Props) {
   return (
     <div
-      className="fixed bottom-3 left-3 right-3 z-[9999] flex flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-2xl sm:bottom-5 sm:left-auto sm:right-5 sm:w-[min(100vw-2rem,400px)]"
+      className="fixed bottom-3 left-3 right-3 z-50 flex flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-2xl sm:bottom-5 sm:left-auto sm:right-5 sm:w-[min(100vw-2rem,400px)]"
       style={{ height: `${panelHeight}px`, maxHeight: 'calc(100dvh - 32px)' }}
     >
       <div

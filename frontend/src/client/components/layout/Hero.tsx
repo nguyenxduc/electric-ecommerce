@@ -19,7 +19,7 @@ const PERKS = [
 const Hero = () => {
   const { data } = usePublicSettings('general')
   const storeName = data?.settings?.store_name || 'Tech Shop'
-  const { data: newest } = useNewProducts()
+  const { data: newest, isLoading: loadingNewest } = useNewProducts()
   const { data: allShops = [] } = useQuery({
     queryKey: ['shops', 'directory', ''],
     queryFn: () => listShops({ limit: 60 })
@@ -81,7 +81,7 @@ const Hero = () => {
           )}
         </div>
 
-        {picks.length === 4 && (
+        {picks.length === 4 ? (
           <ul className="grid grid-cols-2 gap-3 sm:gap-4 max-sm:hidden">
             {picks.map((p, i) => (
               <li
@@ -112,7 +112,21 @@ const Hero = () => {
               </li>
             ))}
           </ul>
-        )}
+        ) : loadingNewest ? (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 max-sm:hidden" aria-hidden="true">
+            {[0, 1, 2, 3].map(i => (
+              <div
+                key={i}
+                className={`overflow-hidden rounded-3xl bg-white/80 animate-pulse ${i % 2 === 1 ? 'mt-6' : ''}`}
+              >
+                <div className="aspect-square bg-gray-200/60" />
+                <div className="h-11 border-t border-gray-100 px-4 py-3">
+                  <div className="h-3.5 w-2/3 rounded bg-gray-200/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <ul className="mt-6 sm:mt-16 grid grid-cols-2 gap-x-3 gap-y-2 sm:gap-y-3 border-y border-gray-200 py-3 sm:py-4 text-xs sm:text-sm text-gray-600 lg:grid-cols-4">

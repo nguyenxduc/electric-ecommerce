@@ -164,14 +164,15 @@ const ShopPublic = () => {
       </div>
 
       {shop.status === 'active' && (
-        <ShopVouchers slug={shop.slug} className="bg-white rounded-xl border p-4" />
+        <ShopVouchers slug={shop.slug} className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-5" />
       )}
 
       {/* Products */}
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Products</h2>
+        <h2 className="text-lg font-bold text-ink">Products</h2>
         <select
-          className="border rounded-lg px-3 py-2 text-sm"
+          aria-label="Sort shop products"
+          className="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-ink focus:border-ink focus:outline-none"
           value={sort}
           onChange={e => {
             setSort(e.target.value)

@@ -55,7 +55,7 @@ export default function AiChatPanel({
 
   return (
     <div
-      className="fixed z-[9999] flex flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-2xl bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[min(100vw-2rem,400px)]"
+      className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-gray-200/90 bg-white shadow-2xl bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[min(100vw-2rem,400px)]"
       style={heightStyle}
     >
       <div

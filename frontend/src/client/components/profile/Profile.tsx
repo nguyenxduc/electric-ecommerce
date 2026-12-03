@@ -85,7 +85,7 @@ function NameModal({
           <button
             onClick={onSubmit}
             disabled={isLoading}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl font-medium hover:bg-blue-700 transition-colors mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-primary w-full py-3 mt-6"
           >
             {isLoading ? 'Saving...' : 'Save'}
           </button>
@@ -144,7 +144,7 @@ function FieldModal({
           <button
             onClick={onSubmit}
             disabled={isLoading}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl font-medium hover:bg-blue-700 transition-colors mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-primary w-full py-3 mt-6"
           >
             {isLoading ? 'Saving...' : 'Save'}
           </button>
@@ -234,103 +234,99 @@ export default function Profile() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-4xl">
+    <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6 sm:p-8">
+      <div className="max-w-3xl">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-semibold text-gray-900 mb-2">
-            Identification
+        <div className="mb-7">
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink">
+            Personal data
           </h1>
-          <p className="text-gray-500">Verify your identity</p>
+          <p className="mt-1 text-sm text-gray-500">
+            Manage your account information and contact details
+          </p>
         </div>
 
         {/* Form Fields */}
-        <div className="space-y-6">
-          {/* Full name and Email row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Full name */}
-            <div>
-              <label className="block text-sm text-gray-600 mb-2">
-                Full name
-              </label>
-              <div className="bg-gray-50 rounded-lg p-4 flex items-center justify-between group hover:bg-gray-100 transition-colors">
-                <div className="flex min-w-0 items-center space-x-3">
-                  <User className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-700">{fullName}</span>
-                </div>
-                <button
-                  onClick={() => setShowNameModal(true)}
-                  aria-label="Edit name"
-                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          {/* Full name */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+              Full name
+            </label>
+            <div className="bg-paper/80 ring-1 ring-gray-200/80 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2 transition-colors hover:ring-gray-300">
+              <div className="flex min-w-0 items-center gap-3">
+                <User className="w-4 h-4 shrink-0 text-gray-400" />
+                <span className="text-sm font-medium text-ink truncate">{fullName}</span>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowNameModal(true)}
+                aria-label="Edit name"
+                className="p-1.5 text-brand-700 hover:bg-white rounded-full transition-colors shrink-0"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
             </div>
+          </div>
 
-            {/* Email (read-only) */}
-            <div>
-              <label className="block text-sm text-gray-600 mb-2">
-                E-mail Address
-              </label>
-              <div className="bg-gray-50 rounded-lg p-4 flex items-center justify-between group hover:bg-gray-100 transition-colors">
-                <div className="flex min-w-0 items-center space-x-3">
-                  <Mail className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-700 truncate">{email}</span>
-                </div>
+          {/* Email (read-only) */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+              E-mail Address
+            </label>
+            <div className="bg-paper/80 ring-1 ring-gray-200/80 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <Mail className="w-4 h-4 shrink-0 text-gray-400" />
+                <span className="text-sm font-medium text-gray-700 truncate">{email}</span>
               </div>
             </div>
           </div>
 
-          {/* Phone number and Password row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Phone number */}
-            <div>
-              <label className="block text-sm text-gray-600 mb-2">
-                Phone number
-              </label>
-              <div className="bg-gray-50 rounded-lg p-4 flex items-center justify-between group hover:bg-gray-100 transition-colors">
-                <div className="flex min-w-0 items-center space-x-3">
-                  <Phone className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-700">{phone || 'Not set'}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    setPhoneEdit(phone)
-                    setShowPhoneModal(true)
-                  }}
-                  aria-label="Edit phone number"
-                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
+          {/* Phone number */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+              Phone number
+            </label>
+            <div className="bg-paper/80 ring-1 ring-gray-200/80 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2 transition-colors hover:ring-gray-300">
+              <div className="flex min-w-0 items-center gap-3">
+                <Phone className="w-4 h-4 shrink-0 text-gray-400" />
+                <span className="text-sm font-medium text-ink truncate">{phone || 'Not set'}</span>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneEdit(phone)
+                  setShowPhoneModal(true)
+                }}
+                aria-label="Edit phone number"
+                className="p-1.5 text-brand-700 hover:bg-white rounded-full transition-colors shrink-0"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {/* Address row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {/* Address */}
-            <div>
-              <label className="block text-sm text-gray-600 mb-2">
-                Address
-              </label>
-              <div className="bg-gray-50 rounded-lg p-4 flex items-center justify-between group hover:bg-gray-100 transition-colors">
-                <div className="flex min-w-0 items-center space-x-3">
-                  <Home className="w-5 h-5 text-gray-400" />
-                  <span className="text-gray-700">{address || 'Not set'}</span>
-                </div>
-                <button
-                  onClick={() => {
-                    setAddressEdit(address)
-                    setShowAddressModal(true)
-                  }}
-                  aria-label="Edit address"
-                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
+          {/* Address */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+              Address
+            </label>
+            <div className="bg-paper/80 ring-1 ring-gray-200/80 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2 transition-colors hover:ring-gray-300">
+              <div className="flex min-w-0 items-center gap-3">
+                <Home className="w-4 h-4 shrink-0 text-gray-400" />
+                <span className="text-sm font-medium text-ink truncate">{address || 'Not set'}</span>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddressEdit(address)
+                  setShowAddressModal(true)
+                }}
+                aria-label="Edit address"
+                className="p-1.5 text-brand-700 hover:bg-white rounded-full transition-colors shrink-0"
+              >
+                <Edit2 className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </div>

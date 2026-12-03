@@ -208,7 +208,7 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
                 </span>
               </button>
               {product.img.length > 1 && (
-                <div className="flex gap-3 overflow-x-auto pb-2">
+                <div className="flex gap-3 overflow-x-auto p-1.5 pb-2.5">
                   {product.img.map((image, index) => (
                     <button
                       key={index}
