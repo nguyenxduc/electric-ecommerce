@@ -132,7 +132,12 @@ const Payment = ({
       },
       {
         onSuccess: () => {
-          toast.success('Added to cart successfully')
+          toast.success('Added to cart successfully', {
+            action: {
+              label: 'View cart',
+              onClick: () => navigate('/cart')
+            }
+          })
         },
         onError: (err: unknown) => {
           console.error('Add to cart error:', err)
@@ -300,6 +305,21 @@ const Payment = ({
             </span>
           )}
         </div>
+
+        {/* Nhac nhe khi san pham co bien the chua chon (tranh cam giac nut bi vo hieu hoa vo ly) */}
+        {needsVariant && (
+          <button
+            type="button"
+            onClick={() =>
+              document
+                .getElementById('variant-picker')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
+            className="mb-3 w-full rounded-2xl bg-sale-50 px-3.5 py-2.5 text-left text-xs font-medium text-sale-800 ring-1 ring-sale-200/80 hover:bg-sale-100/70"
+          >
+            Choose an option on the left to unlock purchase →
+          </button>
+        )}
 
         {/* Action Buttons */}
         <div className="space-y-3">

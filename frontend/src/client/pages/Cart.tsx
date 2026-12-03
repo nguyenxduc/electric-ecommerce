@@ -7,10 +7,12 @@ import {
   Plus,
   Store,
   ChevronRight,
-  ShieldCheck
+  ShieldCheck,
+  CheckCircle2
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import CheckoutStepper from '../components/checkout/CheckoutStepper'
+import { usePublicSettings } from '../hooks/useSettings'
 import {
   useCart,
   useUpdateCartQuantity,
@@ -50,6 +52,10 @@ const Check = ({
 const Cart = () => {
   const navigate = useNavigate()
   const { data: cartData, isLoading } = useCart()
+  const { data: shippingSettings } = usePublicSettings('shipping')
+  const platformFreeShipThreshold = Number(
+    shippingSettings?.settings?.free_shipping_threshold ?? 199
+  )
   const updateQuantityMutation = useUpdateCartQuantity()
   const removeItemMutation = useRemoveCartItem()
   const [pendingRemove, setPendingRemove] = useState<{
@@ -146,7 +152,7 @@ const Cart = () => {
   const skeletonItems = useMemo(() => Array.from({ length: 3 }), [])
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-12">
+    <div className="min-h-screen bg-paper pb-28 lg:pb-12">
       <ConfirmModal
         open={!!pendingRemove}
         title="Remove item?"
@@ -230,14 +236,27 @@ const Cart = () => {
                   const groupAvailable = group.items.filter(i => !i.unavailable)
                   const groupChosen = selectedItems(group.items, excluded)
                   const shopTotal = summarizeItems(groupChosen).total
+                  const shopMeta = group.items[0]?.shop
+                  const freeShipThreshold =
+                    shopMeta?.free_shipping_threshold_override != null
+                      ? Number(shopMeta.free_shipping_threshold_override)
+                      : platformFreeShipThreshold
+                  const remainingForFreeShip = Math.max(
+                    0,
+                    freeShipThreshold - shopTotal
+                  )
+                  const freeShipPct =
+                    freeShipThreshold > 0
+                      ? Math.min(100, Math.round((shopTotal / freeShipThreshold) * 100))
+                      : 100
                   return (
                     <section
                       key={group.key}
-                      className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden"
+                      className="bg-white rounded-3xl ring-1 ring-gray-200/70 overflow-hidden"
                     >
                       {/* Moi shop la mot don rieng khi checkout */}
-                      <header className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-100">
-                        <span className="flex items-center gap-3 font-semibold text-gray-900 min-w-0">
+                      <header className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-gray-100">
+                        <span className="flex items-center gap-3 font-semibold text-ink min-w-0">
                           {groupAvailable.length > 0 && (
                             <Check
                               label={`Select all from ${group.shopName}`}
@@ -252,18 +271,57 @@ const Cart = () => {
                               }
                             />
                           )}
-                          <Store className="w-4 h-4 text-blue-600 shrink-0" />
+                          <Store className="w-4 h-4 text-brand-700 shrink-0" />
                           <span className="truncate">{group.shopName}</span>
                         </span>
                         {group.shopSlug && (
                           <Link
                             to={`/shop/${group.shopSlug}`}
-                            className="flex items-center text-sm text-gray-500 hover:text-blue-600 shrink-0"
+                            className="flex items-center text-sm text-gray-500 hover:text-ink shrink-0"
                           >
                             View shop <ChevronRight className="w-4 h-4" />
                           </Link>
                         )}
                       </header>
+
+                      {/* Thanh tien do Freeship theo tung shop (kieu Shopee / TikTok Shop) */}
+                      {freeShipThreshold > 0 && groupChosen.length > 0 && (
+                        <div className="border-b border-gray-100 bg-paper/55 px-4 sm:px-6 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            {remainingForFreeShip === 0 ? (
+                              <span className="flex items-center gap-1.5 font-semibold text-brand-700">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                Free shipping unlocked for {group.shopName}!
+                              </span>
+                            ) : (
+                              <>
+                                <span className="flex items-center gap-1.5 text-gray-600">
+                                  <Truck className="h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
+                                  Add{' '}
+                                  <strong className="price font-semibold text-ink">
+                                    {formatPrice(remainingForFreeShip)}
+                                  </strong>{' '}
+                                  more for free shipping
+                                </span>
+                                {group.shopSlug && (
+                                  <Link
+                                    to={`/shop/${group.shopSlug}`}
+                                    className="font-semibold text-brand-700 hover:underline"
+                                  >
+                                    Add more →
+                                  </Link>
+                                )}
+                              </>
+                            )}
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-200/80">
+                            <div
+                              className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                              style={{ width: `${freeShipPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       <ul className="divide-y divide-gray-100">
                         {group.items.map(item => {
@@ -530,6 +588,47 @@ const Cart = () => {
           )}
         </div>
       </div>
+
+      {/* Mobile: thanh dat hang dinh day nhu Shopee / TikTok Shop */}
+      {!isLoading && !isEmpty && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur-md px-4 py-3 shadow-[0_-6px_20px_rgba(23,24,27,0.08)]">
+          <div className="flex items-center gap-3">
+            {available.length > 0 && (
+              <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer shrink-0">
+                <Check
+                  label="Select all items mobile"
+                  checked={allChosen}
+                  onChange={on =>
+                    toggle(
+                      available.map(i => i.id),
+                      on
+                    )
+                  }
+                />
+                <span>All</span>
+              </label>
+            )}
+            <div className="min-w-0 ml-auto text-right">
+              <p className="price text-base font-extrabold text-ink leading-tight">
+                {formatPrice(grandTotal)}
+              </p>
+              {discount > 0 && (
+                <p className="price text-[11px] font-medium text-brand-700 leading-tight">
+                  Saved {formatPrice(discount)}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/checkout')}
+              disabled={chosen.length === 0}
+              className="btn-primary shrink-0 !px-5 !py-2.5"
+            >
+              Checkout ({chosenCount})
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

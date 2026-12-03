@@ -763,9 +763,9 @@ const Checkout = () => {
           )}
           {showManualAddress && (
             <>
-              <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <User className="w-5 h-5" /> Contact
+              <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+                <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+                  <User className="w-5 h-5 text-brand-700" /> Contact
                 </h2>
                 <div className="grid gap-4 md:grid-cols-2">
                   <CheckoutField label="Receiver name">
@@ -790,9 +790,9 @@ const Checkout = () => {
                 </div>
               </div>
 
-              <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <Home className="w-5 h-5" /> Shipping address
+              <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+                <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+                  <Home className="w-5 h-5 text-brand-700" /> Shipping address
                 </h2>
                 <div className="grid gap-4 md:grid-cols-3 mb-4">
                   <CheckoutField label="Province / City">
@@ -871,13 +871,13 @@ const Checkout = () => {
             </div>
           )}
 
-          <div className="bg-white rounded-lg shadow p-6">
-            <label className="flex items-center gap-2 font-semibold cursor-pointer">
+          <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+            <label className="flex items-center gap-2.5 font-semibold text-ink cursor-pointer">
               <input
                 type="checkbox"
                 checked={wantInvoice}
                 onChange={e => setWantInvoice(e.target.checked)}
-                className="h-4 w-4"
+                className="h-4 w-4 accent-brand-600"
               />
               Request company VAT invoice
             </label>
@@ -905,46 +905,68 @@ const Checkout = () => {
             )}
           </div>
 
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <CreditCard className="w-5 h-5" /> Payment method
+          <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+            <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-brand-700" /> Payment method
             </h2>
             <div className="space-y-3">
-              <label className="border rounded-lg p-4 flex items-center gap-3 cursor-pointer hover:border-blue-200">
+              <label
+                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                  paymentMethod === 'cod'
+                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                    : 'border border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   value="cod"
                   checked={paymentMethod === 'cod'}
                   onChange={() => setPaymentMethod('cod')}
-                  className="h-4 w-4"
+                  className="mt-1 h-4 w-4 accent-ink"
                 />
-                <div>
-                  <p className="font-semibold flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-green-600" />
-                    Pay on delivery (COD)
-                  </p>
-                  <p className="text-sm text-gray-500">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-brand-600" />
+                      Pay on delivery (COD)
+                    </p>
+                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
+                      Popular
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">
                     Pay with cash when your order is delivered.
                   </p>
                 </div>
               </label>
 
-              <label className="border rounded-lg p-4 flex items-center gap-3 cursor-pointer hover:border-blue-200">
+              <label
+                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                  paymentMethod === 'online'
+                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                    : 'border border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   value="online"
                   checked={paymentMethod === 'online'}
                   onChange={() => setPaymentMethod('online')}
-                  className="h-4 w-4"
+                  className="mt-1 h-4 w-4 accent-ink"
                 />
-                <div>
-                  <p className="font-semibold flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-blue-600" />
-                    MoMo Wallet (QR)
-                  </p>
-                  <p className="text-sm text-gray-500">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <QrCode className="w-4 h-4 text-[#a50064]" />
+                      MoMo Wallet (QR)
+                    </p>
+                    <span className="rounded-full bg-[#a50064] px-2 py-0.5 text-[11px] font-semibold text-white">
+                      MoMo
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">
                     Pay through the MoMo sandbox. Unpaid orders are held for 30
                     minutes, then cancelled automatically.
                   </p>
@@ -954,7 +976,7 @@ const Checkout = () => {
               <button
                 onClick={handlePay}
                 disabled={processing}
-                className="w-full mt-2 px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
+                className="btn-primary w-full mt-3 py-3.5 text-base"
               >
                 {processing ? (
                   <>
@@ -971,8 +993,8 @@ const Checkout = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow p-4 sm:p-6 h-fit min-w-0">
-          <h3 className="text-lg font-semibold mb-4">Order summary</h3>
+        <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-5 sm:p-6 h-fit min-w-0 lg:sticky lg:top-24">
+          <h3 className="text-lg font-bold text-ink mb-4">Order summary</h3>
           {shopGroups.length > 1 && (
             <p className="text-xs text-gray-500 mb-3">
               Items from {shopGroups.length} shops — your checkout will create
@@ -1028,20 +1050,20 @@ const Checkout = () => {
                 value={couponInput}
                 onChange={e => setCouponInput(e.target.value)}
                 placeholder="Enter voucher code"
-                className="flex-1 min-w-0 border rounded px-3 py-2 text-sm"
+                className="flex-1 min-w-0 rounded-full border border-gray-200 px-3.5 py-2 text-sm focus:border-ink focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleApplyCoupon}
                 disabled={couponLoading}
-                className="px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
               >
                 Apply
               </button>
               <button
                 type="button"
                 onClick={() => setShowVoucherModal(true)}
-                className="w-full px-3 py-2 text-sm border border-blue-200 text-blue-700 rounded hover:bg-blue-50"
+                className="w-full rounded-full border border-gray-200 bg-paper/70 px-4 py-2 text-xs font-semibold text-ink hover:border-ink"
               >
                 Vouchers
               </button>
@@ -1123,10 +1145,10 @@ const Checkout = () => {
       </div>
 
       {/* Mobile: thanh dat hang dinh day */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-6px_20px_rgba(23,24,27,0.08)]">
         <div className="min-w-0">
           <p className="text-xs text-gray-500">Total</p>
-          <p className="text-lg font-bold text-rose-600 leading-tight">
+          <p className="price text-lg font-extrabold text-ink leading-tight">
             {formatPrice(displayTotal)}
           </p>
         </div>
@@ -1134,7 +1156,7 @@ const Checkout = () => {
           type="button"
           onClick={handlePay}
           disabled={processing}
-          className="ml-auto h-11 px-6 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-60 flex items-center justify-center gap-2"
+          className="btn-primary ml-auto h-11 px-6"
         >
           {processing ? (
             <Loader2 className="w-4 h-4 animate-spin" />

@@ -1,6 +1,14 @@
 import { Link } from 'react-router-dom'
-import { Star, Store, Zap } from 'lucide-react'
+import { Heart, Star, Store, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { trackBehavior } from '../../services/behaviorService'
+import {
+  useAddToWishlist,
+  useRemoveFromWishlist,
+  useWishlist
+} from '../../hooks/useWishlist'
+import { openLoginModal } from '../../utils/loginModal'
+import { apiErrorMessage } from '../../../lib/apiError'
 import type { Product } from '../../types/product'
 import ProductImage from '../products/ProductImage'
 import { makeProductSlug } from '../../utils/productSlug'
@@ -58,6 +66,35 @@ const ProductCard = ({
   const saved = Math.round((price - shown) * 100) / 100
   const savedLabel = formatPrice(saved)
 
+  const { data: wishlistData } = useWishlist()
+  const addWish = useAddToWishlist()
+  const removeWish = useRemoveFromWishlist()
+  const isWishlisted = !!wishlistData?.items?.some(
+    i => Number(i.product.id) === Number(product.id)
+  )
+  const wishBusy = addWish.isPending || removeWish.isPending
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!localStorage.getItem('accessToken')) {
+      toast.info('Log in to save products to your wishlist')
+      openLoginModal()
+      return
+    }
+    if (isWishlisted) {
+      removeWish.mutate(product.id, {
+        onSuccess: () => toast.success('Removed from wishlist'),
+        onError: err => toast.error(apiErrorMessage(err, 'Failed to update wishlist'))
+      })
+    } else {
+      addWish.mutate(product.id, {
+        onSuccess: () => toast.success('Saved to wishlist'),
+        onError: err => toast.error(apiErrorMessage(err, 'Failed to update wishlist'))
+      })
+    }
+  }
+
   return (
     <div className="zoom-on-hover lift group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-gray-200/70 focus-within:ring-2 focus-within:ring-brand-500">
       {onCompareToggle && (
@@ -95,6 +132,28 @@ const ProductCard = ({
             Out of stock
           </span>
         )}
+        <button
+          type="button"
+          onClick={handleToggleWishlist}
+          disabled={wishBusy}
+          aria-pressed={isWishlisted}
+          aria-label={
+            isWishlisted
+              ? `Remove ${product.name} from wishlist`
+              : `Save ${product.name} to wishlist`
+          }
+          title={isWishlisted ? 'Saved to wishlist' : 'Save to wishlist'}
+          className={`absolute bottom-2.5 right-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full shadow-sm ring-1 transition ${
+            isWishlisted
+              ? 'bg-sale-50 text-sale-600 ring-sale-200'
+              : 'bg-white/90 text-gray-500 ring-gray-200/80 hover:text-sale-600 hover:ring-sale-200'
+          }`}
+        >
+          <Heart
+            className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
         {product.img && product.img.length > 0 ? (
           <>
             <ProductImage

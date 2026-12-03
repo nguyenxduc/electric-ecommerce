@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
-import { Store } from 'lucide-react'
+import { Store, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { CartItem } from '../../types/cart'
+import { useRemoveCartItem } from '../../hooks/useCart'
 import { groupCartItemsByShop } from '../../utils/groupCartItemsByShop'
 import { makeProductSlug } from '../../utils/productSlug'
 import { formatPrice } from '../../utils/formatMoney'
@@ -12,10 +14,28 @@ interface CartProps {
 }
 
 // Danh sach mon trong popup gio hang, gom theo shop giong trang Cart/Checkout
-// (moi shop la mot don rieng khi thanh toan).
+// (moi shop la mot don rieng khi thanh toan). Ho tro xoa nhanh ngay trong popup.
 const CartContent = ({ cartProducts, onNavigate }: CartProps) => {
+  const removeMutation = useRemoveCartItem()
+
   if (!cartProducts?.length) return null
   const groups = groupCartItemsByShop(cartProducts)
+
+  const handleQuickRemove = (
+    e: React.MouseEvent,
+    productId: number,
+    cartItemId: number
+  ) => {
+    e.preventDefault()
+    e.stopPropagation()
+    removeMutation.mutate(
+      { productId, cartItemId },
+      {
+        onSuccess: () => toast.success('Item removed from cart'),
+        onError: () => toast.error('Failed to remove item')
+      }
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -34,11 +54,11 @@ const CartContent = ({ cartProducts, onNavigate }: CartProps) => {
                 .filter(Boolean)
                 .join(' · ')
               return (
-                <li key={item.id}>
+                <li key={item.id} className="group flex items-center gap-1">
                   <Link
                     to={`/product/${makeProductSlug(item.name, item.product_id)}`}
                     onClick={onNavigate}
-                    className={`-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-paper ${
+                    className={`-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-paper ${
                       item.unavailable ? 'opacity-60' : ''
                     }`}
                   >
@@ -82,6 +102,16 @@ const CartContent = ({ cartProducts, onNavigate }: CartProps) => {
                       )}
                     </span>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={e => handleQuickRemove(e, item.product_id, item.id)}
+                    disabled={removeMutation.isPending}
+                    aria-label={`Remove ${item.name} from cart`}
+                    title="Remove"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </li>
               )
             })}
