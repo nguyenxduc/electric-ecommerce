@@ -739,6 +739,14 @@ GHN). 10 cap phuong trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay 
 duoc phan biet bang dau neu ten gui co dau; go khong dau thi tra `null`, khong
 doan. Xem `tests/61-locations` (vong lap 3321 phuong).
 
+Ma duoc luu o `user_addresses.province_code/ward_code` va
+`shops.pickup_province_code/pickup_ward_code` (chuoi, co the `null`).
+`validateAddress` (so dia chi) va `pickupData` trong `shop.controller.js`
+(`POST /shops/apply`, `PATCH /shops/me`) nhan them hai ma (chuoi <= 10 ky tu) roi
+dua qua `applyAddressCodes`: ma sai hoac phuong khong thuoc tinh -> 400. Khi sua
+(PATCH) chi xet ma neu request dong toi tinh/phuong/ma; doi hay xoa ten ma khong
+kem ma thi ma cu bi bo (`null`). Xem `tests/62-address-codes`.
+
 ## 9. Trung tam thong bao
 
 Moi thong bao ghi qua `notifyUser` (`lib/notify.js`), kem `link` tuy chon: duong

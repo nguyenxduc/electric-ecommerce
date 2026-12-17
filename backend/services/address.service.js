@@ -1,10 +1,19 @@
 import { prisma } from "../lib/db.js";
 import { normalizeVnPhone } from "../lib/sms.js";
+import { applyAddressCodes } from "./location.service.js";
 
 // So dia chi toi da moi nguoi dung (giong Shopee)
 export const MAX_ADDRESSES = 10;
 
 const LIMITS = { name: 100, street: 255, province: 100, district: 100, ward: 100 };
+const CODE_MAX = 10;
+const ADMIN_KEYS = ["province", "ward", "province_code", "ward_code"];
+const CODE_KEYS = {
+  provinceKey: "province",
+  wardKey: "ward",
+  provinceCodeKey: "province_code",
+  wardCodeKey: "ward_code",
+};
 
 // Chuan hoa + kiem tra dau vao. partial=true (PATCH) chi kiem tra truong duoc gui.
 // Tra { ok:true, data } hoac { ok:false, code:"INVALID", message }.
@@ -33,6 +42,29 @@ export const validateAddress = (body, partial = false) => {
     const phone = normalizeVnPhone(src.phone);
     if (!phone) return { ok: false, code: "INVALID", message: "Invalid phone number" };
     data.phone = phone;
+  }
+  for (const key of ["province_code", "ward_code"]) {
+    if (src[key] === undefined) continue;
+    if (src[key] !== null && typeof src[key] !== "string") {
+      return { ok: false, code: "INVALID", message: `${key} must be a string` };
+    }
+    const v = (src[key] ?? "").trim();
+    if (v.length > CODE_MAX) {
+      return { ok: false, code: "INVALID", message: `${key} must be at most ${CODE_MAX} characters` };
+    }
+    data[key] = v || null;
+  }
+  // Co ma -> ten chuan theo danh muc; chi ten -> ma null (ten tu do nhu cu).
+  // PATCH khong dong toi tinh/phuong/ma thi giu nguyen ma dang luu.
+  if (!partial || ADMIN_KEYS.some((k) => src[k] !== undefined)) {
+    const coded = applyAddressCodes(data, CODE_KEYS);
+    if (!coded.ok) return { ok: false, code: "INVALID", message: coded.message };
+    // Xoa ten (null/"") ma khong kem ma: cung bo ma cu
+    if (!data.province_code && !data.ward_code) {
+      coded.data.province_code = null;
+      coded.data.ward_code = null;
+    }
+    return { ok: true, data: coded.data };
   }
   return { ok: true, data };
 };
