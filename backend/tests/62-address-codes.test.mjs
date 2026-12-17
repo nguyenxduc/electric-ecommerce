@@ -11,6 +11,8 @@ const seller = await login(ACCOUNTS.seller1)
 const createdIds = []
 
 const twShop = await prisma.shop.findUnique({ where: { slug: 'tech-world' } })
+// Chup trang thai seed truoc khi cac test ben duoi sua dia chi lay hang
+const seededShops = await prisma.shop.findMany({ where: { slug: { in: ['tech-world', 'gadget-hub'] } } })
 const shopBackup = {
   pickup_province: twShop.pickup_province,
   pickup_district: twShop.pickup_district,
@@ -118,4 +120,18 @@ test('xoa ten tinh/phuong (null) thi cung bo ma', async () => {
   assert.equal(r.json.data.province, null)
   assert.equal(r.json.data.province_code, null)
   assert.equal(r.json.data.ward_code, null)
+})
+
+test('seed: shop demo (tech-world, gadget-hub) co ma tinh/phuong lay hang hop le', async () => {
+  for (const slug of ['tech-world', 'gadget-hub']) {
+    const shop = seededShops.find(s => s.slug === slug)
+    assert.ok(shop, `thieu shop ${slug}`)
+    assert.ok(shop.pickup_ward_code, `${slug} chua co pickup_ward_code`)
+    const wards = listWards(shop.pickup_province_code)
+    assert.ok(wards, `${slug}: ma tinh ${shop.pickup_province_code} khong ton tai`)
+    const ward = wards.find(w => w.code === shop.pickup_ward_code)
+    assert.ok(ward, `${slug}: phuong ${shop.pickup_ward_code} khong thuoc tinh ${shop.pickup_province_code}`)
+    assert.equal(shop.pickup_ward, ward.name)
+    assert.ok(shop.pickup_address, `${slug} chua co pickup_address`)
+  }
 })

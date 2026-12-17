@@ -10,6 +10,7 @@ import {
   PRODUCTS_CATALOG,
   resolveCatalogProduct,
 } from "./productsCatalog.js";
+import { listProvinces, listWards } from "../services/location.service.js";
 
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
@@ -205,6 +206,25 @@ async function seedUsers() {
   };
 }
 
+// Dia chi lay hang chuan (co ma tinh/phuong) lay tu danh muc vn-admin-units.json
+// qua location.service, khong go tay ten. Thieu trong danh muc -> dung seed ngay.
+function pickupFromCatalogue(provinceCode, wardName, street) {
+  const province = listProvinces().find((p) => p.code === provinceCode);
+  const ward = (listWards(provinceCode) ?? []).find((w) => w.name === wardName);
+  if (!province || !ward) {
+    throw new Error(
+      `Seed: khong tim thay ${wardName} / tinh ${provinceCode} trong danh muc dia gioi`,
+    );
+  }
+  return {
+    pickup_province: province.name,
+    pickup_ward: ward.name,
+    pickup_address: street,
+    pickup_province_code: province.code,
+    pickup_ward_code: ward.code,
+  };
+}
+
 async function seedShops({ sellers, pendingSeller }) {
   const [seller1, seller2] = sellers;
 
@@ -219,6 +239,7 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller1.email,
       contact_phone: seller1.phone,
       address: seller1.address,
+      ...pickupFromCatalogue("01", "Phường Ba Đình", "12 Điện Biên Phủ"),
       approved_at: new Date(),
     },
   });
@@ -234,6 +255,7 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller2.email,
       contact_phone: seller2.phone,
       address: seller2.address,
+      ...pickupFromCatalogue("79", "Phường Bến Thành", "45 Lê Lợi"),
       // Demo: this shop sets its own shipping policy (cheaper than platform default)
       shipping_fee_override: 4.99,
       free_shipping_threshold_override: 150,
