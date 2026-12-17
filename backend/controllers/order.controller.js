@@ -18,7 +18,7 @@ import {
   logRefundOwed,
   transitionOrderStatus,
 } from "../services/orderLifecycle.service.js";
-import { quoteShippingForGroups } from "../services/shipping/index.js";
+import { normalizeShippingAddress, quoteShippingForGroups } from "../services/shipping/index.js";
 import {
   assessCheckoutRisk,
   recordCheckoutRisk,
@@ -245,15 +245,12 @@ export const createOrder = async (req, res) => {
       group.weightGrams = group.items.reduce((s, it) => s + (it.weightGrams || 0), 0);
     }
 
-    // Parse shipping_address if it's a string
-    let parsedShippingAddress = shipping_address;
-    if (typeof shipping_address === "string") {
-      try {
-        parsedShippingAddress = JSON.parse(shipping_address);
-      } catch {
-        parsedShippingAddress = shipping_address;
-      }
+    // Parse chuoi JSON + kiem/chuan hoa ma tinh/phuong (dia chi cu khong ma giu nguyen)
+    const normalizedAddress = normalizeShippingAddress(shipping_address);
+    if (!normalizedAddress.ok) {
+      return res.status(400).json({ message: normalizedAddress.message });
     }
+    const parsedShippingAddress = normalizedAddress.data;
 
     // Phi van chuyen tinh rieng tung gian hang, mac dinh lay tu cau hinh san.
     const [platformShippingFee, platformFreeThreshold] = await Promise.all([

@@ -747,6 +747,14 @@ dua qua `applyAddressCodes`: ma sai hoac phuong khong thuoc tinh -> 400. Khi sua
 (PATCH) chi xet ma neu request dong toi tinh/phuong/ma; doi hay xoa ten ma khong
 kem ma thi ma cu bi bo (`null`). Xem `tests/62-address-codes`.
 
+Bao phi (`POST /shipping/quote`) va dat hang (`POST /orders`) dua
+`shipping_address` qua `normalizeShippingAddress` (`services/shipping/index.js`):
+chuoi JSON thi parse; chuoi thuong / khong phai object giu nguyen (phi co dinh nhu
+cu); object co `province_code`/`ward_code` thi kiem bang `applyAddressCodes` (sai
+-> 400, dat hang chua ghi gi) va luu ten chuan + ma vao `orders.shipping_address`.
+Dia chi cu chi co ten giu nguyen, khong them khoa ma. `toParts` tra them
+`province_code`, `ward_code` cho provider. Xem `tests/63-order-address-codes`.
+
 ## 9. Trung tam thong bao
 
 Moi thong bao ghi qua `notifyUser` (`lib/notify.js`), kem `link` tuy chon: duong
