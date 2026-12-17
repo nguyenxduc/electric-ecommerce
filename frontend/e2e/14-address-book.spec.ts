@@ -157,3 +157,43 @@ test('buyer: editing a legacy address without codes matches names to the catalog
     await clearCart(page, token)
   }
 })
+
+// Hai phuong chi khac dau ("Xã Thanh An" / "Xã Thạnh An" o TP.HCM): ten cu co dau
+// phai khop dung phuong do; go khong dau thi mo ho -> de trong bat chon lai
+test('buyer: legacy ward names that differ only by accents never resolve to the wrong ward', async ({ page }) => {
+  const token = await loginAs(page, 'john@example.com')
+  const headers = { Authorization: `Bearer ${token}` }
+  await wipeAddresses(page, headers)
+  try {
+    const base = { phone: '0912345678', street: '7 Nguyen Hue' }
+    for (const data of [
+      { ...base, name: 'Accented', province: 'Thành phố Hồ Chí Minh', ward: 'Xã Thạnh An' },
+      { ...base, name: 'Ambiguous', province: 'Ho Chi Minh', ward: 'thanh an' }
+    ]) {
+      const r = await page.request.post(`${API}/addresses`, { headers, data })
+      expect(r.ok(), await r.text()).toBeTruthy()
+    }
+
+    await page.goto('/profile?tab=addresses')
+    const cards = page.getByTestId('address-card')
+    await cards.filter({ hasText: 'Accented' }).getByRole('button', { name: 'Edit' }).click()
+    let dialog = page.getByRole('dialog', { name: 'Edit address' })
+    await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hồ Chí Minh')
+    await expect(dialog.getByRole('combobox', { name: 'Ward / Commune' })).toHaveValue('Xã Thạnh An')
+    await dialog.getByRole('button', { name: 'Save address' }).click()
+    await expect(dialog).toBeHidden()
+    const saved = (await (await page.request.get(`${API}/addresses`, { headers })).json()).data as Record<string, unknown>[]
+    expect(saved.find(x => x.name === 'Accented')).toMatchObject({ ward: 'Xã Thạnh An', ward_code: '27676' })
+
+    await cards.filter({ hasText: 'Ambiguous' }).getByRole('button', { name: 'Edit' }).click()
+    dialog = page.getByRole('dialog', { name: 'Edit address' })
+    await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hồ Chí Minh')
+    const ward = dialog.getByRole('combobox', { name: 'Ward / Commune' })
+    await expect(ward).toBeEnabled()
+    await expect(ward).toHaveValue('')
+    await dialog.getByRole('button', { name: 'Save address' }).click()
+    await expect(dialog.getByText('Please select a ward / commune')).toBeVisible()
+  } finally {
+    await wipeAddresses(page, headers)
+  }
+})
