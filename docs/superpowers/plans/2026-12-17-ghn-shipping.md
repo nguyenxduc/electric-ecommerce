@@ -47,7 +47,7 @@
 - API: `GET /api/locations/provinces` → `{ success, data: [{code,name}] }`; `GET /api/locations/provinces/:code/wards` → `{ success, data: [{code,name}] }`, 404 nếu tỉnh lạ. Header `Cache-Control: public, max-age=86400`.
 
 - [ ] **Step 1: Viết script build dữ liệu.** `build-vn-admin-units.mjs` tải `https://raw.githubusercontent.com/thanglequoc/vietnamese-provinces-database/master/json/vn_only_simplified_json_generated_data_vn_units_minified.json` (MIT), map `{Code, FullName, Wards:[{Code, FullName}]}` → `[{ code, name, wards: [{ code, name }] }]`, ghi `backend/data/vn-admin-units.json` (JSON gọn, một dòng/tỉnh). Chạy: `node scripts/build-vn-admin-units.mjs` → in `34 tinh, 3321 phuong/xa`. `backend/data/README.md` ghi nguồn, commit/ngày tải, giấy phép MIT, lệnh build lại.
-- [ ] **Step 2: Viết test thất bại** `61-locations.test.mjs`:
+- [ ] **Step 2: Viết test thất bại** `61-locations.test.mjs` (các số liệu dưới đã đối chiếu với file upstream ngày 2026-12-17: 34 tỉnh, 3321 phường, `00004` = Phường Ba Đình, `79` = TP.HCM, `48` = Đà Nẵng; nếu JSON build ra khác thì sửa fixture theo JSON):
   - `listProvinces().length === 34`; có tỉnh `code: '01'`, `name: 'Thành phố Hà Nội'`; tổng phường = 3321.
   - `listWards('01')` chứa `{ code: '00004', name: 'Phường Ba Đình' }`; `listWards('99') === null`.
   - `matchByName({ province: 'Ha Noi', ward: 'ba dinh' })` → `{ province_code: '01', ward_code: '00004' }`; `matchByName({ province: 'TP. Hồ Chí Minh' }).province_code === '79'`; tên lạ → cả hai `null`.
@@ -82,6 +82,7 @@
 - [ ] **Step 2: Chạy** `node --test tests/62-address-codes.test.mjs` → FAIL.
 - [ ] **Step 3: Migration + generate + ERD.**
 - [ ] **Step 4: Cài đặt** phần service/controller. `validateAddress` giữ nguyên kiểm độ dài/điện thoại, thêm `province_code`/`ward_code` (chuỗi ≤10 ký tự) rồi đưa qua `applyAddressCodes`.
+- [ ] **Step 4b: Sửa `tests/24-ops-edge.test.mjs:33-38`**: `shopBackup` lưu thêm `pickup_province_code`, `pickup_ward_code` và khôi phục ở `after` (PATCH `pickup_province` không mã giờ xoá mã của shop seed). Restore pickup ở test 62 cũng gồm mã.
 - [ ] **Step 5: Restart server, chạy** 62 + `03-shops` + `24-ops-edge` → PASS.
 - [ ] **Step 6: Commit** `feat(address): luu ma tinh/phuong o so dia chi va dia chi lay hang`.
 
@@ -126,7 +127,7 @@ Giả định về GHN (ghi vào comment đầu file, kiểm lại bằng `ghn:s
   - `resolveAddress({ province: 'Thành phố Test', ward: 'Phường Một' })` với mock v3 có `DistrictID: 7, WardCode: 'W1'` → `{ provinceId, districtId: 7, wardCode: 'W1' }`; khớp được cả khi tên chỉ trùng `NameExtension`.
   - `quote` gửi body `fee` có `to_district_id`, `to_ward_code`, **và** `from_district_id`, `from_ward_code` của điểm gửi.
   - `ghn quote loi thi nem AppError`: phường không có `DistrictID` → reject `/GHN/`; tỉnh không tìm thấy → reject `/GHN/`; `fetch` ném lỗi mạng → reject `/GHN/`.
-  - Địa chỉ cũ có `district` mà không có `ward_code` → vẫn đi đường v2 cũ (province → district → ward) như hiện nay.
+  - Địa chỉ cũ có `district` mà không có `ward_code` → vẫn đi đường v2 cũ (province → district → ward) như hiện nay, **kể cả thiếu ward** (giữ `ward?.WardCode` lỏng như `ghn.js:62`) — test 25 gửi `from: { province, district }` không có ward và phải tiếp tục xanh.
 - [ ] **Step 2: Chạy** → FAIL.
 - [ ] **Step 3: Cài đặt** `resolveAddress` (cache master như hiện tại, phân trang ward 200/lần), dùng cho cả `from` và `to` trong `quote` và `createShipment`; `createShipment` gửi thêm `from_district_id`/`from_ward_code`/`to_district_id`/`to_ward_code` bên cạnh các trường tên hiện có. So khớp tên dùng `normalizeText` của `lib/vietnamese.js` + bỏ tiền tố như `matchByName`.
 - [ ] **Step 4: Chạy** 64 + 25 + 19 → PASS.
@@ -137,9 +138,9 @@ Giả định về GHN (ghi vào comment đầu file, kiểm lại bằng `ghn:s
 
 **Files:**
 - Modify: `backend/seed/index.js` (shop demo: `pickup_province/ward/address` + `pickup_*_code` lấy từ `vn-admin-units.json`; địa chỉ mẫu của buyer, nếu seed có tạo, cũng thêm mã)
-- Test: `backend/tests/demo-readiness.test.mjs` hoặc assert mới trong `62-address-codes` (mọi shop `active` trong seed có `pickup_ward_code` hợp lệ)
+- Test: assert mới trong `62-address-codes` (chỉ kiểm các shop seed theo slug `tech-world`, `gadget-hub` — test 03 tạo shop active không mã nên không kiểm "mọi shop active"; `demo-readiness.test.mjs` không nằm trong glob `npm test`)
 
-- [ ] **Step 1: Viết assert thất bại:** mọi shop `status: 'active'` có `pickup_ward_code` và `listWards(pickup_province_code)` chứa nó.
+- [ ] **Step 1: Viết assert thất bại:** shop slug `tech-world` và `gadget-hub` có `pickup_ward_code` và `listWards(pickup_province_code)` chứa nó.
 - [ ] **Step 2: Chạy** → FAIL.
 - [ ] **Step 3: Sửa seed** (mỗi shop một phường thật ở Hà Nội/TP.HCM/Đà Nẵng, tên lấy từ JSON qua `location.service`, không gõ tay).
 - [ ] **Step 4: Chạy toàn bộ** `npm test` (server chạy, có reseed) → PASS hết; sau đó `npm run embed:products` (thiếu `GEMINI_API_KEY` → bỏ qua, ghi lại).
@@ -159,10 +160,10 @@ Giả định về GHN (ghi vào comment đầu file, kiểm lại bằng `ghn:s
 - Consumes: `/api/locations/*` (Task 1); API địa chỉ/shop/đơn nhận mã (Task 2–3).
 - Produces: `<AdminUnitPicker value={{ province_code, province, ward_code, ward }} onChange={(v) => …} error?: string idPrefix: string />`. Mỗi ô là combobox: input gõ để lọc (`foldVietnamese`), danh sách tối đa ~50 dòng, chọn bằng click hoặc Enter/↑↓, `aria` đủ để Playwright `getByRole('combobox', { name: 'Province / City' })` / `'Ward / Commune'` và `getByRole('option', { name })`. Rời ô mà chưa chọn → trả về giá trị đã chọn trước đó. Đổi tỉnh → xoá phường.
 
-- [ ] **Step 1: Sửa e2e trước** (`14-address-book`): chọn `Thành phố Hồ Chí Minh` rồi một phường; thêm case đổi tỉnh thì phường trống và nút Save báo lỗi thiếu phường. Chạy `npm run e2e -- 14-address-book` → FAIL.
+- [ ] **Step 1: Sửa e2e trước** (`14-address-book`): chọn `Thành phố Hồ Chí Minh` rồi một phường; thêm case đổi tỉnh thì phường trống và nút Save báo lỗi thiếu phường. Sửa các assert chuỗi địa chỉ `14-address-book.spec.ts:62,68` (`'9 Trang Tien, Ha Noi'`, `'1 Le Loi, Ho Chi Minh'`) theo tên chuẩn + phường. Chạy `npm run e2e -- 14-address-book` → FAIL.
 - [ ] **Step 2: Cài đặt** service, hook, util, `AdminUnitPicker`. Địa chỉ cũ không mã khi mở form sửa: thử khớp tên với danh sách đã tải (so `foldVietnamese` sau khi bỏ tiền tố), không khớp thì để trống.
 - [ ] **Step 3: Thay ô gõ tay** ở 4 form; ẩn District ở form mới (giữ hiển thị district cũ ở chỗ chỉ hiện địa chỉ). Bỏ `vnProvinces.ts` nếu không còn ai dùng.
-- [ ] **Step 4: Sửa các e2e còn lại** (01, 07, 08) theo cách chọn mới.
+- [ ] **Step 4: Sửa các e2e còn lại** theo cách chọn mới: `01-buyer-checkout.spec.ts:47`, `08-partial-checkout.spec.ts:25` (`getByPlaceholder('Province / City').fill`), `07-seller-onboarding.spec.ts:20-22` (fill theo placeholder `'Ha Noi'`, `'Hoan Kiem'`, `'Trang Tien'`).
 - [ ] **Step 5: Kiểm** `npm run lint`, `npm run build`, `npx tsc --noEmit -p tsconfig.json`, `npm run e2e -- 01 07 08 14` → xanh (test `10-buyer-orders` đỏ sẵn trên main, không tính).
 - [ ] **Step 6: Commit** `feat(ui): chon tinh/phuong tu danh sach o so dia chi, checkout va shop`.
 
