@@ -715,6 +715,25 @@ SDT chuan hoa bang `normalizeVnPhone` (`lib/sms.js`). Checkout dien san tu dia
 chi mac dinh, cho doi qua picker, va co o "Save this address" luu dia chi nhap
 tay sau khi dat don thanh cong (tests/37-address-book).
 
+### Danh muc tinh/phuong 2 cap
+
+`services/location.service.js` nap `data/vn-admin-units.json` (34 tinh, 3321
+phuong/xa sau sap nhap 01/07/2025; nguon va lenh build lai o `data/README.md`)
+mot lan luc import. API cong khai, `Cache-Control: public, max-age=86400`:
+
+| Endpoint | Viec |
+|---|---|
+| `GET /locations/provinces` | `[{ code, name }]` theo thu tu file |
+| `GET /locations/provinces/:code/wards` | phuong/xa cua tinh; tinh la -> 404 |
+
+Ham dung chung cho cac tang sau: `applyAddressCodes(input, { provinceKey,
+wardKey, provinceCodeKey, wardCodeKey })` kiem ma ton tai va phuong thuoc tinh
+(sai -> `ok: false`), ghi de ten bang ten chuan; co ten ma khong ma thi dat ma
+`null` (ten tu do nhu cu). `matchByName` doan ma tu ten cu bang
+`normalizeAdminName` (bo dau, bo tien to "Tinh", "Phuong"...); 10 cap phuong
+trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay Ninh) duoc phan biet bang
+dau, van mo ho thi tra `null`. Xem `tests/61-locations`.
+
 ## 9. Trung tam thong bao
 
 Moi thong bao ghi qua `notifyUser` (`lib/notify.js`), kem `link` tuy chon: duong

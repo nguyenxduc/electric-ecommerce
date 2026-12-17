@@ -74,6 +74,7 @@ import healthRoutes from "./routes/health.route.js";
 import { getLiveness, getReadiness, getMetrics } from "./controllers/health.controller.js";
 import invoiceRoutes, { taxRouter } from "./routes/invoice.route.js";
 import addressRoutes from "./routes/address.route.js";
+import locationRoutes from "./routes/location.route.js";
 import productReportRoutes from "./routes/productReport.route.js";
 import productQuestionRoutes from "./routes/productQuestion.route.js";
 import { startDailyJobsScheduler, stopScheduler } from "./jobs/scheduler.js";
@@ -190,6 +191,7 @@ app.use("/api/health", healthRoutes);
 app.use("/api/invoices", invoiceRoutes);
 app.use("/api/tax", taxRouter);
 app.use("/api/addresses", addressRoutes);
+app.use("/api/locations", locationRoutes);
 app.use("/api/product-reports", productReportRoutes);
 app.use("/api/product-questions", productQuestionRoutes);
 
