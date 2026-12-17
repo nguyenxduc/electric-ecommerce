@@ -9,6 +9,12 @@ const KEYS = ['GHN_TOKEN', 'GHN_SHOP_ID', 'GHN_API_BASE']
 const PROV_A = { ProvinceID: 9101, ProvinceName: 'Thành phố Test Sáu Tư', NameExtension: ['TP Test 64'] }
 const PROV_B = { ProvinceID: 9102, ProvinceName: 'Tỉnh Mạng Lỗi Sáu Tư' }
 const PROV_C = { ProvinceID: 9103, ProvinceName: 'Tỉnh Cũ Sáu Tư' }
+// Tinh D/E/F cho cac test phan trang bat thuong va ten chi khac dau. Phai co san
+// trong danh sach tinh ngay tu dau vi danh sach tinh bi cache 24h.
+const PROV_D = { ProvinceID: 9104, ProvinceName: 'Tỉnh Bỏ Offset Sáu Tư' }
+const PROV_E = { ProvinceID: 9105, ProvinceName: 'Tỉnh Giới Hạn Trang Sáu Tư' }
+const PROV_F = { ProvinceID: 9106, ProvinceName: 'Tỉnh Trùng Dấu Sáu Tư' }
+const PROVINCES_V3 = [PROV_A, PROV_B, PROV_D, PROV_E, PROV_F]
 
 // Tinh A: trang dau 200 phuong dem de kiem phan trang, trang sau moi co phuong can tim
 const filler = Array.from({ length: 200 }, (_, i) => ({ WardCode: `F${i}`, WardName: `Phường Đệm ${i}`, DistrictID: 1 }))
@@ -46,7 +52,7 @@ const withGhn = async (handler, fn) => {
 
 // Mock v3 (tinh A, B) + v2 (tinh C, cho dia chi cu)
 const v3Handler = (fee = { total: 32000 }) => (url, body) => {
-  if (url.includes('v3/master-data/province/all')) return { code: 200, data: [PROV_A, PROV_B] }
+  if (url.includes('v3/master-data/province/all')) return { code: 200, data: PROVINCES_V3 }
   if (url.includes('v3/master-data/ward/all-by-province-id')) {
     if (body.province_id !== PROV_A.ProvinceID) return { code: 200, data: [] }
     const all = [...filler, ...wardsA]
@@ -77,7 +83,8 @@ test('resolveAddress v3: tinh -> phuong, phan trang, khop ca NameExtension', asy
       { provinceId: 9101, districtId: 9, wardCode: 'W3' }
     )
     const pages = calls.filter(c => c.url.includes('ward/all-by-province-id')).map(c => c.body.offset)
-    assert.deepEqual(pages, [0, 200], 'lay 200/lan toi het, sau do dung cache')
+    // Trang thu 3 rong -> dung; lan sau dung cache
+    assert.deepEqual(pages, [0, 200, 204], 'lay 200/lan toi trang rong, sau do dung cache')
   })
 })
 
@@ -168,4 +175,63 @@ test('dia chi cu (co district, khong ward_code) van di duong v2, ke ca thieu phu
     assert.equal(fee.body.to_district_id, 55)
     assert.equal(fee.body.from_district_id, 55)
   })
+})
+
+// Handler v3 dung chung cho cac test duoi: tinh tu chon, phuong do wardsFor tra ve
+const v3WardsHandler = wardsFor => (url, body) => {
+  if (url.includes('v3/master-data/province/all')) return { code: 200, data: PROVINCES_V3 }
+  if (url.includes('v3/master-data/ward/all-by-province-id')) return { code: 200, data: wardsFor(body) }
+  throw new Error(`URL chua mock: ${url}`)
+}
+const manyWards = (prefix, n) =>
+  Array.from({ length: n }, (_, i) => ({ WardCode: `${prefix}${i}`, WardName: `Phường ${prefix} Số ${i}`, DistrictID: 100 + i }))
+
+test('v3 phuong: GHN bo qua offset (trang nao cung giong nhau) -> khong nhan ban, so lan goi co han', async () => {
+  const rows = manyWards('D', 250)
+  await withGhn(
+    v3WardsHandler(() => rows),
+    async ({ resolveAddress }, calls) => {
+      assert.deepEqual(
+        await resolveAddress({ province: PROV_D.ProvinceName, ward: 'Phường D Số 230' }),
+        { provinceId: 9104, districtId: 330, wardCode: 'D230' }
+      )
+      const n = calls.filter(c => c.url.includes('ward/all-by-province-id')).length
+      assert.ok(n <= 3, `so lan goi phuong phai co han, thuc te ${n}`)
+    }
+  )
+})
+
+test('v3 phuong: GHN gioi han 100 dong/trang -> van lay du phuong sau 100 dong dau', async () => {
+  const rows = manyWards('E', 260)
+  await withGhn(
+    v3WardsHandler(body => rows.slice(body.offset, body.offset + Math.min(body.limit, 100))),
+    async ({ resolveAddress }) => {
+      assert.deepEqual(
+        await resolveAddress({ province: PROV_E.ProvinceName, ward: 'Phường E Số 150' }),
+        { provinceId: 9105, districtId: 250, wardCode: 'E150' }
+      )
+      assert.equal((await resolveAddress({ province: PROV_E.ProvinceName, ward: 'Phường E Số 259' })).wardCode, 'E259')
+    }
+  )
+})
+
+test('v3 phuong: hai ten chi khac dau ("Tân Thành"/"Tân Thạnh") chon dung theo dau', async () => {
+  const rows = [
+    // NameExtension ngan khong duoc coi la trung nguyen van voi "Xã Tân Thạnh"
+    { WardCode: 'F1', WardName: 'Xã Tân Thành', DistrictID: 61, NameExtension: ['Thạnh'] },
+    { WardCode: 'F2', WardName: 'Xã Tân Thạnh', DistrictID: 62 }
+  ]
+  await withGhn(
+    v3WardsHandler(body => (body.offset === 0 ? rows : [])),
+    async ({ resolveAddress }) => {
+      const at = ward => resolveAddress({ province: PROV_F.ProvinceName, ward })
+      assert.equal((await at('Xã Tân Thạnh')).wardCode, 'F2')
+      assert.equal((await at('Xã Tân Thành')).wardCode, 'F1')
+      // Khong tien to / co dau cau van so theo dau
+      assert.equal((await at('Tân Thạnh')).wardCode, 'F2')
+      assert.equal((await at('Xã Tân Thạnh.')).wardCode, 'F2')
+      // Go khong dau thi mo ho -> bao loi, khong doan
+      await assert.rejects(() => at('tan thanh'), /mo ho/)
+    }
+  )
 })

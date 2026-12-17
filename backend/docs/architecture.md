@@ -740,7 +740,12 @@ bang chu trung tien to khi bo dau: "Phương Liệt", "Quan Sơn", "Tịnh Biên
 khoa; `sameAdminName(a, b)` so hai ten qua cac khoa do (dung cho doi chieu ten
 GHN). 10 cap phuong trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay Ninh)
 duoc phan biet bang dau neu ten gui co dau; go khong dau thi tra `null`, khong
-doan. Xem `tests/61-locations` (vong lap 3321 phuong).
+doan; `sameAccentedAdminName(a, b)` lo phan so theo dau (bo tien to chac chan,
+dau cau, hoa/thuong) cho noi khac can (adapter GHN). Frontend
+(`AdminUnitPicker` -> `matchAdminUnit`, `utils/vnText.ts`) dung cung quy tac khi
+mo dia chi cu o so dia chi/checkout: nhieu ung vien ma khong tach duoc bang dau
+thi de trong bat chon lai. Xem `tests/61-locations` (vong lap 3321 phuong) va
+e2e `14-address-book`.
 
 Ma duoc luu o `user_addresses.province_code/ward_code` va
 `shops.pickup_province_code/pickup_ward_code` (chuoi, co the `null`).
@@ -762,8 +767,12 @@ Adapter GHN (`services/shipping/providers/ghn.js`) tra id bang
 `resolveAddress(addr) -> { provinceId, districtId, wardCode }`. Dia chi cu (co
 `district`, khong `ward_code`) di duong v2 nhu truoc (tinh -> quan -> phuong theo
 ten, thieu phuong thi `wardCode` rong). Con lai di danh muc v3: tinh ->
-phuong (`ward/all-by-province-id`, 200 dong/lan), so ten bang `sameAdminName`
-tren ca `NameExtension`, lay `DistrictID` cua phuong. Thieu phuong, khong thay
+phuong (`ward/all-by-province-id`, xin 200 dong/lan; offset tang theo so dong
+thuc nhan, gom theo `WardCode`, dung khi trang rong hoac khong them ma moi, chot
+chan 50 trang - chiu duoc GHN gioi han trang nho hon hoac bo qua offset), so ten
+bang `sameAdminName` tren ca `NameExtension` (ung vien trung `WardCode` gop lam
+mot; nhieu ung vien thi tach bang `sameAccentedAdminName`, van mo ho -> loi), lay
+`DistrictID` cua phuong. Thieu phuong, khong thay
 tinh/phuong, phuong khong co `DistrictID` -> `AppError` 502 "GHN: ..." (checkout
 roi ve phi co dinh). Danh muc cache RAM 24h (cache ca promise de from/to song song
 chi goi mot lan). `quote` va `createShipment` gui `to_district_id/to_ward_code`

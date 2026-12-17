@@ -100,6 +100,16 @@ const accentedKey = (s) => {
   return sure ? rest : text;
 };
 
+/**
+ * Hai tên trùng nhau khi GIỮ dấu (bỏ tiền tố chắc chắn, dấu câu, hoa/thường):
+ * "Xã Tân Thạnh" = "tân thạnh" nhưng ≠ "Xã Tân Thành". Dùng để tách các ứng viên
+ * mà sameAdminName coi là trùng (vd adapter GHN). Tên rỗng không trùng gì.
+ */
+export const sameAccentedAdminName = (a, b) => {
+  const ka = accentedKey(a);
+  return ka !== "" && ka === accentedKey(b);
+};
+
 const buildIndex = (units) => {
   const index = new Map(); // normalizeAdminName → [unit]
   for (const u of units) {

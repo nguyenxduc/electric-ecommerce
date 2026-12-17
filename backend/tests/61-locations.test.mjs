@@ -12,7 +12,8 @@ import {
   applyAddressCodes,
   normalizeAdminName,
   adminNameKeys,
-  sameAdminName
+  sameAdminName,
+  sameAccentedAdminName
 } from '../services/location.service.js'
 
 const KEYS = {
@@ -57,6 +58,16 @@ test('normalizeAdminName không cắt chữ đầu của tên thật trùng ti�
   assert.ok(sameAdminName('Phường Phương Liệt', 'phuong liet'))
   assert.ok(sameAdminName('Xã Quan Sơn', 'Quan Son'))
   assert.ok(!sameAdminName('Phường Phương Liệt', 'Phường Ba Đình'))
+})
+
+test('sameAccentedAdminName: so theo dấu, bỏ tiền tố và dấu câu', () => {
+  assert.ok(sameAccentedAdminName('Xã Tân Thạnh', 'Tân Thạnh'))
+  assert.ok(sameAccentedAdminName('Xã Tân Thạnh', 'xã  tân thạnh.'))
+  assert.ok(sameAccentedAdminName('Phường Phương Liệt', 'Phương Liệt'))
+  assert.ok(!sameAccentedAdminName('Xã Tân Thạnh', 'Xã Tân Thành'))
+  // Tên ngắn không được coi là trùng chỉ vì là đuôi của tên dài
+  assert.ok(!sameAccentedAdminName('Xã Tân Thạnh', 'Thạnh'))
+  assert.ok(!sameAccentedAdminName('', ''))
 })
 
 test('matchByName: phường có chữ đầu trùng tiền tố', () => {

@@ -6,7 +6,7 @@
 // - GET  shiip/public-api/v3/master-data/province/all
 //        -> data: [{ ProvinceID, ProvinceName, NameExtension? }]  (34 tinh sau 07/2025)
 // - POST shiip/public-api/v3/master-data/ward/all-by-province-id
-//        { province_id, offset, limit: 200 }, lap toi khi tra it hon limit
+//        { province_id, offset, limit: 200 }, lap toi khi trang rong / khong them ma moi
 //        -> data: [{ WardCode, WardName, DistrictID?, NameExtension? }]
 // - POST v2/shipping-order/fee va v2/shipping-order/create van can
 //        to_district_id/to_ward_code va from_district_id/from_ward_code (id quan cu
@@ -15,7 +15,7 @@
 //        master-data/province -> master-data/district -> master-data/ward.
 import { callCarrier, norm } from "./http.js";
 import { AppError } from "../../../middleware/error.middleware.js";
-import { sameAdminName } from "../../location.service.js";
+import { sameAccentedAdminName, sameAdminName } from "../../location.service.js";
 
 const base = () => process.env.GHN_API_BASE || "https://dev-online-gateway.ghn.vn";
 const headers = () => {
@@ -83,35 +83,37 @@ const resolveLegacy = async (addr) => {
 };
 
 // --- Duong v3 (tinh -> phuong) ---
+// Khong tin vao kich thuoc trang: GHN co the gioi han limit thap hon 200 (trang
+// dau "ngan" nhung chua het) hoac bo qua offset (trang nao cung giong nhau). Nen
+// offset tang theo so dong thuc nhan, gom theo WardCode va dung khi trang rong
+// hoac khong them ma moi; WARD_MAX_PAGES chi la chot chan cuoi.
 const WARD_PAGE = 200;
-const WARD_MAX_PAGES = 50; // chan vong lap vo han neu API tra sai
+const WARD_MAX_PAGES = 50;
 const v3Wards = (provinceId) =>
   cached(`v3wards:${provinceId}`, async () => {
-    const all = [];
+    const byCode = new Map();
+    let offset = 0;
     for (let page = 0; page < WARD_MAX_PAGES; page++) {
-      const body = { province_id: provinceId, offset: page * WARD_PAGE, limit: WARD_PAGE };
+      const body = { province_id: provinceId, offset, limit: WARD_PAGE };
       const rows = (await call("v3/master-data/ward/all-by-province-id", body, "POST", QUOTE_TIMEOUT_MS)).data || [];
-      all.push(...rows);
-      if (rows.length < WARD_PAGE) break;
+      const before = byCode.size;
+      for (const r of rows) if (r?.WardCode != null && !byCode.has(r.WardCode)) byCode.set(r.WardCode, r);
+      if (rows.length === 0 || byCode.size === before) break;
+      offset += rows.length;
     }
-    return all;
+    return [...byCode.values()];
   });
 
 // So ten bang sameAdminName (bo dau/tien to) tren ten chinh va NameExtension.
 // Nhieu ung vien (vd "Tân Thành"/"Tân Thạnh" khi bo dau) thi uu tien ten trung
-// nguyen van (co dau); van mo ho thi bao loi thay vi doan.
-const lowerNfc = (s) => String(s ?? "").normalize("NFC").toLowerCase().trim();
+// khi giu dau (sameAccentedAdminName); van mo ho thi bao loi thay vi doan.
+const unitId = (x) => x.WardCode ?? x.ProvinceID ?? x.DistrictID ?? x;
 const pickByName = (list, key, name) => {
   const namesOf = (x) => [x[key], ...(x.NameExtension || [])].filter(Boolean);
-  const hits = list.filter((x) => namesOf(x).some((n) => sameAdminName(n, name)));
+  const matched = list.filter((x) => namesOf(x).some((n) => sameAdminName(n, name)));
+  const hits = [...new Map(matched.map((x) => [unitId(x), x])).values()];
   if (hits.length <= 1) return hits[0];
-  const want = lowerNfc(name);
-  const exact = hits.filter((x) =>
-    namesOf(x).some((n) => {
-      const have = lowerNfc(n);
-      return have === want || have.endsWith(` ${want}`) || want.endsWith(` ${have}`);
-    })
-  );
+  const exact = hits.filter((x) => namesOf(x).some((n) => sameAccentedAdminName(n, name)));
   if (exact.length === 1) return exact[0];
   throw new AppError(`GHN: ten "${name}" mo ho, khop nhieu don vi`, 502);
 };
