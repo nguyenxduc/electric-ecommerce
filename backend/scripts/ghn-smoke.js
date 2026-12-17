@@ -30,7 +30,15 @@ Cach lay token sandbox GHN:
   process.exit(0);
 }
 
-const isSandbox = new URL(base).host === SANDBOX_HOST;
+let apiHost;
+try {
+  apiHost = new URL(base).host;
+} catch {
+  // Khong in token; chi in gia tri GHN_API_BASE (URL cong khai) de sua
+  console.error(`[ghn:smoke] LOI: GHN_API_BASE khong phai URL hop le: "${base}" (vd https://${SANDBOX_HOST})`);
+  process.exit(1);
+}
+const isSandbox = apiHost === SANDBOX_HOST;
 const headers = { Token: process.env.GHN_TOKEN, ShopId: process.env.GHN_SHOP_ID };
 
 const main = async () => {
@@ -62,7 +70,12 @@ const main = async () => {
     items: [{ name: "Hang thu", quantity: 1, weight: 500 }],
   });
   console.log(`[ghn:smoke] Da tao van don thu: ${created.trackingCode} (phi ${created.feeVnd} VND)`);
-  await ghn.cancelShipment({ tracking_code: created.trackingCode });
+  try {
+    await ghn.cancelShipment({ tracking_code: created.trackingCode });
+  } catch (err) {
+    // In ma van don de huy tay tren trang sandbox, tranh de don thu treo
+    throw new Error(`huy van don thu ${created.trackingCode} that bai (huy tay tren 5sao.ghn.dev): ${err.message}`);
+  }
   console.log(`[ghn:smoke] Da huy van don ${created.trackingCode}`);
 };
 
