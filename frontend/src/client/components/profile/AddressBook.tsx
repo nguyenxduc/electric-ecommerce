@@ -10,7 +10,8 @@ import {
   useDeleteAddress,
   useSetDefaultAddress
 } from '../../hooks/useAddresses'
-import { VN_PROVINCES } from '../../utils/vnProvinces'
+import AdminUnitPicker from '../address/AdminUnitPicker'
+import { adminUnitErrors, type AdminValue } from '../address/adminUnit'
 import { formatAddress, type Address, type AddressInput } from '../../services/addressService'
 
 const MAX_ADDRESSES = 10
@@ -26,8 +27,8 @@ const isVnPhone = (raw: string) => {
   return /^0\d{9}$/.test(p)
 }
 
-type FormState = { name: string; phone: string; province: string; district: string; ward: string; street: string }
-type Errors = Partial<Record<keyof FormState, string>>
+type FormState = { name: string; phone: string; admin: AdminValue; street: string }
+type Errors = Partial<Record<'name' | 'phone' | 'street' | 'province' | 'ward', string>>
 
 const validate = (f: FormState): Errors => {
   const e: Errors = {}
@@ -36,10 +37,10 @@ const validate = (f: FormState): Errors => {
   if (!isVnPhone(f.phone)) e.phone = 'Enter a valid phone number (e.g. 0912345678)'
   if (!f.street.trim()) e.street = 'Please enter the street address'
   else if (f.street.trim().length > 255) e.street = 'At most 255 characters'
-  for (const k of ['province', 'district', 'ward'] as const) {
-    if (f[k].trim().length > 100) e[k] = 'At most 100 characters'
+  return {
+    ...e,
+    ...adminUnitErrors(f.admin, { province: 'Please select a province / city', ward: 'Please select a ward / commune' })
   }
-  return e
 }
 
 const ModalShell = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => (
@@ -75,9 +76,12 @@ export function AddressFormModal({
   const [form, setForm] = useState<FormState>({
     name: initial?.name ?? '',
     phone: initial?.phone ?? '',
-    province: initial?.province ?? '',
-    district: initial?.district ?? '',
-    ward: initial?.ward ?? '',
+    admin: {
+      province_code: initial?.province_code ?? null,
+      province: initial?.province ?? '',
+      ward_code: initial?.ward_code ?? null,
+      ward: initial?.ward ?? ''
+    },
     street: initial?.street ?? ''
   })
   const [touched, setTouched] = useState(false)
@@ -93,9 +97,12 @@ export function AddressFormModal({
       name: form.name.trim(),
       phone: form.phone.trim(),
       street: form.street.trim(),
-      province: form.province.trim() || null,
-      district: form.district.trim() || null,
-      ward: form.ward.trim() || null
+      province: form.admin.province,
+      province_code: form.admin.province_code,
+      ward: form.admin.ward,
+      ward_code: form.admin.ward_code,
+      // Danh muc 2 cap khong con quan/huyen: luu lai thi bo quan cu
+      district: null
     }
     try {
       const saved = initial
@@ -109,14 +116,13 @@ export function AddressFormModal({
     }
   }
 
-  const field = (key: keyof FormState, label: string, placeholder: string, listId?: string) => (
+  const field = (key: 'name' | 'phone' | 'street', label: string, placeholder: string) => (
     <label className="block">
       <span className="block text-sm font-medium text-gray-700 mb-1">{label}</span>
       <input
         className={`${inputCls} ${errors[key] ? 'border-red-400' : 'border-gray-200'}`}
         placeholder={placeholder}
         aria-label={label}
-        list={listId}
         value={form[key]}
         onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
       />
@@ -138,16 +144,15 @@ export function AddressFormModal({
           {field('name', 'Receiver name', 'Full name')}
           {field('phone', 'Phone number', 'Phone number')}
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {field('province', 'Province / City', 'Province / City', 'vn-provinces')}
-          {field('district', 'District (optional)', 'District (optional)')}
-          {field('ward', 'Ward', 'Ward')}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <AdminUnitPicker
+            idPrefix="address-form"
+            value={form.admin}
+            onChange={admin => setForm(f => ({ ...f, admin }))}
+            error={{ province: errors.province, ward: errors.ward }}
+            inputClassName={err => `${inputCls} ${err ? 'border-red-400' : 'border-gray-200'}`}
+          />
         </div>
-        <datalist id="vn-provinces">
-          {VN_PROVINCES.map(p => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
         {field('street', 'Street address', 'House number, street')}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">

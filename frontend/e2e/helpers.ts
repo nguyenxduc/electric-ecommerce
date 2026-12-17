@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export const API = process.env.E2E_API_URL || 'http://localhost:3000/api'
 export const PASSWORD = 'password123'
@@ -47,4 +47,15 @@ export async function clearCart(page: Page, token: string) {
   await page.request.delete(`${API}/cart/clear`, {
     headers: { Authorization: `Bearer ${token}` }
   })
+}
+
+// Chon Tinh -> Phuong tu o combobox: go de loc roi bam dung lua chon trong danh sach
+export async function pickAdminUnit(
+  scope: Page | Locator,
+  a: { province: string; ward: string; provinceQuery?: string; wardQuery?: string }
+) {
+  await scope.getByRole('combobox', { name: 'Province / City' }).fill(a.provinceQuery ?? a.province)
+  await scope.getByRole('option', { name: a.province, exact: true }).click()
+  await scope.getByRole('combobox', { name: 'Ward / Commune' }).fill(a.wardQuery ?? a.ward)
+  await scope.getByRole('option', { name: a.ward, exact: true }).click()
 }

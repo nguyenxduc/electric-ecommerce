@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, PASSWORD, clearCart, saveState } from './helpers'
+import { API, PASSWORD, clearCart, pickAdminUnit, saveState } from './helpers'
 
 test('buyer: variant, cart, checkout COD with shipping quote', async ({ page }) => {
   // Don gio hang cu qua API de test lap lai duoc
@@ -44,9 +44,7 @@ test('buyer: variant, cart, checkout COD with shipping quote', async ({ page }) 
   const quote = page.waitForResponse(r => r.url().includes('/shipping/quote') && r.ok())
   await page.getByPlaceholder('Full name').fill('Jane Smith')
   await page.getByPlaceholder('Phone number').fill('0987654321')
-  await page.getByPlaceholder('Province / City').fill('Ho Chi Minh')
-  await page.getByPlaceholder('District', { exact: true }).fill('Quan 1')
-  await page.getByPlaceholder('Ward', { exact: true }).fill('Ben Nghe')
+  await pickAdminUnit(page, { province: 'Thành phố Hồ Chí Minh', ward: 'Phường Sài Gòn', wardQuery: 'sai gon' })
   await page.getByPlaceholder('Street, city, district...').fill('1 Le Loi')
 
   // Bao gia van chuyen tu server -> dong Shipping (shop) co gia tri

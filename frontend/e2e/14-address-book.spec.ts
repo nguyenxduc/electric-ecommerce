@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { API, clearCart, loginAs } from './helpers'
+import { API, clearCart, loginAs, pickAdminUnit } from './helpers'
 
 // Xoa het so dia chi qua API de test lap lai duoc va khong anh huong spec khac (08 dung john)
 const wipeAddresses = async (page: Page, headers: Record<string, string>) => {
@@ -7,12 +7,13 @@ const wipeAddresses = async (page: Page, headers: Record<string, string>) => {
   for (const a of list) await page.request.delete(`${API}/addresses/${a.id}`, { headers })
 }
 
-const addAddress = async (page: Page, a: { name: string; phone: string; province: string; street: string }) => {
+type NewAddress = { name: string; phone: string; province: string; ward: string; wardQuery?: string; street: string }
+const addAddress = async (page: Page, a: NewAddress) => {
   await page.getByRole('button', { name: 'Add new address' }).click()
   const dialog = page.getByRole('dialog', { name: 'New address' })
   await dialog.getByLabel('Receiver name').fill(a.name)
   await dialog.getByLabel('Phone number').fill(a.phone)
-  await dialog.getByLabel('Province / City').fill(a.province)
+  await pickAdminUnit(dialog, a)
   await dialog.getByLabel('Street address').fill(a.street)
   await dialog.getByRole('button', { name: 'Save address' }).click()
   await expect(dialog).toBeHidden()
@@ -34,10 +35,41 @@ test('buyer: address book + checkout prefills the default address', async ({ pag
     await dialog.getByRole('button', { name: 'Save address' }).click()
     await expect(dialog.getByText('Enter a valid phone number')).toBeVisible()
     await expect(dialog.getByText('Please enter the receiver name')).toBeVisible()
+    await expect(dialog.getByText('Please select a province / city')).toBeVisible()
+
+    // Phuong bi khoa toi khi chon tinh; doi tinh thi phuong bi xoa va Save bao thieu phuong
+    const ward = dialog.getByRole('combobox', { name: 'Ward / Commune' })
+    await expect(ward).toBeDisabled()
+    await pickAdminUnit(dialog, { province: 'Thành phố Hồ Chí Minh', ward: 'Phường Bến Thành' })
+    await expect(ward).toHaveValue('Phường Bến Thành')
+    // Go khong dau van loc duoc; roi o khi chua chon thi tra ve gia tri cu
+    await dialog.getByRole('combobox', { name: 'Province / City' }).fill('ha noi')
+    await expect(dialog.getByRole('option', { name: 'Thành phố Hà Nội' })).toBeVisible()
+    await dialog.getByLabel('Street address').click()
+    await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hồ Chí Minh')
+    await expect(ward).toHaveValue('Phường Bến Thành')
+    await dialog.getByRole('combobox', { name: 'Province / City' }).fill('ha noi')
+    await dialog.getByRole('option', { name: 'Thành phố Hà Nội' }).click()
+    await expect(ward).toHaveValue('')
+    await dialog.getByRole('button', { name: 'Save address' }).click()
+    await expect(dialog.getByText('Please select a ward / commune')).toBeVisible()
     await dialog.getByRole('button', { name: 'Cancel' }).click()
 
-    await addAddress(page, { name: 'John Home', phone: '0912345678', province: 'Ho Chi Minh', street: '1 Le Loi' })
-    await addAddress(page, { name: 'John Office', phone: '0987654321', province: 'Ha Noi', street: '9 Trang Tien' })
+    await addAddress(page, {
+      name: 'John Home',
+      phone: '0912345678',
+      province: 'Thành phố Hồ Chí Minh',
+      ward: 'Phường Bến Thành',
+      wardQuery: 'ben thanh',
+      street: '1 Le Loi'
+    })
+    await addAddress(page, {
+      name: 'John Office',
+      phone: '0987654321',
+      province: 'Thành phố Hà Nội',
+      ward: 'Phường Hoàn Kiếm',
+      street: '9 Trang Tien'
+    })
 
     const cards = page.getByTestId('address-card')
     await expect(cards).toHaveCount(2)
@@ -60,17 +92,62 @@ test('buyer: address book + checkout prefills the default address', async ({ pag
     await page.goto('/checkout')
     const deliver = page.getByTestId('deliver-to')
     await expect(deliver).toContainText('John Office')
-    await expect(deliver).toContainText('9 Trang Tien, Ha Noi')
+    await expect(deliver).toContainText('9 Trang Tien, Phường Hoàn Kiếm, Thành phố Hà Nội')
 
     // Doi sang dia chi khac qua picker
     await deliver.getByRole('button', { name: 'Change' }).click()
     await page.getByRole('dialog', { name: 'Choose a delivery address' }).getByText('John Home').click()
-    await expect(deliver).toContainText('1 Le Loi, Ho Chi Minh')
+    await expect(deliver).toContainText('1 Le Loi, Phường Bến Thành, Thành phố Hồ Chí Minh')
 
     // Edit mo lai cac o nhap tay voi gia tri da dien
     await deliver.getByRole('button', { name: 'Edit' }).click()
     await expect(page.getByPlaceholder('Street, city, district...')).toHaveValue('1 Le Loi')
     await expect(page.getByPlaceholder('Full name')).toHaveValue('John Home')
+    await expect(page.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hồ Chí Minh')
+    await expect(page.getByRole('combobox', { name: 'Ward / Commune' })).toHaveValue('Phường Bến Thành')
+  } finally {
+    await wipeAddresses(page, headers)
+    await clearCart(page, token)
+  }
+})
+
+// Dia chi cu (luu truoc khi co ma, chi co ten) mo form sua: khop ten voi danh muc,
+// khong khop thi de trong bat chon lai
+test('buyer: editing a legacy address without codes matches names to the catalogue', async ({ page }) => {
+  const token = await loginAs(page, 'john@example.com')
+  const headers = { Authorization: `Bearer ${token}` }
+  await wipeAddresses(page, headers)
+  try {
+    const legacy = { name: 'Legacy', phone: '0912345678', street: '5 Hang Bai' }
+    let r = await page.request.post(`${API}/addresses`, {
+      headers,
+      data: { ...legacy, province: 'Ha Noi', district: 'Hoan Kiem', ward: 'Hoan Kiem' }
+    })
+    expect(r.ok(), await r.text()).toBeTruthy()
+    r = await page.request.post(`${API}/addresses`, {
+      headers,
+      data: { ...legacy, name: 'Unknown', province: 'Atlantis', ward: 'Nowhere' }
+    })
+    expect(r.ok(), await r.text()).toBeTruthy()
+
+    await page.goto('/profile?tab=addresses')
+    const cards = page.getByTestId('address-card')
+    // Hien thi dia chi cu giu nguyen (ca quan)
+    await expect(cards.filter({ hasText: 'Legacy' })).toContainText('5 Hang Bai, Hoan Kiem, Hoan Kiem, Ha Noi')
+
+    await cards.filter({ hasText: 'Legacy' }).getByRole('button', { name: 'Edit' }).click()
+    let dialog = page.getByRole('dialog', { name: 'Edit address' })
+    await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hà Nội')
+    await expect(dialog.getByRole('combobox', { name: 'Ward / Commune' })).toHaveValue('Phường Hoàn Kiếm')
+    await dialog.getByRole('button', { name: 'Save address' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(cards.filter({ hasText: 'Legacy' })).toContainText('5 Hang Bai, Phường Hoàn Kiếm, Thành phố Hà Nội')
+
+    await cards.filter({ hasText: 'Unknown' }).getByRole('button', { name: 'Edit' }).click()
+    dialog = page.getByRole('dialog', { name: 'Edit address' })
+    await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('')
+    await dialog.getByRole('button', { name: 'Save address' }).click()
+    await expect(dialog.getByText('Please select a province / city')).toBeVisible()
   } finally {
     await wipeAddresses(page, headers)
     await clearCart(page, token)

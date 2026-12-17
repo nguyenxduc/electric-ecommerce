@@ -6,6 +6,8 @@ import { BadgeCheck, Clock, Ban, CircleSlash, Store } from 'lucide-react'
 import { getMyShop, updateMyShop } from '../../../client/services/shopService'
 import { updateShopSettings, uploadShopImages } from '../../services/sellerService'
 import { usdToVnd, vndToUsd } from '../../../client/utils/formatMoney'
+import AdminUnitPicker from '../../../client/components/address/AdminUnitPicker'
+import { adminUnitErrors, EMPTY_ADMIN, type AdminValue } from '../../../client/components/address/adminUnit'
 
 type Picked = { file: File; url: string } | null
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -52,12 +54,11 @@ export default function SellerShopProfile() {
   const [address, setAddress] = useState('')
   const [shippingFee, setShippingFee] = useState('')
   const [freeShippingThreshold, setFreeShippingThreshold] = useState('')
-  const [ext, setExt] = useState({
-    pickup_province: '',
-    pickup_district: '',
-    pickup_ward: '',
-    pickup_address: ''
-  })
+  // Diem lay hang: tinh/phuong chon tu danh muc 2 cap (kem ma de GHN bao phi)
+  const [pickup, setPickup] = useState<AdminValue>(EMPTY_ADMIN)
+  const [pickupAddress, setPickupAddress] = useState('')
+  const [pickupTouched, setPickupTouched] = useState(false)
+  const pickupErrors = adminUnitErrors(pickup, { province: 'Required', ward: 'Required' })
 
   // Anh moi chon (chua luu): giu File + object URL de xem truoc
   const [logo, setLogo] = useState<Picked>(null)
@@ -75,12 +76,13 @@ export default function SellerShopProfile() {
 
   useEffect(() => {
     if (shop) {
-      setExt({
-        pickup_province: shop.pickup_province || '',
-        pickup_district: shop.pickup_district || '',
-        pickup_ward: shop.pickup_ward || '',
-        pickup_address: shop.pickup_address || ''
+      setPickup({
+        province_code: shop.pickup_province_code ?? null,
+        province: shop.pickup_province || '',
+        ward_code: shop.pickup_ward_code ?? null,
+        ward: shop.pickup_ward || ''
       })
+      setPickupAddress(shop.pickup_address || '')
       setName(shop.name || '')
       setDescription(shop.description || '')
       setContactEmail(shop.contact_email || '')
@@ -101,7 +103,15 @@ export default function SellerShopProfile() {
 
   const updateMut = useMutation({
     mutationFn: async () => {
-      await updateShopSettings(ext)
+      await updateShopSettings({
+        pickup_province: pickup.province,
+        pickup_province_code: pickup.province_code ?? '',
+        pickup_ward: pickup.ward,
+        pickup_ward_code: pickup.ward_code ?? '',
+        // Danh muc 2 cap khong con quan/huyen: bo quan cu
+        pickup_district: '',
+        pickup_address: pickupAddress
+      })
       const saved = await updateMyShop({
         name,
         description,
@@ -194,6 +204,11 @@ export default function SellerShopProfile() {
           e.preventDefault()
           if (!name.trim()) {
             toast.error('Shop name is required')
+            return
+          }
+          if (Object.keys(pickupErrors).length) {
+            setPickupTouched(true)
+            toast.error('Please select the pickup province / city and ward / commune')
             return
           }
           updateMut.mutate()
@@ -351,29 +366,29 @@ export default function SellerShopProfile() {
         </div>
         <div className="border-t pt-4 space-y-3">
           <div className="font-medium">Pickup address</div>
-          <div className="grid md:grid-cols-3 gap-4">
-            {(
-              [
-                ['pickup_province', 'Province / City'],
-                ['pickup_district', 'District'],
-                ['pickup_ward', 'Ward']
-              ] as const
-            ).map(([k, label]) => (
-              <div key={k}>
-                <label className="block text-sm font-medium mb-1">{label}</label>
-                <input
-                  className="w-full border rounded-lg px-3 py-2"
-                  value={ext[k]}
-                  onChange={e => setExt({ ...ext, [k]: e.target.value })}
-                />
-              </div>
-            ))}
+          <div className="grid md:grid-cols-2 gap-4">
+            <AdminUnitPicker
+              idPrefix="shop-pickup"
+              value={pickup}
+              onChange={setPickup}
+              error={pickupTouched ? pickupErrors : undefined}
+              inputClassName={err => `w-full border rounded-lg px-3 py-2 ${err ? 'border-red-400' : ''}`}
+              renderField={({ label, id, error, children }) => (
+                <div>
+                  <label htmlFor={id} className="block text-sm font-medium mb-1">
+                    {label}
+                  </label>
+                  {children}
+                  {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+                </div>
+              )}
+            />
           </div>
           <input
             className="w-full border rounded-lg px-3 py-2"
             placeholder="Street address"
-            value={ext.pickup_address}
-            onChange={e => setExt({ ...ext, pickup_address: e.target.value })}
+            value={pickupAddress}
+            onChange={e => setPickupAddress(e.target.value)}
           />
         </div>
         <div className="border-t pt-4 space-y-3">

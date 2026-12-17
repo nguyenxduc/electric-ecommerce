@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, clearCart, loginAs } from './helpers'
+import { API, clearCart, loginAs, pickAdminUnit } from './helpers'
 
 // Bo chon mot dong o gio -> checkout chi dat dong con lai, dong bo chon van nam trong gio
 test('buyer: checkout only the selected cart items', async ({ page }) => {
@@ -22,9 +22,7 @@ test('buyer: checkout only the selected cart items', async ({ page }) => {
 
   await expect(page.getByText('MacBook Pro 16')).toBeVisible()
   await expect(page.getByText('Apple Watch Series 9')).toBeHidden()
-  await page.getByPlaceholder('Province / City').fill('Ho Chi Minh')
-  await page.getByPlaceholder('District', { exact: true }).fill('Quan 1')
-  await page.getByPlaceholder('Ward', { exact: true }).fill('Ben Nghe')
+  await pickAdminUnit(page, { province: 'Thành phố Hồ Chí Minh', ward: 'Phường Sài Gòn' })
   await page.getByPlaceholder('Street, city, district...').fill('1 Le Loi')
   await page.getByRole('button', { name: 'Place order (COD)' }).click()
   await expect(page).toHaveURL(/payment-result\?method=cod/)
@@ -77,6 +75,8 @@ test('buyer: buy now checks out only that product', async ({ page }) => {
   await page.goto(`/product/apple-watch-series-9-p${watchId}`)
   await page.getByRole('button', { name: 'Buy Now' }).click()
   await expect(page).toHaveURL(/\/checkout/)
+  // URL doi truoc khi chunk Checkout (lazy) render xong: doi trang checkout hien moi kiem
+  await expect(page.getByRole('button', { name: 'Place order (COD)' })).toBeVisible()
   await expect(page.getByText('Apple Watch Series 9')).toBeVisible()
   await expect(page.getByText('MacBook Pro 16')).toBeHidden()
   await clearCart(page, token)
