@@ -477,6 +477,9 @@ trang thai. `in_transit` dua don sang `shipped`. Van don da thu COD cho doi
 soat (`CodSettlement`); job `shipper-fraud-scan` dung chinh lich su su kien nay
 de phat hien giao gia va giu COD.
 
+Bao phi va tao van don GHN dung danh muc 2 cap (ma tinh/phuong cua nguoi mua
+va diem lay hang cua shop), xem muc 8 "Danh muc tinh/phuong 2 cap".
+
 ### Cong cu seller: xac nhan hang loat, xuat CSV, thu nhap
 
 | Endpoint | Viec |
@@ -770,6 +773,10 @@ CHUA kiem chung: chay `npm run ghn:smoke` voi token sandbox (khong token -> in h
 dan; chi tao/huy van don thu tren host sandbox tru khi `--allow-production`).
 Xem `tests/64-ghn-adapter`.
 
+### Chon tinh/thanh trong form dia chi
+
+So dia chi (`AddressFormModal`), form nhap tay o Checkout, wizard dang ky shop va trang Shop Profile cua seller dung chung `AdminUnitPicker` (`frontend/src/client/components/address/`): hai combobox ARIA "Province / City" -> "Ward / Commune" lay tu `GET /api/locations/provinces[/:code/wards]` (`useProvinces`/`useWards`, `staleTime: Infinity`). Go de loc khong dau (`foldVietnamese` trong `frontend/src/client/utils/vnText.ts`, helper tieng Viet duy nhat cua frontend), toi da 50 dong; chon bang chuot hoac ↑↓ + Enter; roi o ma chua chon thi tra ve gia tri cu; doi tinh thi xoa phuong. Phai chon tu danh sach (co `province_code`/`ward_code`) moi luu/dat hang duoc; Checkout chi bat buoc khi nhap tay, dia chi da luu duoc ap dung thi gui kem ma cua no (dia chi cu khong ma -> chi gui ten nhu truoc). Rieng Shop Profile cua seller chi bat buoc (va chi gui cac khoa `pickup_*`) khi seller tu chon lai tinh/phuong, de shop cu chua co/ten khong khop van luu duoc mo ta, anh, phi ship. `onChange(v, source)` cua picker phan biet `'user'` voi `'auto'` (tu khop ten cu luc mo form). Form moi khong con o quan/huyen: chi khi nguoi dung chon lai tinh/phuong moi xoa quan cu; noi chi hien dia chi van in quan cu. Dia chi cu chi co ten khi mo form sua: so ten (fold + bo tien to "thanh pho/tinh/phuong/xa/...") voi danh muc, khong khop thi de trong bat chon lai.
+
 ## 9. Trung tam thong bao
 
 Moi thong bao ghi qua `notifyUser` (`lib/notify.js`), kem `link` tuy chon: duong
@@ -797,10 +804,6 @@ dan noi bo bat dau bang `/` (link ngoai hoac `//...` bi bo qua, luu `null`).
 ### Da xem gan day (recently viewed)
 
 Danh sach id luu o `localStorage` (khoa `recentlyViewed`, toi da 20, moi nhat dau, khong trung) - theo trinh duyet, khong co bang DB. Home hien dai "Recently viewed" (co nut Clear), trang chi tiet hien dai nho (bo san pham hien tai). Du lieu lay qua `GET /products/by-ids?ids=1,2,3` (`getProductsByIds`): toi da 20 id so, sai -> 400; chi san pham buyer thay duoc (`buyerVisibilityWhere`), gia qua `calculateProductPrices`, tra dung thu tu yeu cau, id an/khong ton tai bi bo.
-
-### Chon tinh/thanh trong form dia chi
-
-So dia chi (`AddressFormModal`), form nhap tay o Checkout, wizard dang ky shop va trang Shop Profile cua seller dung chung `AdminUnitPicker` (`frontend/src/client/components/address/`): hai combobox ARIA "Province / City" -> "Ward / Commune" lay tu `GET /api/locations/provinces[/:code/wards]` (`useProvinces`/`useWards`, `staleTime: Infinity`). Go de loc khong dau (`foldVietnamese` trong `frontend/src/client/utils/vnText.ts`, helper tieng Viet duy nhat cua frontend), toi da 50 dong; chon bang chuot hoac ↑↓ + Enter; roi o ma chua chon thi tra ve gia tri cu; doi tinh thi xoa phuong. Phai chon tu danh sach (co `province_code`/`ward_code`) moi luu/dat hang duoc; Checkout chi bat buoc khi nhap tay, dia chi da luu duoc ap dung thi gui kem ma cua no (dia chi cu khong ma -> chi gui ten nhu truoc). Rieng Shop Profile cua seller chi bat buoc (va chi gui cac khoa `pickup_*`) khi seller tu chon lai tinh/phuong, de shop cu chua co/ten khong khop van luu duoc mo ta, anh, phi ship. `onChange(v, source)` cua picker phan biet `'user'` voi `'auto'` (tu khop ten cu luc mo form). Form moi khong con o quan/huyen: chi khi nguoi dung chon lai tinh/phuong moi xoa quan cu; noi chi hien dia chi van in quan cu. Dia chi cu chi co ten khi mo form sua: so ten (fold + bo tien to "thanh pho/tinh/phuong/xa/...") voi danh muc, khong khop thi de trong bat chon lai.
 
 ## 10. Chay tren Kubernetes (repo ngx-platform)
 
