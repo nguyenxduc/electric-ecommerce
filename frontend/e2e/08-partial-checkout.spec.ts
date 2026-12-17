@@ -81,3 +81,22 @@ test('buyer: buy now checks out only that product', async ({ page }) => {
   await expect(page.getByText('MacBook Pro 16')).toBeHidden()
   await clearCart(page, token)
 })
+
+// Xoa trang o nhap tay thi phai giu trong, khong bi tu dien lai tu ho so
+test('buyer: clearing receiver fields at checkout keeps them empty', async ({ page }) => {
+  const token = await loginAs(page, 'john@example.com')
+  await fillCart(page, token, ['Apple Watch'])
+  await page.goto('/cart')
+  await page.getByRole('button', { name: /Proceed to checkout/ }).click()
+  const street = page.getByPlaceholder('Street, city, district...')
+  // Ho so john co san dia chi: o duoc dien san mot lan
+  await expect(street).not.toHaveValue('')
+  await street.fill('')
+  const name = page.getByPlaceholder('Full name')
+  await name.fill('')
+  // Effect cu chay lai ngay khi o trong; doi qua mot nhip render + debounce bao phi
+  await page.waitForTimeout(1500)
+  await expect(street).toHaveValue('')
+  await expect(name).toHaveValue('')
+  await clearCart(page, token)
+})

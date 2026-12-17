@@ -220,15 +220,19 @@ const Checkout = () => {
   }, [items, shopGroups])
 
   // Autofill receiver info from logged-in user
+  // Chi dien mot lan khi co ho so: neu chay lai theo name/phone/address thi
+  // nguoi dung xoa trang o nao la o do bi dien lai ngay.
+  const profileFilledRef = useRef(false)
   useEffect(() => {
     const u = userData?.user
     // Da dien tu so dia chi thi khong ghi de bang thong tin ho so
-    if (u && !prefilledRef.current) {
-      if (!name && u.name) setName(u.name)
-      if (!phone && u.phone) setPhone(u.phone)
-      if (!address && u.address) setAddress(u.address)
-    }
-  }, [userData?.user, name, phone, address])
+    if (!u || prefilledRef.current || profileFilledRef.current) return
+    profileFilledRef.current = true
+    if (!name && u.name) setName(u.name)
+    if (!phone && u.phone) setPhone(u.phone)
+    if (!address && u.address) setAddress(u.address)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userData?.user])
 
   // Debounced server-side shipping quote; failures fall back to the estimate
   const quoteKey = items
