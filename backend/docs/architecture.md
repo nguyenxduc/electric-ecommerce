@@ -730,9 +730,14 @@ Ham dung chung cho cac tang sau: `applyAddressCodes(input, { provinceKey,
 wardKey, provinceCodeKey, wardCodeKey })` kiem ma ton tai va phuong thuoc tinh
 (sai -> `ok: false`), ghi de ten bang ten chuan; co ten ma khong ma thi dat ma
 `null` (ten tu do nhu cu). `matchByName` doan ma tu ten cu bang
-`normalizeAdminName` (bo dau, bo tien to "Tinh", "Phuong"...); 10 cap phuong
-trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay Ninh) duoc phan biet bang
-dau, van mo ho thi tra `null`. Xem `tests/61-locations`.
+`normalizeAdminName` (bo dau, bo tien to "Tỉnh", "Phường"...). Tien to chi bi bo
+khi khop dung dang co dau (hoac ca chuoi khong dau), vi nhieu ten that bat dau
+bang chu trung tien to khi bo dau: "Phương Liệt", "Quan Sơn", "Tịnh Biên",
+"Xà Phiên". Chuoi khong dau mo ho ("phuong liet") thi `adminNameKeys` tra ca hai
+khoa; `sameAdminName(a, b)` so hai ten qua cac khoa do (dung cho doi chieu ten
+GHN). 10 cap phuong trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay Ninh)
+duoc phan biet bang dau neu ten gui co dau; go khong dau thi tra `null`, khong
+doan. Xem `tests/61-locations` (vong lap 3321 phuong).
 
 ## 9. Trung tam thong bao
 

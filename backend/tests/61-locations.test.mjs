@@ -2,13 +2,17 @@
 // Số liệu đối chiếu với data/vn-admin-units.json build ngày 2026-12-17.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { req } from './helpers.mjs'
+import { deaccent } from '../lib/vietnamese.js'
 import {
   listProvinces,
   listWards,
   matchByName,
   applyAddressCodes,
-  normalizeAdminName
+  normalizeAdminName,
+  adminNameKeys,
+  sameAdminName
 } from '../services/location.service.js'
 
 const KEYS = {
@@ -36,6 +40,72 @@ test('normalizeAdminName bỏ dấu và tiền tố hành chính', () => {
   assert.equal(normalizeAdminName('Thành phố Hà Nội'), 'ha noi')
   assert.equal(normalizeAdminName('Phường Ba Đình'), 'ba dinh')
   assert.equal(normalizeAdminName('Đặc khu Phú Quốc'), 'phu quoc')
+})
+
+test('normalizeAdminName không cắt chữ đầu của tên thật trùng tiền tố khi bỏ dấu', () => {
+  assert.equal(normalizeAdminName('Tịnh Biên'), 'tinh bien')
+  assert.equal(normalizeAdminName('Phương Liệt'), 'phuong liet')
+  assert.equal(normalizeAdminName('Phường Phương Liệt'), 'phuong liet')
+  assert.equal(normalizeAdminName('Quan Sơn'), 'quan son')
+  assert.equal(normalizeAdminName('Xã Quan Sơn'), 'quan son')
+  assert.equal(normalizeAdminName('Xà Phiên'), 'xa phien')
+  assert.equal(normalizeAdminName('Tĩnh Túc'), 'tinh tuc')
+  // Hoàn toàn không dấu thì vẫn coi là tiền tố (hành vi cũ), adminNameKeys giữ cả hai khả năng
+  assert.equal(normalizeAdminName('phuong ba dinh'), 'ba dinh')
+  assert.ok(adminNameKeys('phuong liet').includes('phuong liet'))
+  assert.ok(sameAdminName('Phường Phương Liệt', 'Phương Liệt'))
+  assert.ok(sameAdminName('Phường Phương Liệt', 'phuong liet'))
+  assert.ok(sameAdminName('Xã Quan Sơn', 'Quan Son'))
+  assert.ok(!sameAdminName('Phường Phương Liệt', 'Phường Ba Đình'))
+})
+
+test('matchByName: phường có chữ đầu trùng tiền tố', () => {
+  const ward = name => listWards('01').find(w => w.name === name).code
+  assert.equal(matchByName({ province: 'Hà Nội', ward: 'Phương Liệt' }).ward_code, ward('Phường Phương Liệt'))
+  assert.equal(matchByName({ province: 'Ha Noi', ward: 'phuong liet' }).ward_code, ward('Phường Phương Liệt'))
+})
+
+// Mọi phường, gõ bỏ tiền tố "Phường/Xã/Đặc khu" (như địa chỉ cũ và tên GHN), đều khớp đúng
+const UNITS = JSON.parse(readFileSync(new URL('../data/vn-admin-units.json', import.meta.url), 'utf8'))
+const PREFIX = /^(Phường|Xã|xã|Đặc khu)\s+/
+
+test('matchByName: toàn bộ 3321 phường khớp khi bỏ tiền tố', () => {
+  const misses = []
+  const ambiguous = []
+  for (const p of UNITS) {
+    const keyCount = new Map()
+    for (const w of p.wards) {
+      const k = normalizeAdminName(w.name)
+      keyCount.set(k, (keyCount.get(k) ?? 0) + 1)
+    }
+    for (const w of p.wards) {
+      const bare = w.name.replace(PREFIX, '')
+      const got = matchByName({ province: p.name, ward: bare })
+      // Ngoại lệ duy nhất: tên trần không dấu trùng với phường khác khi bỏ dấu
+      // ("Thanh An" vs "Thạnh An") → phải trả null, không đoán
+      const expected =
+        deaccent(bare) === bare && keyCount.get(normalizeAdminName(w.name)) > 1 ? null : w.code
+      if (expected === null) ambiguous.push(w.name)
+      if (got.province_code !== p.code || got.ward_code !== expected) misses.push(`${p.code} ${w.name}`)
+    }
+  }
+  assert.deepEqual(misses, [])
+  assert.deepEqual(ambiguous, ['Xã Thanh An'])
+})
+
+test('matchByName: gõ không dấu thì đúng hoặc null, không bao giờ nhầm phường', () => {
+  const wrong = []
+  let unresolved = 0
+  for (const p of UNITS) {
+    for (const w of p.wards) {
+      const got = matchByName({ province: deaccent(p.name), ward: deaccent(w.name.replace(PREFIX, '')) })
+      if (got.ward_code === null) unresolved++
+      else if (got.ward_code !== w.code) wrong.push(`${p.code} ${w.name} -> ${got.ward_code}`)
+    }
+  }
+  assert.deepEqual(wrong, [])
+  // Chỉ các cặp trùng tên khi bỏ dấu mới không phân giải được
+  assert.ok(unresolved <= 20, `unresolved=${unresolved}`)
 })
 
 test('matchByName: khớp theo tên không dấu, tên lạ trả null', () => {
