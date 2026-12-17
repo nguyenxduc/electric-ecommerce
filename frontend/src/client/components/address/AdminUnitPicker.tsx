@@ -168,7 +168,8 @@ function AdminCombobox({
 
 type Props = {
   value: AdminValue
-  onChange: (v: AdminValue) => void
+  // source 'auto' = tu khop dia chi cu luc mo form (nguoi dung chua dong vao)
+  onChange: (v: AdminValue, source: 'user' | 'auto') => void
   error?: { province?: string; ward?: string }
   idPrefix: string
   // Lop cua o nhap theo form chua no (moi form mot kieu)
@@ -196,14 +197,14 @@ export default function AdminUnitPicker({
   useEffect(() => {
     if (value.province_code || !value.province.trim() || !provincesQuery.isSuccess) return
     const m = matchAdminUnit(provinces, value.province)
-    onChange(m ? { ...value, province_code: m.code, province: m.name, ward_code: null } : EMPTY_ADMIN)
+    onChange(m ? { ...value, province_code: m.code, province: m.name, ward_code: null } : EMPTY_ADMIN, 'auto')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provincesQuery.isSuccess, value.province_code, value.province])
 
   useEffect(() => {
     if (!value.province_code || value.ward_code || !value.ward.trim() || !wardsQuery.isSuccess) return
     const m = matchAdminUnit(wards, value.ward)
-    onChange({ ...value, ward_code: m?.code ?? null, ward: m?.name ?? '' })
+    onChange({ ...value, ward_code: m?.code ?? null, ward: m?.name ?? '' }, 'auto')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wardsQuery.isSuccess, wardsQuery.data, value.province_code, value.ward_code, value.ward])
 
@@ -227,7 +228,7 @@ export default function AdminUnitPicker({
             invalid={!!error?.province}
             onSelect={u => {
               if (u.code === value.province_code) return
-              onChange({ province_code: u.code, province: u.name, ward_code: null, ward: '' })
+              onChange({ province_code: u.code, province: u.name, ward_code: null, ward: '' }, 'user')
             }}
           />
         )
@@ -247,7 +248,7 @@ export default function AdminUnitPicker({
             placeholder={value.province_code ? 'Search ward / commune' : 'Select a province first'}
             className={inputClassName(error?.ward)}
             invalid={!!error?.ward}
-            onSelect={u => onChange({ ...value, ward_code: u.code, ward: u.name })}
+            onSelect={u => onChange({ ...value, ward_code: u.code, ward: u.name }, 'user')}
           />
         )
       })}

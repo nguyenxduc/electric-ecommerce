@@ -97,6 +97,8 @@ const SellerApplyWizard = ({
   const [step, setStep] = useState(0)
   const [touched, setTouched] = useState(false)
   const [agreed, setAgreed] = useState(false)
+  // Seller tu chon lai tinh/phuong (khong tinh lan tu khop ten cu khi nop lai ho so)
+  const [pickupPicked, setPickupPicked] = useState(false)
   const [form, setForm] = useState<Form>({
     name: initial?.name || '',
     description: initial?.description || '',
@@ -136,8 +138,9 @@ const SellerApplyWizard = ({
       contact_phone: form.contact_phone.replace(/[\s.-]/g, ''),
       tax_code: form.tax_code.trim(),
       address,
-      // Danh muc 2 cap khong con quan/huyen: bo quan cu (neu nop lai ho so cu)
-      pickup_district: ''
+      // Danh muc 2 cap khong con quan/huyen: chon lai tinh/phuong thi bo quan cu;
+      // nop lai ho so cu ma khong dong vao thi khong gui -> giu quan dang luu
+      ...(pickupPicked || !initial ? { pickup_district: '' } : {})
     })
   }
 
@@ -246,7 +249,8 @@ const SellerApplyWizard = ({
               <AdminUnitPicker
                 idPrefix="seller-pickup"
                 value={adminOf(form)}
-                onChange={v =>
+                onChange={(v, source) => {
+                  if (source === 'user') setPickupPicked(true)
                   setForm(f => ({
                     ...f,
                     pickup_province: v.province,
@@ -254,7 +258,7 @@ const SellerApplyWizard = ({
                     pickup_ward: v.ward,
                     pickup_ward_code: v.ward_code
                   }))
-                }
+                }}
                 error={{ province: errors.pickup_province, ward: errors.pickup_ward }}
                 inputClassName={inputCls}
                 renderField={({ label, error, children }) => (

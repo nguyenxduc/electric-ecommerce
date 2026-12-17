@@ -819,10 +819,10 @@ const Checkout = () => {
                   <AdminUnitPicker
                     idPrefix="checkout-address"
                     value={admin}
-                    onChange={v => {
+                    onChange={(v, source) => {
                       setAdmin(v)
-                      // Dia chi theo danh muc moi khong con quan/huyen cu
-                      setDistrict('')
+                      // Tu chon lai theo danh muc moi thi bo quan/huyen cu
+                      if (source === 'user') setDistrict('')
                     }}
                     error={addressTouched ? adminErrors : undefined}
                     inputClassName={err => (err ? `${fieldCls} border-red-400` : fieldCls)}

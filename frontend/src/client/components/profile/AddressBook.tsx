@@ -85,6 +85,8 @@ export function AddressFormModal({
     street: initial?.street ?? ''
   })
   const [touched, setTouched] = useState(false)
+  // Nguoi dung tu chon lai tinh/phuong (khong tinh lan tu khop dia chi cu luc mo form)
+  const [adminPicked, setAdminPicked] = useState(false)
   const createMutation = useCreateAddress()
   const updateMutation = useUpdateAddress()
   const pending = createMutation.isPending || updateMutation.isPending
@@ -101,8 +103,9 @@ export function AddressFormModal({
       province_code: form.admin.province_code,
       ward: form.admin.ward,
       ward_code: form.admin.ward_code,
-      // Danh muc 2 cap khong con quan/huyen: luu lai thi bo quan cu
-      district: null
+      // Danh muc 2 cap khong con quan/huyen: chon lai tinh/phuong thi bo quan cu;
+      // chi sua ten/SDT/duong thi khong gui -> giu quan dang luu
+      district: adminPicked || !initial ? null : undefined
     }
     try {
       const saved = initial
@@ -148,7 +151,10 @@ export function AddressFormModal({
           <AdminUnitPicker
             idPrefix="address-form"
             value={form.admin}
-            onChange={admin => setForm(f => ({ ...f, admin }))}
+            onChange={(admin, source) => {
+              setForm(f => ({ ...f, admin }))
+              if (source === 'user') setAdminPicked(true)
+            }}
             error={{ province: errors.province, ward: errors.ward }}
             inputClassName={err => `${inputCls} ${err ? 'border-red-400' : 'border-gray-200'}`}
           />

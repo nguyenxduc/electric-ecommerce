@@ -139,9 +139,13 @@ test('buyer: editing a legacy address without codes matches names to the catalog
     let dialog = page.getByRole('dialog', { name: 'Edit address' })
     await expect(dialog.getByRole('combobox', { name: 'Province / City' })).toHaveValue('Thành phố Hà Nội')
     await expect(dialog.getByRole('combobox', { name: 'Ward / Commune' })).toHaveValue('Phường Hoàn Kiếm')
+    // Chi doi SDT: ten tinh/phuong thanh ten chuan kem ma, quan cu giu nguyen (khong bi xoa am tham)
+    await dialog.getByLabel('Phone number').fill('0987654321')
     await dialog.getByRole('button', { name: 'Save address' }).click()
     await expect(dialog).toBeHidden()
-    await expect(cards.filter({ hasText: 'Legacy' })).toContainText('5 Hang Bai, Phường Hoàn Kiếm, Thành phố Hà Nội')
+    await expect(cards.filter({ hasText: 'Legacy' })).toContainText('5 Hang Bai, Phường Hoàn Kiếm, Hoan Kiem, Thành phố Hà Nội')
+    const saved = (await (await page.request.get(`${API}/addresses`, { headers })).json()).data as Record<string, unknown>[]
+    expect(saved.find(x => x.name === 'Legacy')).toMatchObject({ phone: '0987654321', province_code: '01', district: 'Hoan Kiem' })
 
     await cards.filter({ hasText: 'Unknown' }).getByRole('button', { name: 'Edit' }).click()
     dialog = page.getByRole('dialog', { name: 'Edit address' })

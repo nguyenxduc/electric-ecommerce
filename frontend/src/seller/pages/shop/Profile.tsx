@@ -57,7 +57,11 @@ export default function SellerShopProfile() {
   // Diem lay hang: tinh/phuong chon tu danh muc 2 cap (kem ma de GHN bao phi)
   const [pickup, setPickup] = useState<AdminValue>(EMPTY_ADMIN)
   const [pickupAddress, setPickupAddress] = useState('')
-  const [pickupTouched, setPickupTouched] = useState(false)
+  // Chi khi seller tu chon tinh/phuong moi gui va bat buoc du ca hai; khong thi giu
+  // nguyen diem lay hang dang luu (shop cu chua co / ten khong khop danh muc van
+  // luu duoc mo ta, anh, phi ship... ma khong bi bat chon lai)
+  const [pickupDirty, setPickupDirty] = useState(false)
+  const [showPickupErrors, setShowPickupErrors] = useState(false)
   const pickupErrors = adminUnitErrors(pickup, { province: 'Required', ward: 'Required' })
 
   // Anh moi chon (chua luu): giu File + object URL de xem truoc
@@ -83,6 +87,8 @@ export default function SellerShopProfile() {
         ward: shop.pickup_ward || ''
       })
       setPickupAddress(shop.pickup_address || '')
+      setPickupDirty(false)
+      setShowPickupErrors(false)
       setName(shop.name || '')
       setDescription(shop.description || '')
       setContactEmail(shop.contact_email || '')
@@ -103,15 +109,20 @@ export default function SellerShopProfile() {
 
   const updateMut = useMutation({
     mutationFn: async () => {
-      await updateShopSettings({
-        pickup_province: pickup.province,
-        pickup_province_code: pickup.province_code ?? '',
-        pickup_ward: pickup.ward,
-        pickup_ward_code: pickup.ward_code ?? '',
-        // Danh muc 2 cap khong con quan/huyen: bo quan cu
-        pickup_district: '',
-        pickup_address: pickupAddress
-      })
+      await updateShopSettings(
+        pickupDirty
+          ? {
+              pickup_province: pickup.province,
+              pickup_province_code: pickup.province_code ?? '',
+              pickup_ward: pickup.ward,
+              pickup_ward_code: pickup.ward_code ?? '',
+              // Danh muc 2 cap khong con quan/huyen: bo quan cu
+              pickup_district: '',
+              pickup_address: pickupAddress
+            }
+          : // Khong gui khoa tinh/phuong -> server giu nguyen gia tri dang luu
+            { pickup_address: pickupAddress }
+      )
       const saved = await updateMyShop({
         name,
         description,
@@ -206,8 +217,8 @@ export default function SellerShopProfile() {
             toast.error('Shop name is required')
             return
           }
-          if (Object.keys(pickupErrors).length) {
-            setPickupTouched(true)
+          if (pickupDirty && Object.keys(pickupErrors).length) {
+            setShowPickupErrors(true)
             toast.error('Please select the pickup province / city and ward / commune')
             return
           }
@@ -370,8 +381,11 @@ export default function SellerShopProfile() {
             <AdminUnitPicker
               idPrefix="shop-pickup"
               value={pickup}
-              onChange={setPickup}
-              error={pickupTouched ? pickupErrors : undefined}
+              onChange={(v, source) => {
+                setPickup(v)
+                if (source === 'user') setPickupDirty(true)
+              }}
+              error={showPickupErrors && pickupDirty ? pickupErrors : undefined}
               inputClassName={err => `w-full border rounded-lg px-3 py-2 ${err ? 'border-red-400' : ''}`}
               renderField={({ label, id, error, children }) => (
                 <div>
