@@ -85,7 +85,15 @@ export const quoteShippingForGroups = async (shopGroups, opts) => {
   const provider = await getActiveProvider();
   const shops = await prisma.shop.findMany({
     where: { id: { in: [...shopGroups.values()].map((g) => g.shopId) } },
-    select: { id: true, pickup_province: true, pickup_district: true, pickup_ward: true, pickup_address: true },
+    select: {
+      id: true,
+      pickup_province: true,
+      pickup_district: true,
+      pickup_ward: true,
+      pickup_address: true,
+      pickup_province_code: true,
+      pickup_ward_code: true,
+    },
   });
   const pickup = new Map(shops.map((s) => [s.id.toString(), s]));
 
@@ -102,6 +110,8 @@ export const quoteShippingForGroups = async (shopGroups, opts) => {
         district: s.pickup_district,
         ward: s.pickup_ward,
         address: s.pickup_address,
+        province_code: s.pickup_province_code,
+        ward_code: s.pickup_ward_code,
       };
       if (group.subtotal >= threshold) {
         group.shipping = 0;

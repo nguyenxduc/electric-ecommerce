@@ -755,6 +755,21 @@ cu); object co `province_code`/`ward_code` thi kiem bang `applyAddressCodes` (sa
 Dia chi cu chi co ten giu nguyen, khong them khoa ma. `toParts` tra them
 `province_code`, `ward_code` cho provider. Xem `tests/63-order-address-codes`.
 
+Adapter GHN (`services/shipping/providers/ghn.js`) tra id bang
+`resolveAddress(addr) -> { provinceId, districtId, wardCode }`. Dia chi cu (co
+`district`, khong `ward_code`) di duong v2 nhu truoc (tinh -> quan -> phuong theo
+ten, thieu phuong thi `wardCode` rong). Con lai di danh muc v3: tinh ->
+phuong (`ward/all-by-province-id`, 200 dong/lan), so ten bang `sameAdminName`
+tren ca `NameExtension`, lay `DistrictID` cua phuong. Thieu phuong, khong thay
+tinh/phuong, phuong khong co `DistrictID` -> `AppError` 502 "GHN: ..." (checkout
+roi ve phi co dinh). Danh muc cache RAM 24h (cache ca promise de from/to song song
+chi goi mot lan). `quote` va `createShipment` gui `to_district_id/to_ward_code`
+va `from_district_id/from_ward_code` cua diem lay hang (`from` mang them
+`pickup_province_code/pickup_ward_code` cua shop). Gia dinh API GHN ghi o dau file,
+CHUA kiem chung: chay `npm run ghn:smoke` voi token sandbox (khong token -> in huong
+dan; chi tao/huy van don thu tren host sandbox tru khi `--allow-production`).
+Xem `tests/64-ghn-adapter`.
+
 ## 9. Trung tam thong bao
 
 Moi thong bao ghi qua `notifyUser` (`lib/notify.js`), kem `link` tuy chon: duong

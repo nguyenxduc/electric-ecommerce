@@ -23,6 +23,7 @@
     "worker": "node jobs/worker.js",
     "job:expire-unpaid-orders": "node jobs/expireUnpaidOrders.js",
     "job:sync-shipments": "node jobs/syncShipments.js",
+    "ghn:smoke": "node scripts/ghn-smoke.js",
     "job:fraud-review-scan": "node jobs/scanSuspiciousReviews.js",
     "job:shipper-fraud-scan": "node jobs/scanShipperFraud.js",
     "job:daily-recommendation": "node jobs/runDailyRecommendationJobs.js",
