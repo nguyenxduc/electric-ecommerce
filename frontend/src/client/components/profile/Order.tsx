@@ -15,6 +15,7 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '../../../lib/apiError'
 import { makeProductSlug } from '../../utils/productSlug'
+import { formatAddress } from '../../services/addressService'
 
 type OrderTab = 'to_pay' | 'to_ship' | 'to_receive' | 'completed' | 'cancelled' | 'returns'
 
@@ -93,7 +94,15 @@ const Order = () => {
       shippingFee: Number(o.shipping_fee || 0),
       delivered: o.status === 'delivered' ? 'Delivered' : undefined,
       sentTo: o.shipping_address?.name || 'You',
-      address: o.shipping_address?.address,
+      // So nha + phuong + tinh (don cu chi co address van hien nhu truoc)
+      address: o.shipping_address
+        ? formatAddress({
+            street: o.shipping_address.address,
+            ward: o.shipping_address.ward ?? null,
+            district: o.shipping_address.district ?? null,
+            province: o.shipping_address.province ?? null
+          })
+        : undefined,
       status: o.status,
       paymentType: o.payment_method || undefined,
       transactionId: o.id ? `#${o.id}` : '',

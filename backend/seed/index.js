@@ -239,7 +239,8 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller1.email,
       contact_phone: seller1.phone,
       address: seller1.address,
-      ...pickupFromCatalogue("01", "Phường Ba Đình", "12 Điện Biên Phủ"),
+      // Diem lay hang khop dia chi shop dang hien thi (12 Nguyen Hue, HCMC)
+      ...pickupFromCatalogue("79", "Phường Sài Gòn", "12 Nguyễn Huệ"),
       approved_at: new Date(),
     },
   });
@@ -255,7 +256,8 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller2.email,
       contact_phone: seller2.phone,
       address: seller2.address,
-      ...pickupFromCatalogue("79", "Phường Bến Thành", "45 Lê Lợi"),
+      // Diem lay hang khop dia chi shop dang hien thi (34 Trang Tien, Hanoi)
+      ...pickupFromCatalogue("01", "Phường Hoàn Kiếm", "34 Tràng Tiền"),
       // Demo: this shop sets its own shipping policy (cheaper than platform default)
       shipping_fee_override: 4.99,
       free_shipping_threshold_override: 150,
