@@ -800,15 +800,18 @@ dan noi bo bat dau bang `/` (link ngoai hoac `//...` bi bo qua, luu `null`).
 | Duyet / tu choi / treo gian hang | chu shop | `/profile?tab=seller` |
 | Takedown / khoi phuc san pham | seller | `/seller/products/<id>` |
 
-- `GET /notifications?type=ORDER|PROMO|SYSTEM&page&limit&unreadOnly`: pham vi la
-  thong bao cua user + broadcast (`user_id` null). Tab `SYSTEM` gom moi loai khac
+- `GET /notifications?type=ORDER|PROMO|SYSTEM&page&limit&unreadOnly`: pham vi chi la
+  dong cua chinh user (`user_id`). Tab `SYSTEM` gom moi loai khac
   ORDER/PROMO (SHOP, SYSTEM, null). `data.unread = { total, ORDER, PROMO, SYSTEM }`.
 - `POST /notifications/mark-read`: `{ ids: [...] }` (id cua nguoi khac khong khop
   pham vi nen bi bo qua) hoac `{ all: true }`.
 - Frontend: `NotificationBell` co tab + badge, bam muc thi danh dau da doc va
   `navigate(link)`. `Order.tsx` doc `?order=<id>` de mo chi tiet don roi xoa param.
-- Gioi han da biet: trang thai da doc nam tren chinh dong thong bao, nen broadcast
-  bi danh dau da doc cho moi nguoi khi mot user danh dau.
+- Broadcast cua admin (`POST /notifications` khong co `user_id`) tach thanh mot dong
+  rieng cho tung user dang hoat dong, nen moi nguoi doc rieng. `notifyUser` khong
+  ghi dong `user_id` null. Dong null kieu cu khong danh dau rieng ai duoc (badge ket,
+  "Mark all as read" khong het): migration `fan_out_legacy_broadcasts` tach chung ra
+  roi xoa. Bang khong co khoa ngoai toi `users` nen seed xoa rieng `notifications`.
 
 ### Da xem gan day (recently viewed)
 
