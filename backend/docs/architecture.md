@@ -245,6 +245,19 @@ vao kho thi cung phai dung. Ba giao dich hoan kho (`transitionOrderStatus`,
 duyet tra hang, `deleteOrder`) cung boc `withTxConflictRetry`, het luot thi tra
 409. Xem `tests/53-restock-concurrency`.
 
+**Diem loyalty.** Doi diem (`redeemPoints`) tru bang cap nhat co dieu kien
+(`updateMany where loyalty_points >= points`) trong giao dich, TRUOC khi tao
+voucher; khong tru duoc thi rollback, tra 400. Kiem so du phia tren chi de bao loi
+nhanh. Ma voucher `RD-<user>-<ms>-<6 hex>` de hai request cung mili giay khong
+trung (truoc do nhan 409). Cong diem, thu hoi diem (huy/tra hang) va admin sua
+diem/hang doc so diem qua `lockUserPoints` (`SELECT ... FOR NO KEY UPDATE`) trong
+giao dich, nen khong ghi de mat lan cong/tru song song; thu hoi kiem "da thu hoi
+chua" sau khi khoa nen hai lan huy cung don chi tru mot lan. Don khong duoc cong
+diem thi thu hoi khong khoa gi. Dung `FOR NO KEY UPDATE`, khong dung `FOR UPDATE`:
+moi dong tro toi `users` (don, giao dich diem) giu khoa KEY SHARE tren dong user
+toi het giao dich, `FOR UPDATE` xung dot voi khoa do nen checkout va huy don cua
+cung nguoi xep hang toi khi qua 5s (test 53 do). Xem `tests/65-loyalty-race`.
+
 ---
 
 ## 3. Luong AI: tro ly ao (truy hoi lai + goi cong cu + phong thu tiem lenh)
