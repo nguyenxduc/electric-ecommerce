@@ -19,6 +19,9 @@ export type Shop = {
   pickup_district?: string | null
   pickup_ward?: string | null
   pickup_address?: string | null
+  // Ma chuan danh muc 2 cap cua diem lay hang (null o shop cu chi co ten)
+  pickup_province_code?: string | null
+  pickup_ward_code?: string | null
   tax_code?: string | null
   tax_entity_type?: 'household' | 'company'
   created_at: string
@@ -42,6 +45,8 @@ export type ShopApplication = {
   pickup_district?: string
   pickup_ward?: string
   pickup_address?: string
+  pickup_province_code?: string | null
+  pickup_ward_code?: string | null
   tax_code?: string
   tax_entity_type?: 'household' | 'company'
 }

@@ -137,10 +137,13 @@ model Shop {
   free_shipping_threshold_override Decimal? @db.Decimal(10, 2)
 
   // Dia chi lay hang cho don vi van chuyen.
-  pickup_province String?
-  pickup_district String?
-  pickup_ward     String?
-  pickup_address  String?
+  pickup_province      String?
+  pickup_district      String?
+  pickup_ward          String?
+  pickup_address       String?
+  // Mã tỉnh/phường của địa chỉ lấy hàng; null = tên tự do
+  pickup_province_code String?
+  pickup_ward_code     String?
 
   // Thue: household = ho kinh doanh/ca nhan, san khau tru thue thay
   // (ND 117/2025); company = doanh nghiep tu ke khai, khong khau tru.
@@ -984,18 +987,21 @@ model TaxWithholding {
 
 // So dia chi giao hang cua nguoi mua; mot dia chi mac dinh dien san o checkout
 model UserAddress {
-  id         BigInt    @id @default(autoincrement())
-  user_id    BigInt
-  name       String
-  phone      String
-  province   String?
-  district   String?
-  ward       String?
-  street     String
-  is_default Boolean   @default(false)
-  created_at DateTime  @default(now())
-  updated_at DateTime  @updatedAt
-  deleted_at DateTime?
+  id            BigInt    @id @default(autoincrement())
+  user_id       BigInt
+  name          String
+  phone         String
+  province      String?
+  district      String?
+  ward          String?
+  street        String
+  // Mã đơn vị hành chính 2 cấp (data/vn-admin-units.json); null = tên tự do
+  province_code String?
+  ward_code     String?
+  is_default    Boolean   @default(false)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  deleted_at    DateTime?
 
   user User @relation(fields: [user_id], references: [id])
 

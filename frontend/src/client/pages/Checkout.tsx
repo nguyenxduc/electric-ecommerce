@@ -46,7 +46,8 @@ import CheckoutStepper from '../components/checkout/CheckoutStepper'
 import { formatPrice } from '../utils/formatMoney'
 import { canPayWithMomo, MOMO_MIN_AMOUNT_VND } from '../utils/gatewayAmount'
 import { groupCartItemsByShop } from '../utils/groupCartItemsByShop'
-import { VN_PROVINCES } from '../utils/vnProvinces'
+import AdminUnitPicker from '../components/address/AdminUnitPicker'
+import { adminUnitErrors, EMPTY_ADMIN, type AdminValue } from '../components/address/adminUnit'
 
 const fieldCls =
   'w-full border border-gray-200 rounded-lg px-4 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
@@ -80,9 +81,11 @@ const Checkout = () => {
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
   const [name, setName] = useState('')
-  const [province, setProvince] = useState('')
+  // Tinh/phuong kem ma chuan (dia chi da luu cu co the chi co ten, ma null)
+  const [admin, setAdmin] = useState<AdminValue>(EMPTY_ADMIN)
+  const { province, ward } = admin
   const [district, setDistrict] = useState('')
-  const [ward, setWard] = useState('')
+  const [addressTouched, setAddressTouched] = useState(false)
   // So dia chi: dien san tu dia chi mac dinh va thu gon o nhap tay thanh the "Deliver to"
   const { data: savedAddresses = [] } = useAddresses()
   const createAddressMutation = useCreateAddress()
@@ -91,13 +94,18 @@ const Checkout = () => {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saveAddress, setSaveAddress] = useState(false)
   const showManualAddress = !savedAddresses.length || editingAddress
+  const adminErrors = adminUnitErrors(admin, { province: 'Required', ward: 'Required' })
   const applyAddress = (a: Address) => {
     setAddressId(a.id)
     setName(a.name)
     setPhone(a.phone)
-    setProvince(a.province ?? '')
+    setAdmin({
+      province_code: a.province_code ?? null,
+      province: a.province ?? '',
+      ward_code: a.ward_code ?? null,
+      ward: a.ward ?? ''
+    })
     setDistrict(a.district ?? '')
-    setWard(a.ward ?? '')
     setAddress(a.street)
     setEditingAddress(false)
   }
@@ -212,15 +220,19 @@ const Checkout = () => {
   }, [items, shopGroups])
 
   // Autofill receiver info from logged-in user
+  // Chi dien mot lan khi co ho so: neu chay lai theo name/phone/address thi
+  // nguoi dung xoa trang o nao la o do bi dien lai ngay.
+  const profileFilledRef = useRef(false)
   useEffect(() => {
     const u = userData?.user
     // Da dien tu so dia chi thi khong ghi de bang thong tin ho so
-    if (u && !prefilledRef.current) {
-      if (!name && u.name) setName(u.name)
-      if (!phone && u.phone) setPhone(u.phone)
-      if (!address && u.address) setAddress(u.address)
-    }
-  }, [userData?.user, name, phone, address])
+    if (!u || prefilledRef.current || profileFilledRef.current) return
+    profileFilledRef.current = true
+    if (!name && u.name) setName(u.name)
+    if (!phone && u.phone) setPhone(u.phone)
+    if (!address && u.address) setAddress(u.address)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userData?.user])
 
   // Debounced server-side shipping quote; failures fall back to the estimate
   const quoteKey = items
@@ -244,8 +256,10 @@ const Checkout = () => {
           phone,
           address,
           province: province || undefined,
+          province_code: admin.province_code || undefined,
           district: district || undefined,
-          ward: ward || undefined
+          ward: ward || undefined,
+          ward_code: admin.ward_code || undefined
         }
       })
         .then(q => !cancelled && setQuote(q))
@@ -256,7 +270,7 @@ const Checkout = () => {
       clearTimeout(t)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quoteKey, address, province, district, ward])
+  }, [quoteKey, address, province, district, ward, admin.province_code, admin.ward_code])
 
   // Shared error handling for order creation (fraud/OTP 403 codes)
   const handleOrderError = (err: unknown, fallback: string) => {
@@ -304,8 +318,10 @@ const Checkout = () => {
         phone,
         address,
         province: province.trim() || undefined,
+        province_code: admin.province_code || undefined,
         district: district.trim() || undefined,
-        ward: ward.trim() || undefined
+        ward: ward.trim() || undefined,
+        ward_code: admin.ward_code || undefined
       },
       invoice_request:
         wantInvoice && invoice.company_name.trim() && invoice.tax_code.trim()
@@ -339,8 +355,10 @@ const Checkout = () => {
         phone: phone.trim(),
         street: address.trim(),
         province: province.trim() || null,
+        province_code: admin.province_code,
         district: district.trim() || null,
-        ward: ward.trim() || null
+        ward: ward.trim() || null,
+        ward_code: admin.ward_code
       })
       .catch(err =>
         toast.warning(
@@ -426,6 +444,12 @@ const Checkout = () => {
     }
     if (!address.trim() || !phone.trim() || !name.trim()) {
       toast.error('Please fill in contact and address info')
+      return
+    }
+    // Nhap tay thi bat buoc chon tinh/phuong tu danh sach (co ma de bao phi dung)
+    if (showManualAddress && Object.keys(adminErrors).length) {
+      setAddressTouched(true)
+      toast.error('Please select your province / city and ward / commune')
       return
     }
 
@@ -794,38 +818,25 @@ const Checkout = () => {
                 <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
                   <Home className="w-5 h-5 text-brand-700" /> Shipping address
                 </h2>
-                <div className="grid gap-4 md:grid-cols-3 mb-4">
-                  <CheckoutField label="Province / City">
-                    <input
-                      className={fieldCls}
-                      placeholder="Province / City"
-                      list="checkout-vn-provinces"
-                      value={province}
-                      onChange={e => setProvince(e.target.value)}
-                    />
-                    <datalist id="checkout-vn-provinces">
-                      {VN_PROVINCES.map(p => (
-                        <option key={p} value={p} />
-                      ))}
-                    </datalist>
-                  </CheckoutField>
-                  {/* Sau sap nhap 2025 khong con cap quan/huyen: tuy chon nhu so dia chi */}
-                  <CheckoutField label="District (optional)">
-                    <input
-                      className={fieldCls}
-                      placeholder="District"
-                      value={district}
-                      onChange={e => setDistrict(e.target.value)}
-                    />
-                  </CheckoutField>
-                  <CheckoutField label="Ward">
-                    <input
-                      className={fieldCls}
-                      placeholder="Ward"
-                      value={ward}
-                      onChange={e => setWard(e.target.value)}
-                    />
-                  </CheckoutField>
+                {/* Sau sap nhap 2025 chi con 2 cap: chon tinh roi phuong/xa tu danh muc */}
+                <div className="grid gap-4 md:grid-cols-2 mb-4">
+                  <AdminUnitPicker
+                    idPrefix="checkout-address"
+                    value={admin}
+                    onChange={(v, source) => {
+                      setAdmin(v)
+                      // Tu chon lai theo danh muc moi thi bo quan/huyen cu
+                      if (source === 'user') setDistrict('')
+                    }}
+                    error={addressTouched ? adminErrors : undefined}
+                    inputClassName={err => (err ? `${fieldCls} border-red-400` : fieldCls)}
+                    renderField={({ label, error, children }) => (
+                      <CheckoutField label={label}>
+                        {children}
+                        {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
+                      </CheckoutField>
+                    )}
+                  />
                 </div>
                 <CheckoutField label="Street address">
                   <textarea

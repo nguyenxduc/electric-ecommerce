@@ -15,6 +15,9 @@ export type CreateOrderPayload = {
     province?: string
     district?: string
     ward?: string
+    // Ma chuan danh muc 2 cap: server kiem va dung ten chuan, GHN bao phi theo ma
+    province_code?: string
+    ward_code?: string
   }
   invoice_request?: {
     company_name: string

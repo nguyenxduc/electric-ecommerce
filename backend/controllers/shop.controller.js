@@ -8,6 +8,7 @@ import { parsePagination, buildPaginationMeta } from "../lib/pagination.js";
 import { SHOP_STATUS } from "../constants/status.js";
 import { countFollowers, isFollowing } from "../services/shopFollow.service.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
+import { applyAddressCodes } from "../services/location.service.js";
 
 export { SHOP_STATUS } from "../constants/status.js";
 
@@ -42,6 +43,46 @@ const maybeUploadImages = async (req) => {
 // "" xoa gia tri; undefined = khong doi
 const text = (v, max) => (v === undefined ? undefined : String(v ?? "").trim().slice(0, max) || null);
 
+const PICKUP_CODE_KEYS = {
+  provinceKey: "pickup_province",
+  wardKey: "pickup_ward",
+  provinceCodeKey: "pickup_province_code",
+  wardCodeKey: "pickup_ward_code",
+};
+const PICKUP_ADMIN_KEYS = Object.values(PICKUP_CODE_KEYS);
+
+// Cac truong dia chi lay hang can ghi. Co ma tinh/phuong -> ten chuan theo danh
+// muc; chi ten -> ma null. onlyIfTouched (PATCH): request khong dong toi
+// tinh/phuong/ma thi khong dung toi ma dang luu.
+// Tra { ok:true, data } hoac { ok:false, error }.
+const pickupData = (body, { onlyIfTouched = false } = {}) => {
+  const src = body || {};
+  const data = {
+    pickup_province: text(src.pickup_province, 100),
+    pickup_district: text(src.pickup_district, 100),
+    pickup_ward: text(src.pickup_ward, 100),
+    pickup_address: text(src.pickup_address, 255),
+  };
+  for (const key of ["pickup_province_code", "pickup_ward_code"]) {
+    const v = src[key];
+    if (v === undefined) continue;
+    if (v !== null && typeof v !== "string") return { ok: false, error: `${key} must be a string` };
+    if ((v ?? "").trim().length > 10) return { ok: false, error: `${key} must be at most 10 characters` };
+    data[key] = (v ?? "").trim() || null;
+  }
+  if (onlyIfTouched && !PICKUP_ADMIN_KEYS.some((k) => src[k] !== undefined)) {
+    return { ok: true, data };
+  }
+  const coded = applyAddressCodes(data, PICKUP_CODE_KEYS);
+  if (!coded.ok) return { ok: false, error: coded.message };
+  // Xoa ten (null/"") ma khong kem ma: cung bo ma cu
+  if (!data.pickup_province_code && !data.pickup_ward_code) {
+    coded.data.pickup_province_code = null;
+    coded.data.pickup_ward_code = null;
+  }
+  return { ok: true, data: coded.data };
+};
+
 // POST /api/shops/apply — any logged-in user applies to open a shop
 export const applyForShop = asyncHandler(async (req, res) => {
   const userId = BigInt(req.user.id);
@@ -51,10 +92,6 @@ export const applyForShop = asyncHandler(async (req, res) => {
     contact_email,
     contact_phone,
     address,
-    pickup_province,
-    pickup_district,
-    pickup_ward,
-    pickup_address,
     tax_code,
     tax_entity_type,
   } = req.body || {};
@@ -66,6 +103,8 @@ export const applyForShop = asyncHandler(async (req, res) => {
   }
   const taxError = validateTax(tax_code, tax_entity_type);
   if (taxError) return res.status(400).json({ success: false, error: taxError });
+  const pickup = pickupData(req.body);
+  if (!pickup.ok) return res.status(400).json({ success: false, error: pickup.error });
 
   const existing = await prisma.shop.findUnique({
     where: { owner_id: userId },
@@ -90,10 +129,7 @@ export const applyForShop = asyncHandler(async (req, res) => {
       contact_email: text(contact_email, 255) || req.user.email || null,
       contact_phone: text(contact_phone, 30) || req.user.phone || null,
       address: text(address, 255) || req.user.address || null,
-      pickup_province: text(pickup_province, 100),
-      pickup_district: text(pickup_district, 100),
-      pickup_ward: text(pickup_ward, 100),
-      pickup_address: text(pickup_address, 255),
+      ...pickup.data,
       tax_code: text(tax_code, 20),
       tax_entity_type,
       status: SHOP_STATUS.PENDING,
@@ -166,16 +202,14 @@ export const updateMyShop = asyncHandler(async (req, res) => {
     address,
     shipping_fee_override,
     free_shipping_threshold_override,
-    pickup_province,
-    pickup_district,
-    pickup_ward,
-    pickup_address,
     tax_code,
     tax_entity_type,
   } = req.body || {};
 
   const taxError = validateTax(tax_code, tax_entity_type, shop);
   if (taxError) return res.status(400).json({ success: false, error: taxError });
+  const pickup = pickupData(req.body, { onlyIfTouched: true });
+  if (!pickup.ok) return res.status(400).json({ success: false, error: pickup.error });
   // Shop da duyet: doi MST/loai hinh anh huong hoa don da phat hanh nen phai qua admin
   const taxChanged =
     (tax_code !== undefined && (String(tax_code ?? "").trim() || null) !== (shop.tax_code || null)) ||
@@ -214,10 +248,7 @@ export const updateMyShop = asyncHandler(async (req, res) => {
       free_shipping_threshold_override: parseOverride(
         free_shipping_threshold_override
       ),
-      pickup_province: text(pickup_province, 100),
-      pickup_district: text(pickup_district, 100),
-      pickup_ward: text(pickup_ward, 100),
-      pickup_address: text(pickup_address, 255),
+      ...pickup.data,
       tax_code: text(tax_code, 20),
       tax_entity_type,
       ...imageUrls,
