@@ -57,7 +57,7 @@ jobs:
           --exclude node_modules --exclude backend/tests
           --sarif-output semgrep.sarif
       - if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -79,7 +79,7 @@ jobs:
           docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
             --severity CRITICAL --ignore-unfixed --exit-code 1 /src
       - if: always() && hashFiles('trivy-fs.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -209,7 +209,7 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
             image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
       - if: always() && hashFiles('trivy-image.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ matrix.name }}
