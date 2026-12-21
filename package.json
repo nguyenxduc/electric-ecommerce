@@ -8,7 +8,7 @@
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "seed": "npm --prefix backend run seed",
-    "demo:reset": "npm --prefix backend run seed:full",
+    "demo:reset": "npm --prefix backend run seed:full && npm --prefix backend run reco:compute",
     "demo:record": "npm --prefix frontend run demo:record"
   },
   "keywords": [],

@@ -1279,6 +1279,10 @@ async function seedOrders(users, products) {
     }
   }
 
+  // jane luon co mot don da giao (i % 4 === 3 la "delivered") de demo viet danh gia / tra hang
+  const jane = users.find((u) => u.email === "jane@example.com");
+  if (jane && plan[3]) plan[3].user = jane;
+
   for (const [i, { user, product }] of plan.entries()) {
     const quantity = Math.floor(Math.random() * 3) + 1;
     const unitPrice = Number(product.price) - Number(product.discount || 0);
@@ -1416,6 +1420,17 @@ async function seedReviews(users, products) {
   const buyersOnly = users.filter((u) => u.role === "user");
   const usedPairs = new Set();
   const ratingPool = [5, 5, 5, 4, 4, 4, 4, 3];
+
+  // Chua san cho jane: khong tu sinh danh gia cua jane cho mon jane da nhan, de
+  // demo viet danh gia (va kiem duyet danh gia doc hai) luon co san pham de viet.
+  const jane = users.find((u) => u.email === "jane@example.com");
+  if (jane) {
+    const received = await prisma.orderItem.findMany({
+      where: { order: { user_id: jane.id, status: "delivered" } },
+      select: { product_id: true },
+    });
+    for (const it of received) usedPairs.add(`${jane.id}-${it.product_id}`);
+  }
 
   for (const product of products) {
     const customers = product.isMarketplace ? buyersOnly : allCustomers;

@@ -9,6 +9,7 @@
     "dev": "nodemon server.js",
     "seed": "node seed/index.js",
     "seed:full": "node seed/index.js && node scripts/embed-products.js",
+    "reco:compute": "node jobs/computeProductSimilarity.js && node jobs/computeUserRecommendations.js",
     "embed:products": "node scripts/embed-products.js",
     "embed:products:force": "node scripts/embed-products.js --force",
     "eval:ai": "node scripts/evaluate-ai.js",

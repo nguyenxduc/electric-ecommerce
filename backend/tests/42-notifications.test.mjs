@@ -9,6 +9,18 @@ const other = await login(ACCOUNTS.buyer)
 
 let order
 
+// notifyUser ghi thong bao khong cho (fire-and-forget): doc lai vai lan
+async function linksOf(token, want) {
+  let links = []
+  for (let i = 0; i < 10; i++) {
+    const res = await req('/notifications?type=ORDER&limit=20', { token })
+    links = res.json.data.notifications.map(n => n.link)
+    if (links.includes(want)) break
+    await new Promise(r => setTimeout(r, 100))
+  }
+  return links
+}
+
 test('placing an order notifies buyer and seller with deep links', async () => {
   const p = await firstProductOf('tech-world')
   const res = await req('/orders', {
@@ -23,15 +35,13 @@ test('placing an order notifies buyer and seller with deep links', async () => {
   assert.equal(res.status, 201, JSON.stringify(res.json).slice(0, 200))
   order = res.json.orders[0]
 
-  const mine = await req('/notifications?type=ORDER&limit=20', { token: buyer })
-  const buyerLinks = mine.json.data.notifications.map(n => n.link)
+  const buyerLinks = await linksOf(buyer, `/profile?tab=orders&order=${order.id}`)
   assert.ok(
     buyerLinks.includes(`/profile?tab=orders&order=${order.id}`),
     `buyer links: ${buyerLinks.join(' | ')}`
   )
 
-  const shop = await req('/notifications?type=ORDER&limit=20', { token: seller })
-  const sellerLinks = shop.json.data.notifications.map(n => n.link)
+  const sellerLinks = await linksOf(seller, `/seller/orders/${order.id}`)
   assert.ok(sellerLinks.includes(`/seller/orders/${order.id}`), `seller links: ${sellerLinks.join(' | ')}`)
 })
 

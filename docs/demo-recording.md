@@ -23,15 +23,31 @@ Tài liệu nội bộ (chuyển từ README cũ). Tài khoản demo và voucher
 
 ## 2. Hai cách quay
 
-- **Tự động (khuyên dùng để có bản dự phòng)**: Playwright tự đi qua toàn bộ kịch bản
-  bên dưới, có chú thích tiếng Việt trên màn hình, và xuất video `.webm`:
+- **Tự động (khuyên dùng để có bản dự phòng)**: Playwright tự đi qua 5 màn, có chú thích
+  tiếng Việt trên màn hình, **mỗi màn một file video** (lỡ hỏng chỉ quay lại màn đó):
   ```bash
-  npm run demo:reset          # luôn reset trước khi quay
-  npm run demo:record         # chạy ẩn, video ở frontend/demo-videos/
-  npm --prefix frontend run demo:record:headed   # xem trực tiếp trong lúc quay
+  npm run demo:reset          # seed + embedding + tính gợi ý cá nhân hoá
+  npm run demo:record         # chạy ẩn, video ở frontend/demo-videos/<ngày-giờ>/man-1..5.webm
+  # quay lại riêng một màn (trong frontend/):
+  npx playwright test -c playwright.demo.config.ts -g "Màn 2" && node e2e-demo/copy-video.mjs
+  npm --prefix frontend run demo:record:headed            # xem trực tiếp trong lúc quay
   ```
+  | Màn | Nội dung |
+  |---|---|
+  | 1 | Trang chủ, tìm `lap` / `macbok` (sai chính tả), Xiaomi 14 chọn 512GB, voucher shop, giỏ 2 shop, checkout tách đơn COD |
+  | 2 | Chatbot RAG, tồn kho thời gian thực (seller Gadget Hub sửa tồn kho PS5 Slim rồi hỏi lại), chặn tiêm lệnh, tìm bằng ảnh, so sánh AI, gợi ý cá nhân hoá, kiểm duyệt review độc hại |
+  | 3 | Seller: xác nhận đơn vừa đặt, tạo vận đơn, in nhãn, giả lập giao, thu nhập, biến thể, voucher shop |
+  | 4 | Đăng ký + OTP, mở shop 4 bước, admin duyệt, đình chỉ Gadget Hub (khách không còn thấy) rồi mở lại, gỡ/khôi phục sản phẩm, Audit Logs `AI_GUARD_BLOCK`, System Health |
+  | 5 | Điểm thưởng, chat người mua ↔ seller, trung tâm thông báo, tổng kết |
+
+  Cổng backend khác 3000 thì thêm `E2E_API_URL=http://localhost:<cổng>/api`. Đặt
+  `RATE_LIMIT_ENABLED=false` khi quay: màn 2 gọi AI nhiều lần, giới hạn 60 lượt/15 phút sẽ chặn.
+  Các bước AI gặp Gemini lỗi (503 quá tải, hết hạn mức) thì tour hiện chú thích "AI đang bận"
+  và đi tiếp; kiểm duyệt review khi Gemini lỗi sẽ **cho qua** (fail-open), xem lại video màn 2
+  trước khi dùng. Hai mục chạy trong terminal (tranh món hàng cuối, IPN thanh toán) không nằm
+  trong tour, chạy trực tiếp lúc bảo vệ.
   Video `.webm` mở được bằng trình duyệt/VLC; muốn ra `.mp4` thì kéo vào
-  https://handbrake.fr hoặc dùng `ffmpeg -i demo.webm demo.mp4`.
+  https://handbrake.fr hoặc dùng `ffmpeg -i man-1.webm man-1.mp4`.
 - **Tự thao tác + thuyết minh**: dùng **OBS Studio** (miễn phí) hoặc **Xbox Game Bar**
   có sẵn trên Windows (`Win + Alt + R` bắt đầu/dừng quay, video lưu ở `Videos\Captures`).
   Làm theo kịch bản mục 3, nói rõ mình đang demo vai trò nào.

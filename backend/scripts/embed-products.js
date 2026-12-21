@@ -133,7 +133,7 @@ export async function embedProducts({ force = false } = {}) {
 
     await Promise.all(upserts);
     console.log(
-      `Upserted ${batch.length} products (${i + batch.length}/${
+      `Upserted ${upserts.length}/${batch.length} products (${i + batch.length}/${
         productsToEmbed.length
       })`
     );
