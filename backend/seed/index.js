@@ -746,7 +746,18 @@ async function seedFilterOptions(filterKeys, categories) {
 // Bien the SKU cho vai dien thoai (tong quantity = product.quantity).
 // Co y khong gan cho Galaxy S24 Ultra: test dung san pham ton kho cao nhat
 // cua Tech World va khong gui variant_id.
+// attributes la key -> value tu do; trang san pham sinh moi key mot hang lua chon
+// (VariantPicker). Tong quantity cac bien the = quantity san pham trong catalog.
 const SEED_VARIANTS = {
+  // 3 lua chon doc lap: mau (product_colors) + RAM + SSD. Co y bo trong vai to hop
+  // (vd 18GB/2TB) de demo thong bao "This combination is not available".
+  "MacBook Pro 16": [
+    { sku: "MBP16-18-512", name: "18GB / 512GB", attributes: { RAM: "18GB", SSD: "512GB" }, price_delta: -600, quantity: 5 },
+    { sku: "MBP16-36-1TB", name: "36GB / 1TB", attributes: { RAM: "36GB", SSD: "1TB" }, price_delta: 0, quantity: 8 },
+    { sku: "MBP16-36-2TB", name: "36GB / 2TB", attributes: { RAM: "36GB", SSD: "2TB" }, price_delta: 400, quantity: 4 },
+    { sku: "MBP16-48-1TB", name: "48GB / 1TB", attributes: { RAM: "48GB", SSD: "1TB" }, price_delta: 400, quantity: 5 },
+    { sku: "MBP16-48-2TB", name: "48GB / 2TB", attributes: { RAM: "48GB", SSD: "2TB" }, price_delta: 800, quantity: 3 },
+  ],
   "Google Pixel 8 Pro": [
     { sku: "PIXEL8P-128", name: "128GB", attributes: { storage: "128GB" }, price_delta: 0, quantity: 12 },
     { sku: "PIXEL8P-256", name: "256GB", attributes: { storage: "256GB" }, price_delta: 100, quantity: 12 },
