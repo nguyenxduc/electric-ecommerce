@@ -313,6 +313,21 @@ danh muc, moi token deu phai xuat hien. Nho no ma go do "lap" ra laptop, "xiao"
 ra Xiaomi - full-text chi khop tron tu, trigram can token >= 4 ky tu. Chatbot
 khong dung nhanh nay.
 
+Hai chi tiet chi lo ra khi catalog lon (seed ~300 san pham, nhieu doi may cung
+ten):
+
+- `tokenize` bo token 1 ky tu nhung **giu so don**. Truoc day "Apple Watch Series 9"
+  mat chu "9" nen xep ngang Series 12 / SE 3 / Ultra 4.
+- Nhanh trigram xep theo **tong** `word_similarity` cua cac token, khong phai max:
+  moi ten chua "apple" deu dat max 1.0, `LIMIT` cat ngau nhien va ten khop du ca
+  cau co the rot khoi danh sach, mat diem RRF cua nhanh nay.
+
+Du lieu seed: `seed/data/catalog.json` sinh mot lan tu catalog cong khai cua
+CellphoneS (`scripts/build-seed-catalog.mjs`, anh dung link CDN, khong tai ve).
+`seed/marketplaceCatalog.js` chia san pham cho 10 shop, tu viet mo ta tieng Anh tu
+thong so va them mot dong "Loai san pham" tieng Viet (cum danh tu, khong hu tu)
+de khach hoi "chuot khong day", "sac du phong" khop duoc ca full-text lan vector.
+
 Phan cong vai tro giua hai tang:
 
 | Tang | Nhiem vu | Khong lam gi |

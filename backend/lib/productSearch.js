@@ -65,7 +65,10 @@ export const fuseByRRF = (rankings, { k = RRF_K } = {}) => {
  * Tách token cho nhánh full-text và trigram.
  * Dùng chung bộ chuẩn hoá với phía Postgres, xem lib/vietnamese.js.
  */
-export const tokenize = (text) => tokenizeText(text, 2);
+// Bo token 1 ky tu (chu cai le gay nhieu) nhung GIU so don: "Apple Watch Series 9"
+// mat chu "9" thi xep ngang Series 12 / Ultra 4, ten dung khong vao top 5.
+export const tokenize = (text) =>
+  tokenizeText(text, 1).filter((t) => t.length >= 2 || /^[0-9]$/.test(t));
 
 const SELECT_COLUMNS = `p.id, p.name, p.price, p.discount,
     p.flash_discount, p.flash_starts_at, p.flash_ends_at, p.quantity, p.img,
@@ -133,7 +136,9 @@ export const searchTrigram = async (
      WHERE p.deleted_at IS NULL
        AND t.tok <% immutable_unaccent(lower(p.name))
      GROUP BY p.id, s.name, pe.content
-     ORDER BY sim DESC
+     -- Xep theo TONG do khop cac token: chi lay max thi moi ten chua "apple" deu
+     -- hoa 1.0, LIMIT cat ngau nhien va ten khop du ca cau co the bi loai.
+     ORDER BY sum(word_similarity(t.tok, immutable_unaccent(lower(p.name)))) DESC, sim DESC
      LIMIT $2`,
     probes,
     limit
