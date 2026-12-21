@@ -163,6 +163,7 @@ model Shop {
   coupons          Coupon[]
   chats            Chat[]
   return_requests  ReturnRequest[]
+  verifications    ShopVerification[]
   invoices         Invoice[]
   tax_withholdings TaxWithholding[]
   followers        ShopFollow[]
@@ -1073,4 +1074,24 @@ model ProductQuestion {
   @@index([product_id, created_at])
   @@index([answered_at])
   @@map("product_questions")
+}
+
+// Xac minh danh tinh chu shop (KYC). Trang thai KYC cua shop = lan moi nhat.
+// Khong luu anh giay to/khuon mat: nguoi ban chup tren trang cua dich vu.
+model ShopVerification {
+  id               BigInt    @id @default(autoincrement())
+  shop_id          BigInt
+  provider         String // mock | shufti
+  reference        String    @unique
+  status           String    @default("pending") // pending | accepted | declined | review | expired
+  decision_reason  String?
+  verification_url String?
+  raw_response     Json?
+  created_at       DateTime  @default(now())
+  completed_at     DateTime?
+
+  shop Shop @relation(fields: [shop_id], references: [id])
+
+  @@index([shop_id, created_at])
+  @@map("shop_verifications")
 }

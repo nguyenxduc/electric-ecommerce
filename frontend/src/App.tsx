@@ -18,6 +18,7 @@ const Profile = lazy(() => import('./client/pages/Profile'))
 const Checkout = lazy(() => import('./client/pages/Checkout'))
 const Compare = lazy(() => import('./client/pages/Compare'))
 const PaymentResult = lazy(() => import('./client/pages/PaymentResult'))
+const KycMock = lazy(() => import('./client/pages/KycMock'))
 const Cart = lazy(() => import('./client/pages/Cart'))
 const ShopPublic = lazy(() => import('./client/pages/ShopPublic'))
 const FlashSalePage = lazy(() => import('./client/pages/FlashSalePage'))
@@ -132,6 +133,7 @@ function App() {
                 <Route path="/cart" element={<Cart />} />
                 <Route path="/checkout" element={<Checkout />} />
                 <Route path="/payment-result" element={<PaymentResult />} />
+                <Route path="/kyc/mock/:reference" element={<KycMock />} />
                 <Route path="/shop/:slug" element={<ShopPublic />} />
                 <Route path="/flash-sale" element={<FlashSalePage />} />
                 <Route path="/shops" element={<Shops />} />

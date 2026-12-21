@@ -26,7 +26,7 @@ const DOMAINS = [
     title: "1. Gian hang va danh muc san pham",
     note: "Xuong song cua mo hinh da gian hang: mot nguoi dung so huu toi da mot Shop, moi Product thuoc dung mot Shop.",
     models: [
-      "Shop", "Product", "Category", "SubCategory",
+      "Shop", "ShopVerification", "Product", "Category", "SubCategory",
       "ProductColor", "ProductVariant", "ProductSpec", "ProductFilterValue", "ProductReport", "ProductQuestion",
       "FilterKey", "FilterOption",
     ],

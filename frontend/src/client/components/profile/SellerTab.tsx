@@ -24,6 +24,7 @@ import {
 import type { Shop, ShopApplication } from '../../services/shopService'
 import { useValidateToken } from '../../hooks/useAuth'
 import SellerApplyWizard from './SellerApplyWizard'
+import IdentityVerification from './IdentityVerification'
 
 const card = 'bg-white rounded-2xl border border-gray-100 shadow-sm'
 
@@ -131,6 +132,8 @@ const SellerTab = () => {
           days. You will get a notification once it is decided.
         </Notice>
       )}
+
+      {shop.status === 'pending' && <IdentityVerification shop={shop} />}
 
       {shop.status === 'active' && (
         <>

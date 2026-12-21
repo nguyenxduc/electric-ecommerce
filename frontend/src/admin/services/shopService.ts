@@ -23,6 +23,11 @@ export type AdminShop = {
   created_at: string
   owner?: { id: number; name: string | null; email: string | null; role: string | null }
   _count?: { products: number; orders: number }
+  // Lan xac minh danh tinh moi nhat (null = chua xac minh)
+  verification?: {
+    status: 'pending' | 'accepted' | 'declined' | 'review' | 'expired'
+    decision_reason: string | null
+  } | null
 }
 
 export type AdminShopListResponse = {
@@ -40,7 +45,7 @@ export type AdminShopListResponse = {
 }
 
 export const adminShopService = {
-  list(params?: { status?: string; search?: string; page?: number; limit?: number }) {
+  list(params?: { status?: string; kyc?: 'review'; search?: string; page?: number; limit?: number }) {
     return axiosClient.get<AdminShopListResponse>('/shops/admin/all', { params })
   },
   approve(id: number) {

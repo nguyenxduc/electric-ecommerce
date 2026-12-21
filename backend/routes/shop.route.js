@@ -15,6 +15,7 @@ import {
 import { follow, unfollow, myFollowedShops } from "../controllers/shopFollow.controller.js";
 import { getProductsByShop } from "../controllers/product.controller.js";
 import { protectRoute, adminRoute } from "../middleware/auth.middleware.js";
+import { getMyShopVerification, startMyShopVerification } from "../controllers/kyc.controller.js";
 import { optionalAuth } from "../middleware/optionalAuth.middleware.js";
 import multer from "multer";
 import { registerIdParams } from "../middleware/validateId.middleware.js";
@@ -63,6 +64,8 @@ router.patch("/:id/tax", protectRoute, adminRoute, adminUpdateShopTax);
 router.post("/apply", protectRoute, shopImages, applyForShop);
 router.get("/me", protectRoute, getMyShop);
 router.patch("/me", protectRoute, shopImages, updateMyShop);
+router.get("/me/verification", protectRoute, getMyShopVerification);
+router.post("/me/verification", protectRoute, startMyShopVerification);
 
 // Follow (truoc /:slug de "following" khong bi coi la slug)
 router.get("/following/mine", protectRoute, myFollowedShops);

@@ -43,6 +43,7 @@ async function clearDatabase() {
   await prisma.review.deleteMany();
   await prisma.wishlist.deleteMany();
   await prisma.product.deleteMany();
+  await prisma.shopVerification.deleteMany();
   await prisma.shop.deleteMany();
   await prisma.subCategory.deleteMany();
   await prisma.category.deleteMany();

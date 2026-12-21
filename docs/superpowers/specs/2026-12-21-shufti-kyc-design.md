@@ -12,6 +12,7 @@ Quyết định của user (2026-12-21):
 - **Cách 1**: kết quả Đạt thì tự duyệt luôn, ca nghi ngờ/lỗi chuyển admin duyệt tay.
 - **Shufti thật tích hợp sau.** Làm trước toàn bộ luồng với **chế độ giả lập**, thiết kế sẵn chỗ cắm adapter Shufti. Gói miễn phí Shufti (10 lượt/tháng, không cần thẻ) dùng lúc demo khi đã tích hợp.
 - Chỉ áp dụng cho người mở shop, không cho người mua.
+- **Cập nhật 2026-12-21:** user đã có tài khoản Shufti → làm adapter Shufti (sandbox/trial) **ngay trong đợt này** (mục 5.8 không còn là "đợt sau"). Admin không phân biệt nguồn trên giao diện.
 
 ## 2. Mục tiêu / Không làm / Không được xảy ra
 
@@ -125,7 +126,7 @@ Ghi kết quả — `applyVerificationResult(reference, outcome, reason, raw)` (
 
 Hết hạn: lần xác minh `pending` quá 30 phút coi như `expired` khi đọc/tạo lần mới (không cần job). Kết quả gửi tới cho lần đã hết hạn → 409, không đổi shop.
 
-Frontend biết chế độ qua public settings hiện có (`GET /settings/public`, hook `usePublicSettings`): thêm trường `kyc_provider` (`mock|shufti|off`).
+Frontend biết chế độ qua chính `GET /shops/me/verification` (trả `{ mode, shop_status, verification }`), không thêm vào public settings (quyết định khi code: chỉ trang người bán cần, đỡ một request).
 
 ### 5.5 Frontend người bán
 
@@ -154,14 +155,15 @@ Backend `68-shop-kyc` (provider `mock`):
 
 E2E: người dùng mới nộp đơn mở shop → Verify identity → trang giả lập chọn Đạt → thấy shop live và vào được Seller Dashboard.
 
-### 5.8 Adapter Shufti thật (đợt sau, khi có key)
+### 5.8 Adapter Shufti thật (đã làm 2026-12-21, chưa chạy với key thật)
 
 Bước 0: thử bằng tài khoản Free (bộ Test ID Samples) xem CCCD Việt Nam có được hỗ trợ không; không thì chỉ nhận hộ chiếu.
 
 - `createVerification`: `POST https://api.shuftipro.com/` (Basic auth `SHUFTI_CLIENT_ID:SHUFTI_SECRET_KEY`), gửi `reference`, `callback_url` (`SHUFTI_CALLBACK_URL`), `redirect_url` (về `/profile?tab=seller`), `country: "VN"`, `document` (id_card/passport), `face`. Nhận `verification_url` (trang chụp hosted của Shufti).
 - `parseCallback`: kiểm header `Signature` = `sha256(raw_body + sha256(secret_key))` (cách ký cho tài khoản đăng ký sau 15/03/2023, theo tài liệu Shufti; so sánh chống tấn công thời gian). Cần body thô: route này dùng `express.raw`.
-- Đổi sự kiện → kết quả (tên sự kiện kiểm lại với tài liệu Shufti khi tích hợp): chấp nhận → `accepted`; từ chối → `declined` + `declined_reason`; huỷ/hết hạn/không hợp lệ → `review`; `request.pending` → bỏ qua.
-- Dự phòng mất callback: endpoint `/status` của Shufti, gọi khi người bán mở lại trang.
+- Đổi sự kiện → kết quả (theo bảng sự kiện trong tài liệu Shufti): `verification.accepted` → `accepted`; `verification.declined` → `declined` + `declined_reason`; `verification.cancelled` / `request.timeout` → lần xác minh hết hạn, người bán thử lại (đổi so với bản đầu: người bán tự huỷ không nên bắt admin xem); `review.pending`, `request.invalid`, `request.unauthorized`, `request.deleted` → `review`; còn lại (`request.pending`, `request.received`...) → bỏ qua.
+- `raw_response` chỉ giữ event, reference, verification_result, declined_reason/codes, country; bỏ `proofs` (link ảnh) và `verification_data` (dữ liệu cá nhân).
+- Dự phòng mất callback: `POST /status` của Shufti (kiểm chữ ký phản hồi), gọi khi người bán mở/hỏi lại trang (trang tự hỏi mỗi 5 giây khi đang chờ). Nhờ đó chạy được trên localhost không cần ngrok; `SHUFTI_CALLBACK_URL` là tuỳ chọn.
 - Test: callback ký bằng secret thử (sai chữ ký → 401, sửa payload sau khi ký → 401, đúng → ghi kết quả), không gọi Shufti thật trong test tự động (10 lượt/tháng).
 
 ### 5.9 Biến môi trường (`.env.example`)
