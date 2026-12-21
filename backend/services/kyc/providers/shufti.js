@@ -58,14 +58,16 @@ const post = async (path, body) => {
 };
 
 /** Tao yeu cau xac minh onsite: giay to (OCR) + khuon mat, tra trang chup cua Shufti. */
-export const createVerification = async ({ reference, owner, redirectUrl }) => {
+// redirect_url chi gui khi dat SHUFTI_REDIRECT_URL: domain phai khai bao trong Backoffice,
+// neu khong Shufti tra request.invalid. Mac dinh frontend mo Shufti o tab moi va tu hoi ket qua.
+export const createVerification = async ({ reference, owner }) => {
   const body = {
     reference,
     email: owner?.email || undefined,
     language: "EN",
     verification_mode: "any",
     ttl: 30,
-    redirect_url: redirectUrl,
+    ...(process.env.SHUFTI_REDIRECT_URL && { redirect_url: process.env.SHUFTI_REDIRECT_URL }),
     ...(process.env.SHUFTI_CALLBACK_URL && { callback_url: process.env.SHUFTI_CALLBACK_URL }),
     ...(process.env.SHUFTI_COUNTRY && { country: process.env.SHUFTI_COUNTRY }),
     document: {

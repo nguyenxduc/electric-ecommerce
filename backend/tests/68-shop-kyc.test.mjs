@@ -243,7 +243,7 @@ test('Shufti sap khi tao: 503 KYC_UNAVAILABLE, khong tao ban ghi, khong tru luot
   const { user, shopId } = await newApplicant()
   await withShufti(async () => {
     globalThis.fetch = async () => { throw new Error('connect ECONNREFUSED') }
-    await assert.rejects(startMyVerification(user, { redirectUrl: 'http://localhost:5173/profile' }),
+    await assert.rejects(startMyVerification(user),
       err => err.statusCode === 503 && err.details?.code === 'KYC_UNAVAILABLE')
     assert.equal(await prisma.shopVerification.count({ where: { shop_id: shopId } }), 0)
   })
@@ -257,10 +257,11 @@ test('Shufti: tao link, callback sai chu ky 401, dung chu ky thi tu duyet', asyn
       sent = { url, body: JSON.parse(init.body), auth: init.headers.Authorization }
       return jsonResponse({ reference: sent.body.reference, event: 'request.pending', verification_url: 'https://app.shuftipro.com/process/verification/abc' })
     }
-    const { verification } = await startMyVerification(user, { redirectUrl: 'http://localhost:5173/profile?tab=seller' })
+    const { verification } = await startMyVerification(user)
     assert.equal(sent.url, 'https://api.shuftipro.com/')
     assert.equal(sent.auth, 'Basic ' + Buffer.from(`test-client:${SECRET}`).toString('base64'))
     assert.deepEqual(sent.body.face, { proof: '' })
+    assert.equal(sent.body.redirect_url, undefined, 'khong gui redirect khi chua khai bao domain')
     assert.equal(verification.verification_url, 'https://app.shuftipro.com/process/verification/abc')
 
     const body = JSON.stringify({ reference: verification.reference, event: 'verification.accepted', proofs: { face: { proof: 'https://x/face.jpg' } } })
@@ -286,7 +287,7 @@ test('Shufti mat callback: mo lai trang thi hoi /status va ghi ket qua', async (
       }
       return jsonResponse({ reference: b.reference, event: 'request.pending', verification_url: 'https://app.shuftipro.com/p/1' })
     }
-    await startMyVerification(user, {})
+    await startMyVerification(user)
     const mine = await getMyVerification(user.id)
     assert.equal(mine.verification.status, 'declined')
     const shop = await shopOf(shopId)

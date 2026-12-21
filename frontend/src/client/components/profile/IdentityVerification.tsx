@@ -26,8 +26,12 @@ const IdentityVerification = ({ shop }: { shop: Shop }) => {
     : undefined
   const unavailable = errDetails?.code === 'KYC_UNAVAILABLE'
 
-  // Gia lap: trang noi bo; Shufti: trang chup cua Shufti
-  const openUrl = (url: string) => (url.startsWith('/') ? navigate(url) : window.location.assign(url))
+  // Gia lap: trang noi bo; Shufti: tab moi, tab nay van mo va tu hoi ket qua moi 5 giay
+  const openUrl = (url: string) => {
+    if (url.startsWith('/')) return navigate(url)
+    const tab = window.open(url, '_blank', 'noopener')
+    if (!tab) window.location.assign(url) // trinh duyet chan popup -> chuyen trang
+  }
 
   const go = () =>
     start.mutate(undefined, {

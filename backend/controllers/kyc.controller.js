@@ -7,8 +7,6 @@ import {
   handleShuftiCallback,
 } from "../services/kyc/index.js";
 
-const frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
-
 // GET /api/shops/me/verification
 export const getMyShopVerification = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await getMyVerification(req.user.id) });
@@ -16,9 +14,7 @@ export const getMyShopVerification = asyncHandler(async (req, res) => {
 
 // POST /api/shops/me/verification
 export const startMyShopVerification = asyncHandler(async (req, res) => {
-  const data = await startMyVerification(req.user, {
-    redirectUrl: `${frontendUrl()}/profile?tab=seller&kyc=done`,
-  });
+  const data = await startMyVerification(req.user);
   res.status(201).json({ success: true, data });
 });
 

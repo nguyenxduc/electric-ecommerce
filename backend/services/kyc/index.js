@@ -111,7 +111,7 @@ const refreshFromShufti = async (v) => {
  * Tao lan xac minh cho shop pending cua user. Dang co lan con han -> tra lai lan do.
  * Toi da 3 lan / shop / 24h. Dich vu loi -> xoa ban ghi (khong tinh luot), 503.
  */
-export const startMyVerification = async (owner, { redirectUrl } = {}) => {
+export const startMyVerification = async (owner) => {
   const mode = getKycMode();
   if (mode === "off") throw new AppError("Identity verification is not enabled", 409);
   const shop = await findOwnShop(owner.id);
@@ -148,7 +148,6 @@ export const startMyVerification = async (owner, { redirectUrl } = {}) => {
       reference: row.reference,
       shop,
       owner,
-      redirectUrl,
     });
     const updated = await prisma.shopVerification.update({
       where: { id: row.id },
