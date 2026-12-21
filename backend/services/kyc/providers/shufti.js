@@ -70,7 +70,9 @@ export const createVerification = async ({ reference, owner }) => {
     ...(process.env.SHUFTI_REDIRECT_URL && { redirect_url: process.env.SHUFTI_REDIRECT_URL }),
     ...(process.env.SHUFTI_CALLBACK_URL && { callback_url: process.env.SHUFTI_CALLBACK_URL }),
     ...(process.env.SHUFTI_COUNTRY && { country: process.env.SHUFTI_COUNTRY }),
-    // Tai khoan trial: Shufti khong xu ly anh, tra ket qua cai san trong journey (Backoffice -> Sandbox)
+    // Tai khoan trial: Shufti khong xu ly anh, tra ket qua cai san (khong buoc nao bi tu choi = Dat).
+    // SHUFTI_SANDBOX=1 la du; journey (Backoffice -> Sandbox) chi can khi muon demo Khong dat.
+    ...(process.env.SHUFTI_SANDBOX === "1" && { sandbox: true }),
     ...(process.env.SHUFTI_SANDBOX_JOURNEY_ID && { sandbox_journey_id: process.env.SHUFTI_SANDBOX_JOURNEY_ID }),
     document: {
       supported_types: ["id_card", "passport", "driving_license"],
