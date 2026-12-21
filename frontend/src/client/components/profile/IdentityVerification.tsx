@@ -26,24 +26,40 @@ const IdentityVerification = ({ shop }: { shop: Shop }) => {
     : undefined
   const unavailable = errDetails?.code === 'KYC_UNAVAILABLE'
 
-  // Gia lap: trang noi bo; Shufti: tab moi, tab nay van mo va tu hoi ket qua moi 5 giay
-  const openUrl = (url: string) => {
-    if (url.startsWith('/')) return navigate(url)
-    const tab = window.open(url, '_blank', 'noopener')
-    if (!tab) window.location.assign(url) // trinh duyet chan popup -> chuyen trang
+  // Gia lap: trang noi bo; Shufti: tab moi, tab nay van mo va tu hoi ket qua moi 5 giay.
+  // Tab phai mo NGAY trong click (Safari chan window.open sau await), roi moi gan URL.
+  const openBlankTab = () => {
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    return tab
+  }
+  const openUrl = (url: string, preopened?: Window | null) => {
+    if (url.startsWith('/')) {
+      preopened?.close()
+      return navigate(url)
+    }
+    const tab = preopened === undefined ? openBlankTab() : preopened
+    if (tab) tab.location.href = url
+    else window.location.assign(url) // van bi chan popup -> chuyen trang
   }
 
-  const go = () =>
+  const go = () => {
+    const tab = data.mode === 'shufti' ? openBlankTab() : null
     start.mutate(undefined, {
       onSuccess: ({ verification }) => {
         const url = verification.verification_url
-        if (!url) return toast.info('Verification is being prepared, please try again in a moment')
-        openUrl(url)
+        if (!url) {
+          tab?.close()
+          return toast.info('Verification is being prepared, please try again in a moment')
+        }
+        openUrl(url, tab)
       },
       onError: err => {
+        tab?.close()
         if (apiErrorResponse(err)?.status !== 503) toast.error(apiErrorMessage(err, 'Could not start verification'))
       }
     })
+  }
 
   if (v?.status === 'review') {
     return (
