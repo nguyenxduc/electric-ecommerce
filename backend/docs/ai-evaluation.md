@@ -1,6 +1,6 @@
 # Ket qua do luong cac tinh nang AI
 
-> Sinh tu `npm run eval:ai` luc 2026-11-28 13:19. Moi con so deu do truc tiep tren
+> Sinh tu `npm run eval:ai` luc 2026-12-21 12:07. Moi con so deu do truc tiep tren
 > he thong dang chay, khong phai uoc luong.
 
 ## 1. Truy hoi RAG cua chatbot tu van
@@ -13,23 +13,29 @@ khong, va san pham do co dung nhom hang nguoi dung hoi khong.
 |---|---|
 | So cau hoi | 8 |
 | Tra loi thanh cong | 8/8 (100%) |
-| Co trich dan san pham | 7/8 (87.5%) |
+| Co trich dan san pham | 8/8 (100%) |
 | Trich dan dung nhom hang | 7/8 (87.5%) |
-| Do tre trung vi (p50) | 5326ms |
-| Do tre p95 | 99389ms |
+| Do tre trung vi (p50) | 1717ms |
+| Do tre p95 | 2553ms |
+
+Cach doc do tre: bo nay chi co 8 cau nen p95 chinh la cau cham nhat
+(mot lan Gemini tra 503 / treo la keo ca chi so). Do tre la thoi gian toi khi
+co TOAN BO cau tra loi, gom ca cac vong goi cong cu. Toc do nguoi dung cam
+nhan (TTFT, chu dau tien hien ra) do rieng tren 30 cau o `docs/rag-evaluation.md`
+(`npm run eval:rag`).
 
 <details><summary>Chi tiet tung cau hoi</summary>
 
 | Cau hoi | Trich dan | Dung nhom | Do tre |
 |---|---|---|---|
-| Tu van cho toi mot chiec dien thoai chup anh dep | co | dung | 4743ms |
-| Toi can laptop de lam do hoa | co | dung | 99389ms |
-| Co tai nghe chong on nao tot khong | co | dung | 1831ms |
-| Goi y dong ho thong minh theo doi suc khoe | co | dung | 14020ms |
-| May tinh bang nao phu hop de hoc online | co | dung | 46662ms |
-| Toi muon mua may anh chup chuyen nghiep | co | dung | 2039ms |
-| Ban phim co nao go game tot | co | dung | 5326ms |
-| Dien thoai tam gia duoi 500 do la | khong | sai | 1635ms |
+| Tu van cho toi mot chiec dien thoai chup anh dep | co | dung | 2190ms |
+| Toi can laptop de lam do hoa | co | dung | 1717ms |
+| Co tai nghe chong on nao tot khong | co | sai | 1421ms |
+| Goi y dong ho thong minh theo doi suc khoe | co | dung | 1844ms |
+| May tinh bang nao phu hop de hoc online | co | dung | 2553ms |
+| Toi muon mua may anh chup chuyen nghiep | co | dung | 1464ms |
+| Ban phim co nao go game tot | co | dung | 1419ms |
+| Dien thoai tam gia duoi 500 do la | co | dung | 1679ms |
 
 </details>
 
@@ -60,7 +66,7 @@ Danh muc dang ban: 20 san pham thuoc cac gian hang dang hoat dong.
 | Truong hop | So goi y | Chien luoc | Tu shop active | Bi lot shop khoa | Khong trung lap |
 |---|---|---|---|---|---|
 | Khach chua dang nhap | 5 | cold_start_best_seller_newest | 5 | 0 | 5/5 |
-| Da dang nhap | 5 | cold_start_best_seller_newest | 5 | 0 | 5/5 |
+| Da dang nhap | 8 | hybrid_offline_cold_start | 8 | 0 | 8/8 |
 
 Cot **Bi lot shop khoa** phai luon bang 0: san pham cua gian hang bi dinh chi
 khong duoc xuat hien trong goi y.
