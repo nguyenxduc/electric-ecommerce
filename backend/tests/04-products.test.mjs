@@ -112,7 +112,8 @@ test('suspending a shop hides its products everywhere buyers look', async () => 
 
 test('shop product listing paginates and sorts', async () => {
   const asc = (await req('/shops/tech-world/products?limit=5&sort=price-asc')).json
-  const prices = (asc?.products || []).map(p => Number(p.price))
+  // Sap theo gia nguoi mua thay (final_price: tru giam gia thuong / flash sale)
+  const prices = (asc?.products || []).map(p => Number(p.final_price))
   assert.ok(prices.length > 0)
   const sorted = prices.every((v, i) => i === 0 || prices[i - 1] <= v)
   assert.ok(sorted, `prices not ascending: ${prices}`)

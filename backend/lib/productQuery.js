@@ -90,8 +90,9 @@ export const SORT_ORDER_BY = {
   rating: { rating: "desc" },
   popular: { sold: "desc" },
   newest: { created_at: "desc" },
-  // Tiet kiem nhieu nhat (so tien); % giam la gia tri tinh nen Prisma khong sap duoc
-  // shortcut: sap theo discount/price luu trong DB, khong tinh flash sale; nang cap neu can sap theo gia flash.
+  // price-asc/price-desc/discount o danh sach san pham (getProducts) duoc xep lai
+  // bang JS theo gia/giam gia hieu luc (tinh flash sale); cac gia tri o day chi la
+  // mac dinh cho cho khac dung resolveOrderBy.
   discount: { discount: "desc" },
 };
 
@@ -143,4 +144,75 @@ export const fetchRankedProducts = async (where, rankedIds, skip, take) => {
     total_count: products.length,
     products: products.slice(skip, skip + take),
   };
+};
+
+// ?price_min/?price_max -> so (null neu bo trong hoac khong phai so)
+export const parsePriceRange = (priceMin, priceMax) => {
+  const num = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
+  const min = num(priceMin);
+  const max = num(priceMax);
+  return {
+    priceMin: Number.isFinite(min) ? min : null,
+    priceMax: Number.isFinite(max) ? max : null,
+  };
+};
+
+const PRICE_SORTS = new Set(["price-asc", "price-desc"]);
+
+/**
+ * Mot trang danh sach san pham, dung chung cho moi danh sach (tim kiem, danh muc,
+ * shop, trang quan ly cua seller).
+ *
+ * Loc/sap theo gia dung gia nguoi mua thay: final_price = price - giam gia hieu luc
+ * (giam gia thuong hoac flash sale dang chay), "discount" xep theo giam gia hieu
+ * luc. Prisma where/orderBy khong tinh duoc gia tri nay, nen doc id + cac cot gia
+ * cua moi san pham khop roi loc/xep bang JS.
+ * shortcut: doi sang SQL CASE khi catalog lon.
+ *
+ * keepRank: giu thu hang do khop cua bo tim kiem (rankedIds) khi nguoi dung khong
+ * tu chon sap xep.
+ */
+export const fetchProductListPage = async ({
+  where,
+  sort,
+  rankedIds = null,
+  keepRank = false,
+  priceMin = null,
+  priceMax = null,
+  skip,
+  take,
+}) => {
+  const hasRange = priceMin !== null || priceMax !== null;
+  if (sort !== "discount" && !PRICE_SORTS.has(sort) && !hasRange) {
+    return keepRank && rankedIds
+      ? fetchRankedProducts(where, rankedIds, skip, take)
+      : fetchPaginatedProducts(where, resolveOrderBy(sort), skip, take);
+  }
+
+  const now = new Date();
+  let rows = await prisma.product.findMany({
+    where,
+    select: { id: true, price: true, discount: true, flash_discount: true, flash_starts_at: true, flash_ends_at: true },
+    orderBy: { id: "asc" },
+  });
+  const finalOf = (r) => Number(r.price) - effectiveDiscount(r, now);
+  if (priceMin !== null) rows = rows.filter((r) => finalOf(r) >= priceMin);
+  if (priceMax !== null) rows = rows.filter((r) => finalOf(r) <= priceMax);
+  // Thu hep where theo id con lai: fetchRankedProducts dem tong tren where
+  const narrowed = { ...where, id: { in: rows.map((r) => r.id) } };
+
+  if (sort === "discount") {
+    rows.sort((a, b) => effectiveDiscount(b, now) - effectiveDiscount(a, now));
+  } else if (sort === "price-asc") {
+    rows.sort((a, b) => finalOf(a) - finalOf(b));
+  } else if (sort === "price-desc") {
+    rows.sort((a, b) => finalOf(b) - finalOf(a));
+  } else if (keepRank && rankedIds) {
+    const keep = new Set(rows.map((r) => r.id.toString()));
+    return fetchRankedProducts(narrowed, rankedIds.filter((id) => keep.has(id.toString())), skip, take);
+  } else {
+    // Chi loc gia, sap theo tieu chi khac (moi nhat, ban chay...): Prisma sap duoc
+    return fetchPaginatedProducts(narrowed, resolveOrderBy(sort), skip, take);
+  }
+  return fetchRankedProducts(narrowed, rows.map((r) => r.id), skip, take);
 };

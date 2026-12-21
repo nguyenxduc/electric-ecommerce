@@ -13,9 +13,8 @@ import {
   buyerVisibilityWhere,
   calculateProductPrices,
   fetchPaginatedProducts,
-  fetchRankedProducts,
-  effectiveDiscount,
-  resolveOrderBy,
+  fetchProductListPage,
+  parsePriceRange,
   shopSelect,
   variantsInclude,
 } from "../lib/productQuery.js";
@@ -464,28 +463,24 @@ const listProductsPayload = async (req) => {
     } else where.name = { contains: String(search), mode: "insensitive" };
   }
   // Tim kiem ma nguoi dung khong tu chon sap xep: giu thu hang do khop (khop nhat len dau)
-  const fetchPage = async (w) => {
-    // "Top deals" phai xep theo giam gia hieu luc (tinh ca flash sale), Prisma orderBy khong lam duoc.
-    // shortcut: doc id + gia cua moi san pham khop roi xep bang JS; doi sang SQL CASE khi catalog lon.
-    if (sort === "discount") {
-      const now = new Date();
-      const rows = await prisma.product.findMany({
-        where: w,
-        select: { id: true, discount: true, flash_discount: true, flash_starts_at: true, flash_ends_at: true },
-      });
-      rows.sort((a, b) => effectiveDiscount(b, now) - effectiveDiscount(a, now));
-      return fetchRankedProducts(w, rows.map((r) => r.id), skip, perPage);
-    }
-    return rankedIds && !req.query.sort
-      ? fetchRankedProducts(w, rankedIds, skip, perPage)
-      : fetchPaginatedProducts(w, orderBy, skip, perPage);
-  };
+  const { priceMin, priceMax } = parsePriceRange(price_min, price_max);
+  // Gia/giam gia hieu luc (tinh flash sale), thu hang tim kiem: lib/productQuery
+  const fetchPage = (w) =>
+    fetchProductListPage({
+      where: w,
+      sort,
+      rankedIds,
+      keepRank: !req.query.sort,
+      priceMin,
+      priceMax,
+      skip,
+      take: perPage,
+    });
   if (category_id) where.category_id = BigInt(category_id);
   if (sub_category_id) where.sub_category_id = BigInt(sub_category_id);
   if (shop_id) where.shop_id = BigInt(shop_id);
   if (in_stock === "true") where.quantity = { gt: 0 };
   // Giam gia thuong HOAC flash sale dang chay. Dung OR (where chua dung key OR nao khac).
-  // shortcut: loc/sap theo price van theo gia luu trong DB, khong tinh gia flash; nang cap neu can.
   if (discount === "true") {
     const now = new Date();
     where.OR = [
@@ -493,14 +488,6 @@ const listProductsPayload = async (req) => {
       { flash_discount: { gt: 0 }, flash_starts_at: { lte: now }, flash_ends_at: { gt: now } },
     ];
   }
-  if (price_min || price_max) {
-    where.price = {};
-    if (price_min) where.price.gte = Number(price_min);
-    if (price_max) where.price.lte = Number(price_max);
-  }
-
-  const orderBy = resolveOrderBy(sort);
-
   const { currentPage, perPage, skip } = parsePagination(page, limit);
   // ?status= chi cho admin (nguoi mua luon chi thay hang dang ban)
   if (req.user?.role === ROLES.ADMIN) {
@@ -960,23 +947,22 @@ export const searchProducts = asyncHandler(async (req, res) => {
   }
   if (category_id) where.category_id = BigInt(category_id);
   if (sub_category_id) where.sub_category_id = BigInt(sub_category_id);
-  if (price_min || price_max) {
-    where.price = {};
-    if (price_min) where.price.gte = Number(price_min);
-    if (price_max) where.price.lte = Number(price_max);
-  }
   if (rating_min) where.rating = { gte: Number(rating_min) };
-
-  const orderBy = resolveOrderBy(sort);
 
   const { currentPage, perPage, skip } = parsePagination(page, limit);
 
   // Nguoi dung tu chon cach sap xep thi ton trong lua chon do; khong chon thi
   // giu nguyen thu hang cua bo tim kiem, vi ket qua khop nhat phai nam tren.
-  const useRank = rankedIds !== null && !req.query.sort;
-  const { total_count, products } = useRank
-    ? await fetchRankedProducts(where, rankedIds, skip, perPage)
-    : await fetchPaginatedProducts(where, orderBy, skip, perPage);
+  // Loc/sap gia theo gia ban hieu luc (tinh flash sale).
+  const { total_count, products } = await fetchProductListPage({
+    where,
+    sort,
+    rankedIds,
+    keepRank: !req.query.sort,
+    ...parsePriceRange(price_min, price_max),
+    skip,
+    take: perPage,
+  });
 
   res.json({
     products: products.map(calculateProductPrices),
@@ -989,20 +975,19 @@ export const getProductsByCategory = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, sort = "newest" } = req.query;
   const { currentPage, perPage, skip } = parsePagination(page, limit);
 
-  const orderBy = resolveOrderBy(sort);
-
   const where = {
     category_id: BigInt(req.params.categoryId),
     deleted_at: null,
     ...buyerVisibilityWhere(req),
   };
 
-  const { total_count, products } = await fetchPaginatedProducts(
+  // Sap gia theo gia ban hieu luc (tinh flash sale)
+  const { total_count, products } = await fetchProductListPage({
     where,
-    orderBy,
+    sort,
     skip,
-    perPage
-  );
+    take: perPage,
+  });
 
   res.json({
     products: products.map(calculateProductPrices),
@@ -1027,8 +1012,6 @@ export const getProductsByShop = asyncHandler(async (req, res) => {
     return res.status(404).json({ message: "Shop not found" });
   }
 
-  const orderBy = resolveOrderBy(sort);
-
   const where = {
     shop_id: shop.id,
     deleted_at: null,
@@ -1038,12 +1021,13 @@ export const getProductsByShop = asyncHandler(async (req, res) => {
     }),
   };
 
-  const { total_count, products } = await fetchPaginatedProducts(
+  // Sap gia theo gia ban hieu luc (tinh flash sale)
+  const { total_count, products } = await fetchProductListPage({
     where,
-    orderBy,
+    sort,
     skip,
-    perPage
-  );
+    take: perPage,
+  });
 
   res.json({
     products: products.map(calculateProductPrices),
@@ -1063,8 +1047,6 @@ export const getMyShopProducts = asyncHandler(async (req, res) => {
     });
   }
 
-  const orderBy = resolveOrderBy(sort);
-
   const where = {
     shop_id: req.shop.id,
     deleted_at: null,
@@ -1078,12 +1060,13 @@ export const getMyShopProducts = asyncHandler(async (req, res) => {
     ...(req.query.status === "hidden" && { is_active: false }),
   };
 
-  const { total_count, products } = await fetchPaginatedProducts(
+  // Sap gia theo gia ban hieu luc (tinh flash sale)
+  const { total_count, products } = await fetchProductListPage({
     where,
-    orderBy,
+    sort,
     skip,
-    perPage
-  );
+    take: perPage,
+  });
 
   res.json({
     products: products.map(calculateProductPrices),
