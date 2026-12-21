@@ -5,13 +5,14 @@ import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 export const GEMINI_API_KEY =
   process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 
-/** Chat model — Gemini 3.1 Flash Lite */
+/** Chat model — Gemini 3.5 Flash Lite (2026-11-28: 3.1 hay 503/treo, TTFT 10.5 s; 3.5 la 1.16 s, chat luong RAG nhu cu) */
 export const GEMINI_CHAT_MODEL =
   process.env.GEMINI_CHAT_MODEL ||
   process.env.GEMINI_MODEL ||
-  "gemini-3.1-flash-lite";
+  "gemini-3.5-flash-lite";
 
-/** Vision: detect product from uploaded image (multimodal generateContent) */
+/** Vision: detect product from uploaded image (multimodal generateContent).
+ *  3.5 do lai 2026-11-28: `eval:image` 20/20 nhu 3.1. */
 export const IMAGE_SEARCH_MODEL =
   process.env.IMAGE_SEARCH_MODEL || GEMINI_CHAT_MODEL;
 

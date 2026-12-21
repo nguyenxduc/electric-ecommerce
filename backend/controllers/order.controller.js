@@ -18,7 +18,7 @@ import {
   logRefundOwed,
   transitionOrderStatus,
 } from "../services/orderLifecycle.service.js";
-import { quoteShippingForGroups } from "../services/shipping/index.js";
+import { normalizeShippingAddress, quoteShippingForGroups } from "../services/shipping/index.js";
 import {
   assessCheckoutRisk,
   recordCheckoutRisk,
@@ -44,6 +44,7 @@ import { asyncHandler } from "../middleware/error.middleware.js";
 import { effectiveDiscount } from "../lib/productQuery.js";
 import { isTxConflict, withTxConflictRetry } from "../lib/transaction.js";
 import { stockLockKey, compareStockLockKey } from "../lib/stockLock.js";
+import { toDisplayVnd } from "../lib/gatewayAmount.js";
 
 const HTTP_BY_CODE = { NOT_FOUND: 404, INVALID_TRANSITION: 400, CONFLICT: 409, SHIPMENT_ACTIVE: 409 };
 
@@ -244,15 +245,12 @@ export const createOrder = async (req, res) => {
       group.weightGrams = group.items.reduce((s, it) => s + (it.weightGrams || 0), 0);
     }
 
-    // Parse shipping_address if it's a string
-    let parsedShippingAddress = shipping_address;
-    if (typeof shipping_address === "string") {
-      try {
-        parsedShippingAddress = JSON.parse(shipping_address);
-      } catch {
-        parsedShippingAddress = shipping_address;
-      }
+    // Parse chuoi JSON + kiem/chuan hoa ma tinh/phuong (dia chi cu khong ma giu nguyen)
+    const normalizedAddress = normalizeShippingAddress(shipping_address);
+    if (!normalizedAddress.ok) {
+      return res.status(400).json({ message: normalizedAddress.message });
     }
+    const parsedShippingAddress = normalizedAddress.data;
 
     // Phi van chuyen tinh rieng tung gian hang, mac dinh lay tu cau hinh san.
     const [platformShippingFee, platformFreeThreshold] = await Promise.all([
@@ -837,7 +835,8 @@ export const exportShopOrdersCsv = asyncHandler(async (req, res) => {
       ? [a.address, a.ward, a.district, a.province].filter(Boolean).join(", ")
       : String(a ?? "");
   const csv = toCsv(
-    ["order_number", "date", "buyer", "phone", "shipping_address", "items", "shipping_fee", "total", "status", "payment_method"],
+    // Tien xuat bang VND nhu giao dien seller (DB luu USD)
+    ["order_number", "date", "buyer", "phone", "shipping_address", "items", "shipping_fee_vnd", "total_vnd", "status", "payment_method"],
     orders.map((o) => [
       o.order_number || o.id.toString(),
       vnTime(o.created_at),
@@ -845,8 +844,8 @@ export const exportShopOrdersCsv = asyncHandler(async (req, res) => {
       o.receiver_phone || "",
       addressOf(o.shipping_address),
       o.order_items.map((i) => `${i.product?.name || "Product"} x${i.quantity ?? 1}`).join("; "),
-      Number(o.shipping_fee || 0).toFixed(2),
-      Number(o.total_amount || 0).toFixed(2),
+      toDisplayVnd(o.shipping_fee),
+      toDisplayVnd(o.total_amount),
       o.status || "",
       o.payment_method || "",
     ])

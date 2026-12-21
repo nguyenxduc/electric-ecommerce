@@ -13,6 +13,8 @@ import { apiErrorMessage } from '../../../lib/apiError'
 import type { ProductVariant } from '../../types/product'
 import { fetchCart } from '../../services/cartService'
 import { setExcluded } from '../../utils/cartSelection'
+import { formatPrice } from '../../utils/formatMoney'
+import { openLoginModal } from '../../utils/loginModal'
 
 interface ProductProps {
   discount: number
@@ -111,7 +113,8 @@ const Payment = ({
 
     const token = localStorage.getItem('accessToken')
     if (!token) {
-      toast.error('Please login to add to cart')
+      toast.info('Please log in to add items to your cart')
+      openLoginModal()
       return
     }
 
@@ -129,7 +132,12 @@ const Payment = ({
       },
       {
         onSuccess: () => {
-          toast.success('Added to cart successfully')
+          toast.success('Added to cart successfully', {
+            action: {
+              label: 'View cart',
+              onClick: () => navigate('/cart')
+            }
+          })
         },
         onError: (err: unknown) => {
           console.error('Add to cart error:', err)
@@ -156,7 +164,8 @@ const Payment = ({
 
     const token = localStorage.getItem('accessToken')
     if (!token) {
-      toast.error('Please login to buy')
+      toast.info('Please log in to continue to checkout')
+      openLoginModal()
       return
     }
 
@@ -207,7 +216,8 @@ const Payment = ({
 
   const handleToggleWishlist = () => {
     if (!userData?.user) {
-      toast.error('Please login to add to wishlist')
+      toast.info('Please log in to save products to your wishlist')
+      openLoginModal()
       return
     }
 
@@ -240,7 +250,7 @@ const Payment = ({
           <div className="flex items-baseline justify-between mb-2">
             <div className="flex items-baseline gap-2">
               <h2 className="price text-3xl font-extrabold text-ink">
-                ${finalPrice.toFixed(2)}
+                {formatPrice(finalPrice)}
               </h2>
               {discountPercent > 0 && (
                 <span className="price text-sm font-semibold text-sale-700 bg-sale-50 px-2 py-0.5 rounded-full">
@@ -251,7 +261,7 @@ const Payment = ({
           </div>
           {discountPercent > 0 && (
             <p className="price text-sm text-gray-500 line-through">
-              ${(Number(price) + priceDelta).toFixed(2)}
+              {formatPrice(Number(price) + priceDelta)}
             </p>
           )}
         </div>
@@ -296,6 +306,21 @@ const Payment = ({
           )}
         </div>
 
+        {/* Nhac nhe khi san pham co bien the chua chon (tranh cam giac nut bi vo hieu hoa vo ly) */}
+        {needsVariant && (
+          <button
+            type="button"
+            onClick={() =>
+              document
+                .getElementById('variant-picker')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
+            className="mb-3 w-full rounded-2xl bg-sale-50 px-3.5 py-2.5 text-left text-xs font-medium text-sale-800 ring-1 ring-sale-200/80 hover:bg-sale-100/70"
+          >
+            Choose an option on the left to unlock purchase →
+          </button>
+        )}
+
         {/* Action Buttons */}
         <div className="space-y-3">
           <button
@@ -327,7 +352,6 @@ const Payment = ({
           <button
             onClick={handleToggleWishlist}
             disabled={
-              !userData?.user ||
               addToWishlistMutation.isPending ||
               removeFromWishlistMutation.isPending
             }
@@ -365,10 +389,15 @@ const Payment = ({
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
         <div className="min-w-0">
           {needsVariant ? (
-            <p className="text-sm font-semibold text-gray-700 leading-tight">Select options</p>
+            <>
+              <p className="price text-base font-bold text-ink leading-tight">
+                {formatPrice(finalPrice)}
+              </p>
+              <p className="text-xs text-gray-500">Choose variant</p>
+            </>
           ) : (
             <>
-              <p className="price text-lg font-bold text-ink leading-tight">${(finalPrice * buyQty).toFixed(2)}</p>
+              <p className="price text-lg font-bold text-ink leading-tight">{formatPrice(finalPrice * buyQty)}</p>
               <p className="text-xs text-gray-500">Qty {buyQty}</p>
             </>
           )}

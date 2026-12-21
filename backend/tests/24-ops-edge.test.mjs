@@ -34,7 +34,9 @@ const shopBackup = {
   pickup_province: twShop.pickup_province,
   pickup_district: twShop.pickup_district,
   pickup_ward: twShop.pickup_ward,
-  pickup_address: twShop.pickup_address
+  pickup_address: twShop.pickup_address,
+  pickup_province_code: twShop.pickup_province_code,
+  pickup_ward_code: twShop.pickup_ward_code
 }
 
 // --- Don dep ------------------------------------------------------------------

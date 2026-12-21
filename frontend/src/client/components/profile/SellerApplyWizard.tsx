@@ -13,6 +13,8 @@ import {
   Pencil
 } from 'lucide-react'
 import type { Shop, ShopApplication } from '../../services/shopService'
+import AdminUnitPicker from '../address/AdminUnitPicker'
+import { adminUnitErrors } from '../address/adminUnit'
 
 type Form = Required<
   Pick<
@@ -22,8 +24,9 @@ type Form = Required<
     | 'contact_email'
     | 'contact_phone'
     | 'pickup_province'
-    | 'pickup_district'
+    | 'pickup_province_code'
     | 'pickup_ward'
+    | 'pickup_ward_code'
     | 'pickup_address'
     | 'tax_code'
     | 'tax_entity_type'
@@ -41,6 +44,13 @@ const PHONE_RE = /^(\+84|0)\d{9}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const TAX_RE = /^\d{10}(-\d{3})?$/
 
+const adminOf = (f: Form) => ({
+  province_code: f.pickup_province_code,
+  province: f.pickup_province,
+  ward_code: f.pickup_ward_code,
+  ward: f.pickup_ward
+})
+
 // Tra ve loi theo tung field cua mot buoc; rong = hop le
 const validateStep = (step: number, f: Form): Partial<Record<keyof Form, string>> => {
   const e: Partial<Record<keyof Form, string>> = {}
@@ -52,9 +62,9 @@ const validateStep = (step: number, f: Form): Partial<Record<keyof Form, string>
       e.contact_phone = 'Enter a valid phone number, e.g. 0912345678'
   }
   if (step === 1) {
-    if (!f.pickup_province.trim()) e.pickup_province = 'Required'
-    if (!f.pickup_district.trim()) e.pickup_district = 'Required'
-    if (!f.pickup_ward.trim()) e.pickup_ward = 'Required'
+    const admin = adminUnitErrors(adminOf(f), { province: 'Required', ward: 'Required' })
+    if (admin.province) e.pickup_province = admin.province
+    if (admin.ward) e.pickup_ward = admin.ward
     if (!f.pickup_address.trim()) e.pickup_address = 'Required'
   }
   if (step === 2) {
@@ -87,19 +97,23 @@ const SellerApplyWizard = ({
   const [step, setStep] = useState(0)
   const [touched, setTouched] = useState(false)
   const [agreed, setAgreed] = useState(false)
+  // Seller tu chon lai tinh/phuong (khong tinh lan tu khop ten cu khi nop lai ho so)
+  const [pickupPicked, setPickupPicked] = useState(false)
   const [form, setForm] = useState<Form>({
     name: initial?.name || '',
     description: initial?.description || '',
     contact_email: initial?.contact_email || defaults?.email || '',
     contact_phone: initial?.contact_phone || defaults?.phone || '',
     pickup_province: initial?.pickup_province || '',
-    pickup_district: initial?.pickup_district || '',
+    pickup_province_code: initial?.pickup_province_code || null,
     pickup_ward: initial?.pickup_ward || '',
+    pickup_ward_code: initial?.pickup_ward_code || null,
     pickup_address: initial?.pickup_address || '',
     tax_code: initial?.tax_code || '',
     tax_entity_type: initial?.tax_entity_type || 'household'
   })
-  const set = (k: keyof Form) => (v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: Exclude<keyof Form, 'pickup_province_code' | 'pickup_ward_code'>) => (v: string) =>
+    setForm(f => ({ ...f, [k]: v }))
   const errors = touched ? validateStep(step, form) : {}
 
   const next = () => {
@@ -112,8 +126,8 @@ const SellerApplyWizard = ({
   }
 
   const submit = () => {
-    // Dia chi cong khai cua shop chi lo quan/tinh, khong lo so nha lay hang
-    const address = [form.pickup_district, form.pickup_province]
+    // Dia chi cong khai cua shop chi lo phuong/tinh, khong lo so nha lay hang
+    const address = [form.pickup_ward, form.pickup_province]
       .map(s => s.trim())
       .filter(Boolean)
       .join(', ')
@@ -123,7 +137,10 @@ const SellerApplyWizard = ({
       description: form.description.trim(),
       contact_phone: form.contact_phone.replace(/[\s.-]/g, ''),
       tax_code: form.tax_code.trim(),
-      address
+      address,
+      // Danh muc 2 cap khong con quan/huyen: chon lai tinh/phuong thi bo quan cu;
+      // nop lai ho so cu ma khong dong vao thi khong gui -> giu quan dang luu
+      ...(pickupPicked || !initial ? { pickup_district: '' } : {})
     })
   }
 
@@ -226,33 +243,30 @@ const SellerApplyWizard = ({
           <>
             <Section
               title="Pickup address"
-              hint="Carriers collect your parcels here. Only the district and province are shown on your shop page."
+              hint="Carriers collect your parcels here. Only the ward and province are shown on your shop page."
             />
-            <div className="grid sm:grid-cols-3 gap-4">
-              <Field label="Province / City" required error={errors.pickup_province}>
-                <input
-                  className={inputCls(errors.pickup_province)}
-                  value={form.pickup_province}
-                  onChange={e => set('pickup_province')(e.target.value)}
-                  placeholder="Ha Noi"
-                />
-              </Field>
-              <Field label="District" required error={errors.pickup_district}>
-                <input
-                  className={inputCls(errors.pickup_district)}
-                  value={form.pickup_district}
-                  onChange={e => set('pickup_district')(e.target.value)}
-                  placeholder="Hoan Kiem"
-                />
-              </Field>
-              <Field label="Ward" required error={errors.pickup_ward}>
-                <input
-                  className={inputCls(errors.pickup_ward)}
-                  value={form.pickup_ward}
-                  onChange={e => set('pickup_ward')(e.target.value)}
-                  placeholder="Trang Tien"
-                />
-              </Field>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <AdminUnitPicker
+                idPrefix="seller-pickup"
+                value={adminOf(form)}
+                onChange={(v, source) => {
+                  if (source === 'user') setPickupPicked(true)
+                  setForm(f => ({
+                    ...f,
+                    pickup_province: v.province,
+                    pickup_province_code: v.province_code,
+                    pickup_ward: v.ward,
+                    pickup_ward_code: v.ward_code
+                  }))
+                }}
+                error={{ province: errors.pickup_province, ward: errors.pickup_ward }}
+                inputClassName={inputCls}
+                renderField={({ label, error, children }) => (
+                  <Field label={label} required error={error}>
+                    {children}
+                  </Field>
+                )}
+              />
             </div>
             <Field label="Street address" required error={errors.pickup_address}>
               <input
@@ -326,7 +340,7 @@ const SellerApplyWizard = ({
               rows={[
                 [
                   'Address',
-                  [form.pickup_address, form.pickup_ward, form.pickup_district, form.pickup_province].join(', ')
+                  [form.pickup_address, form.pickup_ward, form.pickup_province].join(', ')
                 ]
               ]}
             />

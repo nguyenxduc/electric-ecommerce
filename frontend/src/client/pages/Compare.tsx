@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft, GitCompareArrows, Loader2 } from 'lucide-react'
 import { useAiProductComparison, useCompareProducts } from '../hooks/useProducts'
 import { ProductDetailSkeleton } from '../components/common/LoadingSkeleton'
 import { getProductColors } from '../utils/productColors'
@@ -10,6 +10,7 @@ import {
   MAX_COMPARE_PRODUCTS,
   MIN_COMPARE_PRODUCTS,
 } from '../constants/compare'
+import { formatPrice } from '../utils/formatMoney'
 
 const parseIds = (idsParam: string | null) => {
   if (!idsParam) return []
@@ -21,11 +22,6 @@ const parseIds = (idsParam: string | null) => {
         .filter(id => Number.isFinite(id) && id > 0)
     )
   ).slice(0, MAX_COMPARE_PRODUCTS)
-}
-
-const formatPrice = (value: unknown) => {
-  const price = Number(value)
-  return Number.isFinite(price) ? `$${price.toFixed(2)}` : 'N/A'
 }
 
 const getDisplayPrice = (product: Product) =>
@@ -85,18 +81,21 @@ type ComparePanelProps = {
 }
 
 const ComparePanel = ({ title, description, onAction }: ComparePanelProps) => (
-  <div className="flex min-h-[70vh] items-center justify-center bg-white px-4 py-16">
-    <div className="w-full max-w-md text-center">
-      <h1 className="text-2xl font-semibold text-gray-900">{title}</h1>
-      <p className="mt-3 text-sm leading-6 text-gray-600">{description}</p>
+  <div className="flex min-h-[68vh] items-center justify-center bg-paper px-4 py-16">
+    <div className="w-full max-w-md rounded-3xl bg-white p-8 sm:p-10 text-center ring-1 ring-gray-200/80">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-paper text-ink">
+        <GitCompareArrows className="h-5 w-5" aria-hidden="true" />
+      </div>
+      <h1 className="mt-4 text-2xl font-bold text-ink">{title}</h1>
+      <p className="mt-2.5 text-sm leading-6 text-gray-600">{description}</p>
       {onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700"
+          className="btn-primary mt-7"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Back to products
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Browse products to compare
         </button>
       )}
     </div>
@@ -166,7 +165,7 @@ const Compare = () => {
 
   if (isComparisonLoading) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-paper">
         <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
         <p className="text-sm text-gray-500">Building your comparison…</p>
       </div>
@@ -204,8 +203,8 @@ const CompareContent = ({ products, comparison, onBack }: CompareContentProps) =
   const productGridClass = getProductGridClass(products.length)
 
   return (
-    <div className="min-h-screen bg-white pb-20">
-      <div className={`mx-auto w-full ${PAGE_MAX_WIDTH} px-4 sm:px-6 lg:px-8`}>
+    <div className="min-h-screen bg-paper pb-20">
+      <div className={`mx-auto w-full ${PAGE_MAX_WIDTH} px-4 sm:px-6 lg:px-12`}>
         <header className="border-b border-gray-100 py-8 text-left">
           <button
             type="button"

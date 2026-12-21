@@ -1,5 +1,6 @@
 import type { ProductVariant } from '../../types'
 import { slugifyName } from '../../../client/utils/productSlug'
+import { usdToVnd, vndToUsd } from '../../../client/utils/formatMoney'
 
 export type VariantRow = {
   id?: number
@@ -26,7 +27,7 @@ export const variantsFromProduct = (list: unknown): VariantRow[] =>
     attrs: Object.entries(v.attributes || {})
       .map(([k, val]) => `${k}=${val}`)
       .join(', '),
-    price_delta: Number(v.price_delta || 0),
+    price_delta: usdToVnd(v.price_delta),
     quantity: Number(v.quantity || 0)
   }))
 
@@ -48,7 +49,7 @@ export const variantsToPayload = (rows: VariantRow[]) =>
       sku: r.sku.trim(),
       name: r.name.trim(),
       attributes,
-      price_delta: Number(r.price_delta || 0),
+      price_delta: vndToUsd(r.price_delta),
       quantity: Number(r.quantity || 0)
     }
   })

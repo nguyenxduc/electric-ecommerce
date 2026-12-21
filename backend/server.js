@@ -40,6 +40,7 @@ import { Server } from "socket.io";
 import { ProxyAgent, setGlobalDispatcher } from "undici";
 import { prisma } from "./lib/db.js";
 import { ACCESS_TOKEN_SECRET } from "./lib/jwtSecret.js";
+import { isTokenRevoked } from "./middleware/auth.middleware.js";
 BigInt.prototype.toJSON = function () {
   return Number(this);
 };
@@ -70,8 +71,10 @@ import shopRoutes from "./routes/shop.route.js";
 import returnRoutes from "./routes/return.route.js";
 import shipmentRoutes, { shippingRouter } from "./routes/shipment.route.js";
 import healthRoutes from "./routes/health.route.js";
+import { getLiveness, getReadiness, getMetrics } from "./controllers/health.controller.js";
 import invoiceRoutes, { taxRouter } from "./routes/invoice.route.js";
 import addressRoutes from "./routes/address.route.js";
+import locationRoutes from "./routes/location.route.js";
 import productReportRoutes from "./routes/productReport.route.js";
 import productQuestionRoutes from "./routes/productQuestion.route.js";
 import { startDailyJobsScheduler, stopScheduler } from "./jobs/scheduler.js";
@@ -96,6 +99,10 @@ import { requireScalarBody } from "./middleware/scalarBody.middleware.js";
 const app = express();
 dotenv.config();
 
+// Sau reverse proxy (Traefik/ingress) dat TRUST_PROXY=<so hop proxy>, vd 1, de
+// req.ip lay tu X-Forwarded-For; khong thi moi client chung IP proxy va chung han muc rate limit.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY));
+
 const AI_PROXY_URL =
   process.env.AI_HTTP_PROXY ||
   process.env.HTTPS_PROXY ||
@@ -112,6 +119,12 @@ const PORT = process.env.PORT || 3000;
 
 // Create HTTP server
 const server = createServer(app);
+
+// Probe cho Kubernetes, dat truoc metrics va rate limit: kubelet goi vai giay
+// mot lan, khong duoc lam lech so lieu hay bi chan 429.
+app.get("/healthz", getLiveness);
+app.get("/readyz", getReadiness);
+app.get("/metrics", getMetrics);
 
 // Header bảo mật (X-Frame-Options, HSTS, noSniff...). Tắt CSP vì đây là API
 // JSON, giao diện do Vite phục vụ riêng; mở CORP cross-origin để frontend ở
@@ -178,6 +191,7 @@ app.use("/api/health", healthRoutes);
 app.use("/api/invoices", invoiceRoutes);
 app.use("/api/tax", taxRouter);
 app.use("/api/addresses", addressRoutes);
+app.use("/api/locations", locationRoutes);
 app.use("/api/product-reports", productReportRoutes);
 app.use("/api/product-questions", productQuestionRoutes);
 
@@ -239,7 +253,7 @@ io.use(async (socket, next) => {
     // Get user from database to get role
     const user = await prisma.user.findUnique({
       where: { id: BigInt(userId) },
-      select: { id: true, role: true, suspended_at: true },
+      select: { id: true, role: true, suspended_at: true, password_changed_at: true },
     });
 
     if (!user) {
@@ -247,6 +261,9 @@ io.use(async (socket, next) => {
     }
     if (user.suspended_at) {
       return next(new Error("Authentication error: Account suspended"));
+    }
+    if (isTokenRevoked(user, decoded)) {
+      return next(new Error("Authentication error: Session revoked"));
     }
 
     socket.userId = userId;

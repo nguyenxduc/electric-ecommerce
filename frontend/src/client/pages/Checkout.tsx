@@ -2,7 +2,6 @@ import { useMemo, useState, useEffect, useRef } from 'react'
 import { PLACEHOLDER_IMAGE } from '../utils/placeholderImage'
 import { apiErrorMessage, apiErrorResponse } from '../../lib/apiError'
 import {
-  Truck,
   CreditCard,
   Home,
   User,
@@ -16,7 +15,12 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useCart, useClearCart, useRemoveCartItem } from '../hooks/useCart'
-import { getExcluded, setExcluded, selectedItems, summarizeItems } from '../utils/cartSelection'
+import {
+  getExcluded,
+  setExcluded,
+  selectedItems,
+  summarizeItems
+} from '../utils/cartSelection'
 import { useValidateToken } from '../hooks/useAuth'
 import { usePublicSettings } from '../hooks/useSettings'
 
@@ -38,17 +42,27 @@ import {
 import { validateCoupon, type QuotedVoucher } from '../services/couponService'
 import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
-import { formatUsd } from '../utils/formatMoney'
-import { canPayWithMomo, momoMinOrderUsd } from '../utils/gatewayAmount'
+import CheckoutStepper from '../components/checkout/CheckoutStepper'
+import { formatPrice } from '../utils/formatMoney'
+import { canPayWithMomo, MOMO_MIN_AMOUNT_VND } from '../utils/gatewayAmount'
 import { groupCartItemsByShop } from '../utils/groupCartItemsByShop'
-import { VN_PROVINCES } from '../utils/vnProvinces'
+import AdminUnitPicker from '../components/address/AdminUnitPicker'
+import { adminUnitErrors, EMPTY_ADMIN, type AdminValue } from '../components/address/adminUnit'
 
 const fieldCls =
   'w-full border border-gray-200 rounded-lg px-4 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
 
-const CheckoutField = ({ label, children }: { label: string; children: React.ReactNode }) => (
+const CheckoutField = ({
+  label,
+  children
+}: {
+  label: string
+  children: React.ReactNode
+}) => (
   <label className="block">
-    <span className="block text-sm font-medium text-gray-700 mb-1.5">{label}</span>
+    <span className="block text-sm font-medium text-gray-700 mb-1.5">
+      {label}
+    </span>
     {children}
   </label>
 )
@@ -67,9 +81,11 @@ const Checkout = () => {
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
   const [name, setName] = useState('')
-  const [province, setProvince] = useState('')
+  // Tinh/phuong kem ma chuan (dia chi da luu cu co the chi co ten, ma null)
+  const [admin, setAdmin] = useState<AdminValue>(EMPTY_ADMIN)
+  const { province, ward } = admin
   const [district, setDistrict] = useState('')
-  const [ward, setWard] = useState('')
+  const [addressTouched, setAddressTouched] = useState(false)
   // So dia chi: dien san tu dia chi mac dinh va thu gon o nhap tay thanh the "Deliver to"
   const { data: savedAddresses = [] } = useAddresses()
   const createAddressMutation = useCreateAddress()
@@ -78,13 +94,18 @@ const Checkout = () => {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saveAddress, setSaveAddress] = useState(false)
   const showManualAddress = !savedAddresses.length || editingAddress
+  const adminErrors = adminUnitErrors(admin, { province: 'Required', ward: 'Required' })
   const applyAddress = (a: Address) => {
     setAddressId(a.id)
     setName(a.name)
     setPhone(a.phone)
-    setProvince(a.province ?? '')
+    setAdmin({
+      province_code: a.province_code ?? null,
+      province: a.province ?? '',
+      ward_code: a.ward_code ?? null,
+      ward: a.ward ?? ''
+    })
     setDistrict(a.district ?? '')
-    setWard(a.ward ?? '')
     setAddress(a.street)
     setEditingAddress(false)
   }
@@ -199,18 +220,24 @@ const Checkout = () => {
   }, [items, shopGroups])
 
   // Autofill receiver info from logged-in user
+  // Chi dien mot lan khi co ho so: neu chay lai theo name/phone/address thi
+  // nguoi dung xoa trang o nao la o do bi dien lai ngay.
+  const profileFilledRef = useRef(false)
   useEffect(() => {
     const u = userData?.user
     // Da dien tu so dia chi thi khong ghi de bang thong tin ho so
-    if (u && !prefilledRef.current) {
-      if (!name && u.name) setName(u.name)
-      if (!phone && u.phone) setPhone(u.phone)
-      if (!address && u.address) setAddress(u.address)
-    }
-  }, [userData?.user, name, phone, address])
+    if (!u || prefilledRef.current || profileFilledRef.current) return
+    profileFilledRef.current = true
+    if (!name && u.name) setName(u.name)
+    if (!phone && u.phone) setPhone(u.phone)
+    if (!address && u.address) setAddress(u.address)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userData?.user])
 
   // Debounced server-side shipping quote; failures fall back to the estimate
-  const quoteKey = items.map(i => `${i.product_id}:${i.variant?.id ?? ''}:${i.quantity}`).join(',')
+  const quoteKey = items
+    .map(i => `${i.product_id}:${i.variant?.id ?? ''}:${i.quantity}`)
+    .join(',')
   useEffect(() => {
     if (!quoteKey || !address.trim() || !localStorage.getItem('accessToken')) {
       setQuote(null)
@@ -229,8 +256,10 @@ const Checkout = () => {
           phone,
           address,
           province: province || undefined,
+          province_code: admin.province_code || undefined,
           district: district || undefined,
-          ward: ward || undefined
+          ward: ward || undefined,
+          ward_code: admin.ward_code || undefined
         }
       })
         .then(q => !cancelled && setQuote(q))
@@ -241,7 +270,7 @@ const Checkout = () => {
       clearTimeout(t)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quoteKey, address, province, district, ward])
+  }, [quoteKey, address, province, district, ward, admin.province_code, admin.ward_code])
 
   // Shared error handling for order creation (fraud/OTP 403 codes)
   const handleOrderError = (err: unknown, fallback: string) => {
@@ -252,7 +281,10 @@ const Checkout = () => {
     const { status, data } = apiErrorResponse(err)
     if (status === 403 && data?.code === 'PHONE_VERIFICATION_REQUIRED') {
       setNeedPhoneVerify(true)
-      toast.error((data.message as string) || 'Please verify your phone number to continue')
+      toast.error(
+        (data.message as string) ||
+          'Please verify your phone number to continue'
+      )
       return
     }
     if (status === 409 && data?.code === 'PRICE_CHANGED') {
@@ -263,7 +295,10 @@ const Checkout = () => {
     toast.error(apiErrorMessage(err, fallback))
   }
 
-  const createOrderFromCart = async (paymentMethod: string, clearCart = true) => {
+  const createOrderFromCart = async (
+    paymentMethod: string,
+    clearCart = true
+  ) => {
     const token = localStorage.getItem('accessToken')
     if (!token) {
       throw new Error('NOT_AUTHENTICATED')
@@ -283,8 +318,10 @@ const Checkout = () => {
         phone,
         address,
         province: province.trim() || undefined,
+        province_code: admin.province_code || undefined,
         district: district.trim() || undefined,
-        ward: ward.trim() || undefined
+        ward: ward.trim() || undefined,
+        ward_code: admin.ward_code || undefined
       },
       invoice_request:
         wantInvoice && invoice.company_name.trim() && invoice.tax_code.trim()
@@ -318,10 +355,19 @@ const Checkout = () => {
         phone: phone.trim(),
         street: address.trim(),
         province: province.trim() || null,
+        province_code: admin.province_code,
         district: district.trim() || null,
-        ward: ward.trim() || null
+        ward: ward.trim() || null,
+        ward_code: admin.ward_code
       })
-      .catch(err => toast.warning(apiErrorMessage(err, 'Could not save the address to your address book')))
+      .catch(err =>
+        toast.warning(
+          apiErrorMessage(
+            err,
+            'Could not save the address to your address book'
+          )
+        )
+      )
   }
 
   // Mua ca gio thi xoa gio; mua mot phan thi chi go cac dong da dat.
@@ -342,21 +388,28 @@ const Checkout = () => {
       return
     }
     const results = await Promise.allSettled(
-      ordered.map(it => removeItemMutation.mutateAsync({ productId: it.product_id, cartItemId: it.id }))
+      ordered.map(it =>
+        removeItemMutation.mutateAsync({
+          productId: it.product_id,
+          cartItemId: it.id
+        })
+      )
     )
-    const stuck = ordered.filter((_, i) => results[i].status === 'rejected').map(it => it.id)
+    const stuck = ordered
+      .filter((_, i) => results[i].status === 'rejected')
+      .map(it => it.id)
     // Dong khong go duoc da duoc mua: giu o trang thai bo chon de khong dat trung
     setExcluded(new Set(stuck))
     if (stuck.length) {
-      toast.warning(`${stuck.length} ordered item(s) are still in your cart. Remove them before checking out again.`)
+      toast.warning(
+        `${stuck.length} ordered item(s) are still in your cart. Remove them before checking out again.`
+      )
     }
   }
 
   // Tier discount applies to merchandise only (matches the backend);
   // shipping is added on top after all discounts.
-  const tierDiscountAmount = round2(
-    totals.merchandiseTotal * tierDiscountRate
-  )
+  const tierDiscountAmount = round2(totals.merchandiseTotal * tierDiscountRate)
   const amountAfterTierDiscount = Math.max(
     0,
     totals.merchandiseTotal - tierDiscountAmount
@@ -393,9 +446,18 @@ const Checkout = () => {
       toast.error('Please fill in contact and address info')
       return
     }
+    // Nhap tay thi bat buoc chon tinh/phuong tu danh sach (co ma de bao phi dung)
+    if (showManualAddress && Object.keys(adminErrors).length) {
+      setAddressTouched(true)
+      toast.error('Please select your province / city and ward / commune')
+      return
+    }
 
     // Khong am tham bo qua yeu cau hoa don khi thieu thong tin
-    if (wantInvoice && (!invoice.company_name.trim() || !invoice.tax_code.trim())) {
+    if (
+      wantInvoice &&
+      (!invoice.company_name.trim() || !invoice.tax_code.trim())
+    ) {
       toast.error('Please enter company name and tax code for the VAT invoice')
       return
     }
@@ -430,7 +492,7 @@ const Checkout = () => {
     const momoPayAmount = displayTotal
     if (!canPayWithMomo(momoPayAmount)) {
       toast.error(
-        `MoMo requires at least ~$${momoMinOrderUsd()} (1,000₫). Use COD or add more items.`
+        `MoMo requires at least ₫${MOMO_MIN_AMOUNT_VND.toLocaleString('vi-VN')}. Use COD or add more items.`
       )
       return
     }
@@ -444,7 +506,9 @@ const Checkout = () => {
       isSubmittingRef.current = true
       setProcessing(true)
       const orderResult = await createOrderFromCart('momo', false)
-      pendingOrderIds = (orderResult.orders ?? []).map((o: { id: number }) => Number(o.id))
+      pendingOrderIds = (orderResult.orders ?? []).map((o: { id: number }) =>
+        Number(o.id)
+      )
       // Number() tra ve NaN chu khong bao gio nullish, nen chuoi ?? cu khien
       // nhanh du phong momoPayAmount khong bao gio chay: total_amount thieu se
       // cho ra NaN va don hang vua tao bi ket o trang thai chua thanh toan.
@@ -456,7 +520,7 @@ const Checkout = () => {
       if (!canPayWithMomo(serverPayAmount)) {
         await rollbackPendingOrders()
         toast.error(
-          `Order total is too low for MoMo (min ~$${momoMinOrderUsd()}). Use COD instead.`
+          `Order total is too low for MoMo (min ₫${MOMO_MIN_AMOUNT_VND.toLocaleString('vi-VN')}). Use COD instead.`
         )
         return
       }
@@ -541,11 +605,7 @@ const Checkout = () => {
   }
 
   // Backend da tinh muc giam theo pham vi shop + tran giam, chi viec hien
-  const setVoucher = (
-    code: string,
-    discount: number,
-    shopName?: string
-  ) => {
+  const setVoucher = (code: string, discount: number, shopName?: string) => {
     markVoucherTouched()
     setAppliedCoupon(code)
     setCouponInput(code)
@@ -574,7 +634,11 @@ const Checkout = () => {
     if (!best) return
     setAppliedCoupon(best.code)
     setCouponInput(best.code)
-    setCouponResult({ discount: best.discount, finalAmount: 0, shopName: best.shop?.name })
+    setCouponResult({
+      discount: best.discount,
+      finalAmount: 0,
+      shopName: best.shop?.name
+    })
   }, [voucherQuote.data, quoteKey])
 
   const handleApplyCoupon = () => {
@@ -620,13 +684,17 @@ const Checkout = () => {
   // lai, tranh nguoi mua bam dat lan nua thanh don thu hai.
   if (momoOrderMeta && !showQRModal) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="bg-white shadow rounded-lg p-8 text-center space-y-4 max-w-md">
-          <p className="text-lg font-semibold text-gray-900">Order {momoOrderMeta.orderNumber} created</p>
-          <p className="text-sm text-gray-600">It is waiting for your MoMo payment.</p>
+      <div className="min-h-[65vh] bg-paper flex items-center justify-center p-4">
+        <div className="bg-white ring-1 ring-gray-200/80 rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
+          <p className="text-lg font-bold text-ink">
+            Order {momoOrderMeta.orderNumber} created
+          </p>
+          <p className="text-sm text-gray-600">
+            It is waiting for your MoMo payment.
+          </p>
           <button
             onClick={handleConfirmPayment}
-            className="px-5 py-3 bg-blue-600 text-white rounded-lg"
+            className="btn-primary"
           >
             View order status
           </button>
@@ -637,15 +705,21 @@ const Checkout = () => {
 
   // For MoMo: we may create an order and clear the cart before we redirect to MoMo.
   // Avoid showing "Your cart is empty" while we're in the middle of creating MoMo payment.
-  if (!items.length && !processing && !showQRModal && !momoOrderMeta && !qrData) {
+  if (
+    !items.length &&
+    !processing &&
+    !showQRModal &&
+    !momoOrderMeta &&
+    !qrData
+  ) {
     const nothingSelected = available.length > 0
     // Gio con dong nhung deu khong mua duoc (an/het bien the): dua ve gio de go bo
     const onlyUnavailable = !available.length && (cart?.items?.length ?? 0) > 0
     const toCart = nothingSelected || onlyUnavailable
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="bg-white shadow rounded-lg p-8 text-center space-y-4">
-          <p className="text-lg text-gray-600">
+      <div className="min-h-[65vh] bg-paper flex items-center justify-center p-4">
+        <div className="bg-white ring-1 ring-gray-200/80 rounded-3xl p-8 text-center space-y-4 max-w-md w-full">
+          <p className="text-lg font-semibold text-ink">
             {nothingSelected
               ? 'No items selected for checkout'
               : onlyUnavailable
@@ -654,7 +728,7 @@ const Checkout = () => {
           </p>
           <button
             onClick={() => navigate(toCart ? '/cart' : '/collection/all')}
-            className="px-5 py-3 bg-blue-600 text-white rounded-lg"
+            className="btn-primary"
           >
             {toCart ? 'Back to cart' : 'Continue shopping'}
           </button>
@@ -664,63 +738,46 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28 lg:pb-12 overflow-x-hidden">
-      <div className="bg-white border-b">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
-          <div className="flex items-center justify-center gap-3 sm:gap-16">
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                <CartIcon />
-              </div>
-              <span className="text-sm font-medium text-blue-600 mt-2">
-                Cart
-              </span>
-            </div>
-            <div className="w-8 sm:w-16 h-0.5 bg-gray-300" />
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                <Truck className="w-6 h-6" />
-              </div>
-              <span className="text-sm font-medium text-blue-600 mt-2">
-                Checkout
-              </span>
-            </div>
-            <div className="w-8 sm:w-16 h-0.5 bg-gray-300" />
-            <div className="flex flex-col items-center">
-              <div className="w-12 h-12 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center">
-                <CreditCard className="w-6 h-6" />
-              </div>
-              <span className="text-sm font-medium text-gray-500 mt-2">
-                Payment
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="min-h-screen bg-paper pb-28 lg:pb-12 overflow-x-hidden">
+      <CheckoutStepper current={2} />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 sm:gap-8">
         <div className="space-y-6 min-w-0">
           {pickerOpen && (
-            <AddressPickerModal selectedId={addressId} onPick={applyAddress} onClose={() => setPickerOpen(false)} />
+            <AddressPickerModal
+              selectedId={addressId}
+              onPick={applyAddress}
+              onClose={() => setPickerOpen(false)}
+            />
           )}
           {!showManualAddress && (
-            <div className="bg-white rounded-lg shadow p-6" data-testid="deliver-to">
+            <div
+              className="bg-white rounded-lg shadow p-6"
+              data-testid="deliver-to"
+            >
               <div className="flex items-center justify-between gap-3 mb-3">
                 <h2 className="text-lg font-semibold flex items-center gap-2">
                   <MapPin className="w-5 h-5 text-blue-600" /> Deliver to
                 </h2>
                 <div className="flex gap-3 text-sm shrink-0">
-                  <button onClick={() => setEditingAddress(true)} className="text-gray-600 hover:underline">
+                  <button
+                    onClick={() => setEditingAddress(true)}
+                    className="text-gray-600 hover:underline"
+                  >
                     Edit
                   </button>
-                  <button onClick={() => setPickerOpen(true)} className="font-medium text-blue-600 hover:underline">
+                  <button
+                    onClick={() => setPickerOpen(true)}
+                    className="font-medium text-blue-600 hover:underline"
+                  >
                     Change
                   </button>
                 </div>
               </div>
               <div className="min-w-0">
                 <div className="font-medium text-gray-900 break-words">
-                  {name} <span className="text-gray-400">|</span> <span className="text-gray-600 font-normal">{phone}</span>
+                  {name} <span className="text-gray-400">|</span>{' '}
+                  <span className="text-gray-600 font-normal">{phone}</span>
                 </div>
                 <p className="text-sm text-gray-600 mt-1 break-words">
                   {formatAddress({ street: address, ward, district, province })}
@@ -728,81 +785,92 @@ const Checkout = () => {
               </div>
             </div>
           )}
-          {showManualAddress && (<>
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <User className="w-5 h-5" /> Contact
-            </h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              <CheckoutField label="Receiver name">
-                <input
-                  className={fieldCls}
-                  placeholder="Full name"
-                  autoComplete="name"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                />
-              </CheckoutField>
-              <CheckoutField label="Phone number">
-                <input
-                  type="tel"
-                  className={fieldCls}
-                  placeholder="Phone number"
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                />
-              </CheckoutField>
-            </div>
-          </div>
+          {showManualAddress && (
+            <>
+              <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+                <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+                  <User className="w-5 h-5 text-brand-700" /> Contact
+                </h2>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <CheckoutField label="Receiver name">
+                    <input
+                      className={fieldCls}
+                      placeholder="Full name"
+                      autoComplete="name"
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                    />
+                  </CheckoutField>
+                  <CheckoutField label="Phone number">
+                    <input
+                      type="tel"
+                      className={fieldCls}
+                      placeholder="Phone number"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={e => setPhone(e.target.value)}
+                    />
+                  </CheckoutField>
+                </div>
+              </div>
 
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <Home className="w-5 h-5" /> Shipping address
-            </h2>
-            <div className="grid gap-4 md:grid-cols-3 mb-4">
-              <CheckoutField label="Province / City">
-                <input className={fieldCls} placeholder="Province / City" list="checkout-vn-provinces" value={province} onChange={e => setProvince(e.target.value)} />
-                <datalist id="checkout-vn-provinces">
-                  {VN_PROVINCES.map(p => <option key={p} value={p} />)}
-                </datalist>
-              </CheckoutField>
-              <CheckoutField label="District">
-                <input className={fieldCls} placeholder="District" value={district} onChange={e => setDistrict(e.target.value)} />
-              </CheckoutField>
-              <CheckoutField label="Ward">
-                <input className={fieldCls} placeholder="Ward" value={ward} onChange={e => setWard(e.target.value)} />
-              </CheckoutField>
-            </div>
-            <CheckoutField label="Street address">
-              <textarea
-                className={`${fieldCls} min-h-[96px]`}
-                placeholder="Street, city, district..."
-                autoComplete="street-address"
-                value={address}
-                onChange={e => setAddress(e.target.value)}
-              />
-            </CheckoutField>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              {!addressId && (
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={saveAddress}
-                  onChange={e => setSaveAddress(e.target.checked)}
-                  className="h-4 w-4"
-                />
-                Save this address to my address book
-              </label>
-              )}
-              {savedAddresses.length > 0 && (
-                <button onClick={() => setPickerOpen(true)} className="text-sm font-medium text-blue-600 hover:underline">
-                  Choose a saved address
-                </button>
-              )}
-            </div>
-          </div>
-          </>)}
+              <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+                <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+                  <Home className="w-5 h-5 text-brand-700" /> Shipping address
+                </h2>
+                {/* Sau sap nhap 2025 chi con 2 cap: chon tinh roi phuong/xa tu danh muc */}
+                <div className="grid gap-4 md:grid-cols-2 mb-4">
+                  <AdminUnitPicker
+                    idPrefix="checkout-address"
+                    value={admin}
+                    onChange={(v, source) => {
+                      setAdmin(v)
+                      // Tu chon lai theo danh muc moi thi bo quan/huyen cu
+                      if (source === 'user') setDistrict('')
+                    }}
+                    error={addressTouched ? adminErrors : undefined}
+                    inputClassName={err => (err ? `${fieldCls} border-red-400` : fieldCls)}
+                    renderField={({ label, error, children }) => (
+                      <CheckoutField label={label}>
+                        {children}
+                        {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
+                      </CheckoutField>
+                    )}
+                  />
+                </div>
+                <CheckoutField label="Street address">
+                  <textarea
+                    className={`${fieldCls} min-h-[96px]`}
+                    placeholder="Street, city, district..."
+                    autoComplete="street-address"
+                    value={address}
+                    onChange={e => setAddress(e.target.value)}
+                  />
+                </CheckoutField>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  {!addressId && (
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={saveAddress}
+                        onChange={e => setSaveAddress(e.target.checked)}
+                        className="h-4 w-4"
+                      />
+                      Save this address to my address book
+                    </label>
+                  )}
+                  {savedAddresses.length > 0 && (
+                    <button
+                      onClick={() => setPickerOpen(true)}
+                      className="text-sm font-medium text-blue-600 hover:underline"
+                    >
+                      Choose a saved address
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
 
           {needPhoneVerify && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2">
@@ -814,13 +882,13 @@ const Checkout = () => {
             </div>
           )}
 
-          <div className="bg-white rounded-lg shadow p-6">
-            <label className="flex items-center gap-2 font-semibold cursor-pointer">
+          <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+            <label className="flex items-center gap-2.5 font-semibold text-ink cursor-pointer">
               <input
                 type="checkbox"
                 checked={wantInvoice}
                 onChange={e => setWantInvoice(e.target.checked)}
-                className="h-4 w-4"
+                className="h-4 w-4 accent-brand-600"
               />
               Request company VAT invoice
             </label>
@@ -848,48 +916,70 @@ const Checkout = () => {
             )}
           </div>
 
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <CreditCard className="w-5 h-5" /> Payment method
+          <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-6">
+            <h2 className="text-lg font-bold text-ink mb-4 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-brand-700" /> Payment method
             </h2>
             <div className="space-y-3">
-              <label className="border rounded-lg p-4 flex items-center gap-3 cursor-pointer hover:border-blue-200">
+              <label
+                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                  paymentMethod === 'cod'
+                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                    : 'border border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   value="cod"
                   checked={paymentMethod === 'cod'}
                   onChange={() => setPaymentMethod('cod')}
-                  className="h-4 w-4"
+                  className="mt-1 h-4 w-4 accent-ink"
                 />
-                <div>
-                  <p className="font-semibold flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-green-600" />
-                    Pay on delivery (COD)
-                  </p>
-                  <p className="text-sm text-gray-500">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-brand-600" />
+                      Pay on delivery (COD)
+                    </p>
+                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
+                      Popular
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">
                     Pay with cash when your order is delivered.
                   </p>
                 </div>
               </label>
 
-              <label className="border rounded-lg p-4 flex items-center gap-3 cursor-pointer hover:border-blue-200">
+              <label
+                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                  paymentMethod === 'online'
+                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                    : 'border border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
                 <input
                   type="radio"
                   name="payment"
                   value="online"
                   checked={paymentMethod === 'online'}
                   onChange={() => setPaymentMethod('online')}
-                  className="h-4 w-4"
+                  className="mt-1 h-4 w-4 accent-ink"
                 />
-                <div>
-                  <p className="font-semibold flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-blue-600" />
-                    MoMo Wallet (QR)
-                  </p>
-                  <p className="text-sm text-gray-500">
-                    Pay through the MoMo sandbox. Unpaid orders are held for
-                    30 minutes, then cancelled automatically.
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <QrCode className="w-4 h-4 text-[#a50064]" />
+                      MoMo Wallet (QR)
+                    </p>
+                    <span className="rounded-full bg-[#a50064] px-2 py-0.5 text-[11px] font-semibold text-white">
+                      MoMo
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">
+                    Pay through the MoMo sandbox. Unpaid orders are held for 30
+                    minutes, then cancelled automatically.
                   </p>
                 </div>
               </label>
@@ -897,7 +987,7 @@ const Checkout = () => {
               <button
                 onClick={handlePay}
                 disabled={processing}
-                className="w-full mt-2 px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center justify-center gap-2"
+                className="btn-primary w-full mt-3 py-3.5 text-base"
               >
                 {processing ? (
                   <>
@@ -914,8 +1004,8 @@ const Checkout = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow p-4 sm:p-6 h-fit min-w-0">
-          <h3 className="text-lg font-semibold mb-4">Order summary</h3>
+        <div className="bg-white rounded-3xl ring-1 ring-gray-200/70 p-5 sm:p-6 h-fit min-w-0 lg:sticky lg:top-24">
+          <h3 className="text-lg font-bold text-ink mb-4">Order summary</h3>
           {shopGroups.length > 1 && (
             <p className="text-xs text-gray-500 mb-3">
               Items from {shopGroups.length} shops — your checkout will create
@@ -933,10 +1023,7 @@ const Checkout = () => {
                   {group.items.map(item => (
                     <div key={item.id} className="flex gap-3">
                       <img
-                        src={
-                          item.image_url ||
-                          PLACEHOLDER_IMAGE
-                        }
+                        src={item.image_url || PLACEHOLDER_IMAGE}
                         alt={item.name}
                         className="h-14 w-14 object-contain bg-gray-50 rounded"
                       />
@@ -952,7 +1039,7 @@ const Checkout = () => {
                         </p>
                       </div>
                       <div className="text-sm font-semibold">
-                        {formatUsd(item.final_price * item.quantity)}
+                        {formatPrice(item.final_price * item.quantity)}
                       </div>
                     </div>
                   ))}
@@ -961,7 +1048,7 @@ const Checkout = () => {
                     <span
                       className={group.freeShipping ? 'text-green-600' : ''}
                     >
-                      {group.freeShipping ? 'Free' : formatUsd(group.shipping)}
+                      {group.freeShipping ? 'Free' : formatPrice(group.shipping)}
                     </span>
                   </div>
                 </div>
@@ -974,20 +1061,20 @@ const Checkout = () => {
                 value={couponInput}
                 onChange={e => setCouponInput(e.target.value)}
                 placeholder="Enter voucher code"
-                className="flex-1 min-w-0 border rounded px-3 py-2 text-sm"
+                className="flex-1 min-w-0 rounded-full border border-gray-200 px-3.5 py-2 text-sm focus:border-ink focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleApplyCoupon}
                 disabled={couponLoading}
-                className="px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
               >
                 Apply
               </button>
               <button
                 type="button"
                 onClick={() => setShowVoucherModal(true)}
-                className="w-full px-3 py-2 text-sm border border-blue-200 text-blue-700 rounded hover:bg-blue-50"
+                className="w-full rounded-full border border-gray-200 bg-paper/70 px-4 py-2 text-xs font-semibold text-ink hover:border-ink"
               >
                 Vouchers
               </button>
@@ -998,7 +1085,7 @@ const Checkout = () => {
                 Applied: <span className="font-medium">{appliedCoupon}</span>
                 {couponResult && (
                   <span className="text-xs text-gray-600">
-                    (-{formatUsd(couponResult.discount)})
+                    (-{formatPrice(couponResult.discount)})
                   </span>
                 )}
                 <button
@@ -1017,12 +1104,12 @@ const Checkout = () => {
           <div className="border-t mt-4 pt-4 space-y-2 text-sm text-gray-600">
             <div className="flex justify-between">
               <span>Subtotal</span>
-              <span>{formatUsd(totals.subtotal)}</span>
+              <span>{formatPrice(totals.subtotal)}</span>
             </div>
             {totals.discount > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>Discount</span>
-                <span>-{formatUsd(totals.discount)}</span>
+                <span>-{formatPrice(totals.discount)}</span>
               </div>
             )}
             {tierDiscountRate > 0 && (
@@ -1030,7 +1117,7 @@ const Checkout = () => {
                 <span>
                   Tier discount ({Math.round(tierDiscountRate * 100)}%)
                 </span>
-                <span>-{formatUsd(tierDiscountAmount)}</span>
+                <span>-{formatPrice(tierDiscountAmount)}</span>
               </div>
             )}
             {couponResult && couponResult.discount > 0 && (
@@ -1039,7 +1126,7 @@ const Checkout = () => {
                   Voucher
                   {couponResult.shopName ? ` (${couponResult.shopName})` : ''}
                 </span>
-                <span>-{formatUsd(couponResult.discount)}</span>
+                <span>-{formatPrice(couponResult.discount)}</span>
               </div>
             )}
             <div className="flex justify-between">
@@ -1051,7 +1138,7 @@ const Checkout = () => {
               >
                 {totals.isFreeShipping
                   ? 'Free!'
-                  : formatUsd(totals.shipmentCost)}
+                  : formatPrice(totals.shipmentCost)}
               </span>
             </div>
             {totals.isFreeShipping && (
@@ -1062,23 +1149,25 @@ const Checkout = () => {
             )}
             <div className="flex justify-between font-semibold text-gray-900 pt-2 border-t">
               <span>Total</span>
-              <span>{formatUsd(displayTotal)}</span>
+              <span>{formatPrice(displayTotal)}</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* Mobile: thanh dat hang dinh day */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-4 py-3 flex items-center gap-3 shadow-[0_-6px_20px_rgba(23,24,27,0.08)]">
         <div className="min-w-0">
           <p className="text-xs text-gray-500">Total</p>
-          <p className="text-lg font-bold text-rose-600 leading-tight">{formatUsd(displayTotal)}</p>
+          <p className="price text-lg font-extrabold text-ink leading-tight">
+            {formatPrice(displayTotal)}
+          </p>
         </div>
         <button
           type="button"
           onClick={handlePay}
           disabled={processing}
-          className="ml-auto h-11 px-6 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-60 flex items-center justify-center gap-2"
+          className="btn-primary ml-auto h-11 px-6"
         >
           {processing ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -1107,9 +1196,7 @@ const Checkout = () => {
                 <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-4">
                   <QrCode className="w-8 h-8 text-blue-600" />
                 </div>
-                <h2 className="text-2xl font-bold mb-2">
-                  MoMo Payment
-                </h2>
+                <h2 className="text-2xl font-bold mb-2">MoMo Payment</h2>
                 <p className="text-gray-600">
                   Scan QR using MoMo app or open payment link
                 </p>
@@ -1137,7 +1224,7 @@ const Checkout = () => {
                       Total Amount
                     </p>
                     <p className="text-2xl font-bold text-blue-700">
-                      {formatUsd(qrData.amount)}
+                      {formatPrice(qrData.amount)}
                     </p>
                   </div>
 
@@ -1152,7 +1239,9 @@ const Checkout = () => {
                         </p>
                         <button
                           onClick={() =>
-                            handleCopyAccount(qrData.payUrl || qrData.deeplink || '')
+                            handleCopyAccount(
+                              qrData.payUrl || qrData.deeplink || ''
+                            )
                           }
                           className="flex-shrink-0 p-2 hover:bg-gray-200 rounded-lg transition"
                           title="Copy payment link"
@@ -1161,7 +1250,12 @@ const Checkout = () => {
                         </button>
                       </div>
                       <button
-                        onClick={() => window.open(qrData.payUrl || qrData.deeplink, '_blank')}
+                        onClick={() =>
+                          window.open(
+                            qrData.payUrl || qrData.deeplink,
+                            '_blank'
+                          )
+                        }
                         className="mt-3 w-full px-3 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700"
                       >
                         Open MoMo Payment
@@ -1270,30 +1364,5 @@ const Checkout = () => {
     </div>
   )
 }
-
-const CartIcon = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    className="h-6 w-6"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-  >
-    <path
-      d="M6 6h15l-1.5 9h-11z"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="9" cy="19" r="1" />
-    <circle cx="18" cy="19" r="1" />
-    <path
-      d="M6 6L4 3H2"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
 
 export default Checkout

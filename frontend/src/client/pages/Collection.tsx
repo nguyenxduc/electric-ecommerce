@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import CategoryNav from '../components/collection/CategoryNav'
-import FilterTagsBar from '../components/collection/FilterTagsBar'
 import SidebarFilters from '../components/collection/SidebarFilters'
 import SortDropdown from '../components/collection/SortDropdown'
 import ProductGrid from '../components/collection/ProductGrid'
@@ -19,10 +18,12 @@ import { COLLECTION_PAGE_SIZE } from '../services/productService'
 import { shouldShowPagination } from '../utils/normalizeProductList'
 import {
   MAX_COMPARE_PRODUCTS,
-  MIN_COMPARE_PRODUCTS,
+  MIN_COMPARE_PRODUCTS
 } from '../constants/compare'
 
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
+import { SlidersHorizontal, X } from 'lucide-react'
+import ProductImage from '../components/products/ProductImage'
 
 // Dynamic filter type - key is the filter key from API, value is array of selected values
 export type DynamicFilters = {
@@ -36,10 +37,30 @@ const Collection = () => {
   const { collection } = useParams<{ collection: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  // Get category data by slug (if not 'all')
-  const { data: categoryData, isLoading: isCategoryLoading } =
-    useCategoryBySlug(collection || '')
-  const categoryId = categoryData?.id ? Number(categoryData.id) : undefined
+  // Danh sach category (da tai cho thanh CategoryNav) du de doi slug -> id ngay,
+  // khong phai cho /categories/slug. Truoc day trong luc cho, san pham roi ve
+  // 'all' va sidebar thanh skeleton: doi category lan dau thay nhay "All" roi
+  // moi ra dung category (lan sau co cache nen khong bi).
+  const { data: categoriesData } = useCategories()
+  const listCategory = useMemo(
+    () =>
+      collection && collection !== 'all'
+        ? categoriesData?.find(
+            c => c.slug === collection || String(c.id) === collection
+          )
+        : undefined,
+    [categoriesData, collection]
+  )
+
+  // Get category data by slug (if not 'all') - chi con la duong du phong
+  const { data: categoryData, isLoading: isCategoryBySlugLoading } =
+    useCategoryBySlug(listCategory ? '' : collection || '')
+  const categoryId = listCategory
+    ? Number(listCategory.id)
+    : categoryData?.id
+      ? Number(categoryData.id)
+      : undefined
+  const isCategoryLoading = !listCategory && isCategoryBySlugLoading
 
   // Determine the collection parameter for products API
   const collectionParam = useMemo(() => {
@@ -58,13 +79,14 @@ const Collection = () => {
     [searchParams]
   )
 
-  // Fetch categories and filters from API
-  const { data: categoriesData } = useCategories()
+  // Fetch filters from API
   // Only pass categoryId if we're not on "All" collection
   // This ensures global filters only show on "All" collection
-  const { data: filtersData, isLoading: isLoadingFilters } = useFilters(
-    collection === 'all' ? undefined : categoryId
-  )
+  const {
+    data: filtersData,
+    isLoading: isLoadingFilters,
+    isPlaceholderData: isFiltersStale
+  } = useFilters(collection === 'all' ? undefined : categoryId)
 
   // Map filter data from API to dynamic format
   const filterOptions = useMemo(() => {
@@ -189,10 +211,10 @@ const Collection = () => {
   }, [categoriesData])
 
   const sortOptions = [
-    { value: 'featured', label: 'featured' },
-    { value: 'price-asc', label: 'Price: ascending' },
-    { value: 'price-desc', label: 'Price: descending' },
-    { value: 'newest', label: 'New Arrivals' },
+    { value: 'featured', label: 'Featured' },
+    { value: 'price-asc', label: 'Price: low to high' },
+    { value: 'price-desc', label: 'Price: high to low' },
+    { value: 'newest', label: 'Newest' },
     { value: 'discount', label: 'Biggest discount' }
   ]
 
@@ -234,7 +256,11 @@ const Collection = () => {
     return match?.name ?? null
   }, [compareCategoryId, categoriesData])
 
-  const { data: allProducts, isLoading } = useCollectionProducts(
+  const {
+    data: allProducts,
+    isLoading,
+    isPlaceholderData: isCollectionStale
+  } = useCollectionProducts(
     productsFetchCategory,
     sortBy,
     filterString,
@@ -243,19 +269,20 @@ const Collection = () => {
     !!collectionParam // enable query only if collectionParam exists
   )
 
-  const { data: searchResults, isLoading: isSearching } = useSearchProducts(
-    searchQuery,
-    {
-      // "featured" khi tim kiem = xep theo do khop: khong gui sort de backend giu thu hang
-      sort: sortBy === 'featured' ? undefined : mappedSort,
-      page: currentPage,
-      limit: COLLECTION_PAGE_SIZE,
-      category_id:
-        compareIds.length > 0 && compareCategoryId != null
-          ? compareCategoryId
-          : categoryId
-    }
-  )
+  const {
+    data: searchResults,
+    isLoading: isSearching,
+    isPlaceholderData: isSearchStale
+  } = useSearchProducts(searchQuery, {
+    // "featured" khi tim kiem = xep theo do khop: khong gui sort de backend giu thu hang
+    sort: sortBy === 'featured' ? undefined : mappedSort,
+    page: currentPage,
+    limit: COLLECTION_PAGE_SIZE,
+    category_id:
+      compareIds.length > 0 && compareCategoryId != null
+        ? compareCategoryId
+        : categoryId
+  })
   // The products query is disabled (not "loading") while collectionParam is
   // null - the window right after switching category, before its slug
   // resolves to a category_id. Without folding that in, isLoading alone
@@ -297,7 +324,7 @@ const Collection = () => {
       return
     }
     const params = new URLSearchParams({
-      ids: compareIds.slice(0, MAX_COMPARE_PRODUCTS).join(','),
+      ids: compareIds.slice(0, MAX_COMPARE_PRODUCTS).join(',')
     })
     navigate(`/compare?${params.toString()}`)
   }
@@ -346,6 +373,47 @@ const Collection = () => {
       setProducts(source)
     }
   }, [allProducts, searchResults, searchQuery])
+
+  // Hieu ung khi ket qua moi hien ra. Huong: doi category -> theo vi tri chip
+  // (phai thi truot tu phai vao); chuyen trang -> trang sau tu phai; doi filter
+  // hay sort -> hien dan len. Lan dau vao trang: khong hieu ung luoi.
+  const gridKey = products?.products?.length
+    ? // Chi theo danh sach id: luc doi trang/category, luoi cu (placeholder) van
+      // hien voi trang moi; neu dua trang vao key thi hieu ung bi tinh luc do
+      products.products.map(p => p.id).join(',')
+    : ''
+  const categoryIndex = Math.max(
+    0,
+    categories.findIndex(
+      c =>
+        (c.id === 0 ? 'all' : ('slug' in c && c.slug) || String(c.id)) ===
+        (collection || 'all')
+    )
+  )
+  const gridMotionRef = useRef<{
+    key: string
+    cat: number
+    page: number
+    cls: string
+  } | null>(null)
+  if (gridKey && gridMotionRef.current?.key !== gridKey) {
+    const prev = gridMotionRef.current
+    let cls = ''
+    if (prev && prev.key) {
+      if (prev.cat !== categoryIndex)
+        cls = categoryIndex > prev.cat ? 'page-in-right' : 'page-in-left'
+      else if (prev.page !== currentPage)
+        cls = currentPage > prev.page ? 'page-in-right' : 'page-in-left'
+      else cls = 'page-in-up'
+    }
+    gridMotionRef.current = {
+      key: gridKey,
+      cat: categoryIndex,
+      page: currentPage,
+      cls
+    }
+  }
+  const gridMotion = gridMotionRef.current?.cls ?? ''
 
   // Scroll to top when page changes
   useEffect(() => {
@@ -429,51 +497,58 @@ const Collection = () => {
     setSearchParams(newParams)
   }
 
-  const removeTag = (tag: string) => {
-    const params = new URLSearchParams(searchParams)
+  // Dong mobile filter drawer bang phim Escape
+  useEffect(() => {
+    if (!showFilters) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowFilters(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [showFilters])
 
-    // Find and remove tag from all filter parameters
-    let found = false
-    params.forEach((value, key) => {
-      if (['page', 'sort', 'search'].includes(key)) return
-
-      const values = value.split(',').filter(v => v.trim())
-      if (values.includes(tag)) {
-        const newValues = values.filter(v => v !== tag)
-        if (newValues.length > 0) {
-          params.set(key, newValues.join(','))
-        } else {
-          params.delete(key)
-        }
-        found = true
-      }
+  // Danh sach chip bo loc dang chon de go nhanh tung cai
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; value: string }> = []
+    Object.entries(filters.selected).forEach(([key, values]) => {
+      const label =
+        filters.options[key]?.label ||
+        key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
+      values.forEach(value => chips.push({ key, label, value }))
     })
+    return chips
+  }, [filters.selected, filters.options])
 
-    if (found) {
-      // Reset to page 1 when removing filter
-      params.set('page', '1')
-      setSearchParams(params)
-    }
+  const handleClearSearch = () => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('search')
+    params.set('page', '1')
+    setSearchParams(params)
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-paper">
       {categories.length > 0 && <CategoryNav categories={categories} />}
-      <FilterTagsBar tags={selectedTags} onRemoveTag={removeTag} />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6 lg:gap-8">
+      <div className="section-wrap py-6 sm:py-8 flex flex-col lg:flex-row gap-6 lg:gap-8">
         {(isLoadingFilters || Object.keys(filters.options).length > 0) && (
           <>
-            {/* Mobile: bo loc thu gon sau nut, khong chiem cho cua luoi san pham */}
+            {/* Mobile: nut mo ngan keo bo loc */}
             <button
               type="button"
               onClick={() => setShowFilters(v => !v)}
               aria-expanded={showFilters}
-              className="lg:hidden self-start rounded-lg border px-4 py-2 text-sm font-medium"
+              className="lg:hidden self-start inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-ink ring-1 ring-gray-200 hover:ring-ink"
             >
-              {showFilters ? 'Hide filters' : `Filters${selectedTags.length ? ` (${selectedTags.length})` : ''}`}
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              {`Filters${selectedTags.length ? ` (${selectedTags.length})` : ''}`}
             </button>
-            <div className={showFilters ? 'block' : 'hidden lg:block'}>
+
+            {/* Desktop: sidebar bo loc tinh */}
+            <div
+              aria-busy={isFiltersStale}
+              className={`hidden lg:block transition-opacity duration-200 ${
+                isFiltersStale ? 'pointer-events-none opacity-50' : ''
+              }`}
+            >
               <SidebarFilters
                 filters={filters}
                 onFilterChange={handleFilterChange}
@@ -481,6 +556,53 @@ const Collection = () => {
                 isLoading={isLoadingFilters}
               />
             </div>
+
+            {/* Mobile: ngan keo bo loc truot tu canh trai */}
+            {showFilters && (
+              <div
+                className="fixed inset-0 z-[70] flex lg:hidden"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Product filters"
+              >
+                <div
+                  className="fixed inset-0 bg-ink/40 backdrop-blur-[2px]"
+                  onClick={() => setShowFilters(false)}
+                />
+                <div className="relative z-10 flex h-full w-[min(86vw,340px)] flex-col bg-paper shadow-2xl">
+                  <div className="flex items-center justify-end border-b border-gray-200/80 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowFilters(false)}
+                      aria-label="Close filters"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-white hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                    <SidebarFilters
+                      filters={filters}
+                      onFilterChange={handleFilterChange}
+                      onClearAll={handleClearAll}
+                      isLoading={isLoadingFilters}
+                    />
+                  </div>
+                  <div className="border-t border-gray-200/80 bg-white p-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowFilters(false)}
+                      className="btn-primary w-full"
+                    >
+                      Show results
+                      {products?.pagination?.total_count != null
+                        ? ` (${products.pagination.total_count})`
+                        : ''}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -491,44 +613,65 @@ const Collection = () => {
               : ''
           }`}
         >
-          <div className="flex justify-between flex-col gap-3 mb-6 lg:flex-row lg:items-center">
-            <SortDropdown
-              options={sortOptions}
-              selected={sortBy}
-              onSelect={setSortBy}
-            />
-            {compareIds.length > 0 && (
-              <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 shadow-sm">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <span className="font-semibold">
-                      {compareIds.length}/{MAX_COMPARE_PRODUCTS}
-                    </span>{' '}
-                    products selected (min {MIN_COMPARE_PRODUCTS}).
-                    <p className="mt-1 text-xs text-blue-800">
-                      {compareCategoryName
-                        ? `Showing ${compareCategoryName} only — same category, max ${MAX_COMPARE_PRODUCTS} items.`
-                        : `Same category only · up to ${MAX_COMPARE_PRODUCTS} products.`}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleClearCompare}
-                      className="rounded-full border border-blue-200 bg-white px-4 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
-                    >
-                      Clear
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCompareNow}
-                      disabled={compareIds.length < MIN_COMPARE_PRODUCTS}
-                      className="rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition disabled:opacity-50 disabled:cursor-not-allowed hover:bg-blue-700"
-                    >
-                      Compare now
-                    </button>
-                  </div>
-                </div>
+          <div className="mb-6 flex flex-col gap-3">
+            {/* Hang cong cu: so ket qua ben trai, Sort by ben phai */}
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm text-gray-600 price">
+                {products &&
+                  products.products.length > 0 &&
+                  (products.pagination
+                    ? `Showing ${
+                        (products.pagination.current_page - 1) *
+                          products.pagination.per_page +
+                        1
+                      }–${Math.min(
+                        products.pagination.current_page *
+                          products.pagination.per_page,
+                        products.pagination.total_count
+                      )} of ${products.pagination.total_count} products`
+                    : `${products.products.length} products`)}
+              </p>
+              <SortDropdown
+                options={sortOptions}
+                selected={sortBy}
+                onSelect={setSortBy}
+              />
+            </div>
+
+            {/* Cac chip bo loc / tu khoa tim kiem dang ap dung */}
+            {(searchQuery || activeFilterChips.length > 0) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-ink ring-1 ring-gray-200 hover:ring-ink"
+                  >
+                    <span>Search: &ldquo;{searchQuery}&rdquo;</span>
+                    <X className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                  </button>
+                )}
+                {activeFilterChips.map(chip => (
+                  <button
+                    key={`${chip.key}:${chip.value}`}
+                    type="button"
+                    onClick={() => handleFilterChange(chip.key, chip.value)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-ink ring-1 ring-gray-200 hover:ring-ink"
+                  >
+                    <span className="text-gray-500">{chip.label}:</span>
+                    <span>{chip.value}</span>
+                    <X className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                  </button>
+                ))}
+                {activeFilterChips.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="px-2 py-1 text-xs font-semibold text-gray-600 underline-offset-4 hover:text-ink hover:underline"
+                  >
+                    Clear all
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -536,15 +679,23 @@ const Collection = () => {
           {(searchQuery ? isSearching : isCollectionLoading) && (
             <div className="space-y-4">
               <SectionSkeleton />
-              <ProductGridSkeleton count={9} />
+              <ProductGridSkeleton count={12} />
             </div>
           )}
 
           {!(searchQuery ? isSearching : isCollectionLoading) && products && (
-            <>
+            // Dang tai ket qua moi: lam mo luoi cu thay vi doi sang skeleton
+            <div
+              aria-busy={searchQuery ? isSearchStale : isCollectionStale}
+              className={`transition-opacity duration-200 ${
+                (searchQuery ? isSearchStale : isCollectionStale)
+                  ? 'pointer-events-none opacity-50'
+                  : ''
+              }`}
+            >
               {products.products.length === 0 ? (
-                <div className="py-12 text-center text-gray-500">
-                  <p className="text-base font-medium text-gray-800">
+                <div className="rounded-3xl bg-white ring-1 ring-gray-200/70 px-6 py-14 text-center text-gray-500">
+                  <p className="text-base font-semibold text-ink">
                     {searchQuery
                       ? `No products found for "${searchQuery}"`
                       : 'No products found'}
@@ -554,17 +705,17 @@ const Collection = () => {
                       ? 'Check the spelling, try a shorter or more general keyword, or remove some filters.'
                       : 'Try removing some filters.'}
                   </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-3">
+                  <div className="mt-5 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
                       onClick={() => setSearchParams(new URLSearchParams())}
-                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                      className="btn-secondary"
                     >
                       Clear search &amp; filters
                     </button>
                     <Link
                       to="/collection/all?sort=popular"
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                      className="btn-primary"
                     >
                       Browse popular products
                     </Link>
@@ -572,29 +723,18 @@ const Collection = () => {
                 </div>
               ) : (
                 <>
-                  <div className="mb-4 text-sm text-gray-600">
-                    Showing{' '}
-                    {products.pagination
-                      ? `${
-                          (products.pagination.current_page - 1) *
-                            products.pagination.per_page +
-                          1
-                        }-${Math.min(
-                          products.pagination.current_page *
-                            products.pagination.per_page,
-                          products.pagination.total_count
-                        )} of ${products.pagination.total_count} products`
-                      : `${products.products.length} products`}
+                  <div key={gridKey} className={gridMotion}>
+                    <ProductGrid
+                      products={products.products}
+                      selectedCompareProducts={compareProducts}
+                      onCompareToggle={handleToggleCompare}
+                      className={gridMotion ? 'stagger-in' : ''}
+                    />
                   </div>
-                  <ProductGrid
-                    products={products.products}
-                    selectedCompareProducts={compareProducts}
-                    onCompareToggle={handleToggleCompare}
-                  />
 
                   {products.pagination &&
                     shouldShowPagination(products.pagination) && (
-                      <div className="mt-8 border-t border-gray-200 pt-6">
+                      <div className="mt-8 border-t border-gray-200/80 pt-6">
                         <Pagination
                           currentPage={currentPage}
                           totalPages={products.pagination.total_pages}
@@ -606,10 +746,77 @@ const Collection = () => {
                     )}
                 </>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
+
+      {/* Thanh Compare dock noi o day man hinh: khong can cuon len dau trang de bam Compare */}
+      {compareIds.length > 0 && (
+        <div
+          role="region"
+          aria-label="Compare selection"
+          className="fixed bottom-4 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-40 sm:w-[min(92vw,720px)] rounded-2xl bg-ink px-4 py-3 text-white shadow-[0_20px_50px_-16px_rgb(23_24_27/0.55)] ring-1 ring-white/15"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs text-white/75">
+                <span className="font-semibold text-white price">
+                  {compareIds.length}/{MAX_COMPARE_PRODUCTS} selected
+                </span>
+                <span>·</span>
+                <span className="truncate">
+                  {compareCategoryName
+                    ? `${compareCategoryName} (min ${MIN_COMPARE_PRODUCTS})`
+                    : `Same category · min ${MIN_COMPARE_PRODUCTS}`}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-0.5">
+                {compareProducts.map(item => (
+                  <span
+                    key={item.id}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 py-1 pl-1.5 pr-2 text-xs text-white"
+                  >
+                    {item.img?.[0] && (
+                      <ProductImage
+                        src={item.img[0]}
+                        alt=""
+                        className="h-5 w-5 rounded-full bg-white object-contain p-0.5"
+                      />
+                    )}
+                    <span className="max-w-[120px] truncate">{item.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCompare(item)}
+                      aria-label={`Remove ${item.name} from comparison`}
+                      className="rounded-full p-0.5 text-white/70 hover:bg-white/15 hover:text-white"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearCompare}
+                className="rounded-full border border-white/25 px-3.5 py-2 text-xs font-semibold text-white/90 hover:bg-white/10"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleCompareNow}
+                disabled={compareIds.length < MIN_COMPARE_PRODUCTS}
+                className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-paper disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Compare now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -7,12 +7,15 @@ export type Address = {
   province: string | null
   district: string | null
   ward: string | null
+  // Ma chuan danh muc 2 cap; null o dia chi cu chi co ten
+  province_code?: string | null
+  ward_code?: string | null
   street: string
   is_default: boolean
 }
 
 export type AddressInput = Pick<Address, 'name' | 'phone' | 'street'> &
-  Partial<Pick<Address, 'province' | 'district' | 'ward'>>
+  Partial<Pick<Address, 'province' | 'district' | 'ward' | 'province_code' | 'ward_code'>>
 
 type One = { success: boolean; data: Address }
 

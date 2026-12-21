@@ -117,6 +117,9 @@ test('printable html escapes user strings and has Vietnamese labels', async () =
   const html = await res.text()
   assert.ok(html.includes('HOA DON GIA TRI GIA TANG'))
   assert.ok(html.includes('Tong thanh toan'))
+  // Hoa don ghi VND: so nguyen co dau cham hang nghin, khong co phan le USD
+  assert.ok(html.includes('Don vi tien te: VND'))
+  assert.match(html, /<b>\d{1,3}(\.\d{3})+<\/b>/)
   assert.ok(!html.includes('<script>alert(1)'), 'raw script tag must not appear')
   assert.ok(html.includes('ACME &lt;script&gt;'))
 })

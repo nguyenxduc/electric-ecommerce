@@ -8,6 +8,10 @@ export const usdToGatewayVnd = (usdAmount) => {
   return Math.round(usd * USD_TO_VND_RATE);
 };
 
+/** Gia luu USD; chu hien cho nguoi dung (thong bao, dashboard, tro ly AI) bang VND. */
+export const toDisplayVnd = (usd) => Math.round(Number(usd || 0) * USD_TO_VND_RATE);
+export const formatVnd = (usd) => `₫${toDisplayVnd(usd).toLocaleString("vi-VN")}`;
+
 export const momoMinOrderUsd = () =>
   Math.ceil((MOMO_MIN_AMOUNT_VND / USD_TO_VND_RATE) * 100) / 100;
 
@@ -16,7 +20,7 @@ export const resolveGatewayVndAmount = (usdAmount) => {
   if (vnd < MOMO_MIN_AMOUNT_VND) {
     const minUsd = momoMinOrderUsd();
     const err = new Error(
-      `MoMo yêu cầu tối thiểu ${MOMO_MIN_AMOUNT_VND.toLocaleString("vi-VN")}₫ (khoảng $${minUsd} USD). Tổng đơn sau giảm giá quá thấp — vui lòng chọn COD hoặc thêm sản phẩm.`
+      `MoMo yêu cầu tối thiểu ${MOMO_MIN_AMOUNT_VND.toLocaleString("vi-VN")}₫. Tổng đơn sau giảm giá quá thấp — vui lòng chọn COD hoặc thêm sản phẩm.`
     );
     err.status = 400;
     err.code = "MOMO_MIN_AMOUNT";

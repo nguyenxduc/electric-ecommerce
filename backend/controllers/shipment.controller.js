@@ -9,7 +9,7 @@ import { getSettingNumber } from "../lib/settings.js";
 import { effectiveDiscount } from "../lib/productQuery.js";
 import { notifyAdmins } from "../lib/notify.js";
 import { upsertShipperFlag } from "../services/shipperFraud.service.js";
-import { quoteShippingForGroups } from "../services/shipping/index.js";
+import { normalizeShippingAddress, quoteShippingForGroups } from "../services/shipping/index.js";
 import { getProvider } from "../services/shipping/providers/index.js";
 import { mockMapStatus } from "../services/shipping/providers/mock.js";
 import {
@@ -57,14 +57,10 @@ export const quote = asyncHandler(async (req, res) => {
   for (const g of groups.values()) {
     g.weightGrams = g.items.reduce((s, i) => s + i.weightGrams, 0);
   }
-  let address = shipping_address;
-  if (typeof address === "string") {
-    try {
-      address = JSON.parse(address);
-    } catch {
-      // chuoi thuong: khong co tinh/huyen nen se dung phi co dinh
-    }
-  }
+  // Chuoi thuong (khong co tinh/huyen) giu nguyen -> phi co dinh; ma tinh/phuong sai -> 400
+  const normalized = normalizeShippingAddress(shipping_address);
+  if (!normalized.ok) throw bad(normalized.message);
+  const address = normalized.data;
   const [platformShippingFee, platformFreeThreshold] = await Promise.all([
     getSettingNumber("shipping_fee", 9.99),
     getSettingNumber("free_shipping_threshold", 199),

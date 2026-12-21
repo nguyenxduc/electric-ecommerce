@@ -14,15 +14,8 @@ const asBoolean = (value, fallback) => {
 const hasEmbeddingApiKey = () =>
   Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
 
-const setupSimilarity = async () => {
-  console.log("[startup] Ensuring pg_trgm similarity support.");
-  await prisma.$executeRaw`CREATE EXTENSION IF NOT EXISTS pg_trgm;`;
-  await prisma.$executeRaw`
-    CREATE INDEX IF NOT EXISTS idx_products_description_gin_trgm
-    ON products USING gin (description gin_trgm_ops);
-  `;
-};
-
+// Không chạy DDL ở đây: pg_trgm và index trigram nằm trong migration, api chạy bằng
+// role DB chỉ có quyền đọc/ghi dữ liệu (không phải owner bảng).
 const main = async () => {
   const [lock] = await prisma.$queryRaw`
     SELECT pg_try_advisory_lock(${STARTUP_TASKS_LOCK_ID}) AS acquired;
@@ -34,10 +27,6 @@ const main = async () => {
   }
 
   try {
-    if (asBoolean(process.env.AUTO_SETUP_SIMILARITY, true)) {
-      await setupSimilarity();
-    }
-
     if (!asBoolean(process.env.AUTO_EMBED_PRODUCTS, true)) {
       console.log("[startup] Product embedding disabled by AUTO_EMBED_PRODUCTS.");
       return;

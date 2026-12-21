@@ -1,9 +1,28 @@
 import { Link } from 'react-router-dom'
 import { usePublicSettings } from '../../hooks/useSettings'
 
-import { TbBrandMeta } from 'react-icons/tb'
-import { IoLogoInstagram } from 'react-icons/io'
-import { RiTwitterXLine } from 'react-icons/ri'
+type IconProps = { className?: string }
+
+const FacebookIcon = ({ className }: IconProps) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+  </svg>
+)
+
+const InstagramIcon = ({ className }: IconProps) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+  </svg>
+)
+
+const XIcon = ({ className }: IconProps) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M4 4l11.733 16h4.267l-11.733-16z" />
+    <path d="M4 20l6.768-6.768m2.46-2.46L20 4" />
+  </svg>
+)
 
 const COLUMNS = [
   {
@@ -38,9 +57,9 @@ const Footer = () => {
   const contacts = [settings.store_address, settings.store_phone, settings.store_email].filter(Boolean)
   // Chua cau hinh link mang xa hoi thi an icon, khong de link chet '#'
   const socials = [
-    { url: settings.facebook_url, label: 'Facebook', Icon: TbBrandMeta },
-    { url: settings.instagram_url, label: 'Instagram', Icon: IoLogoInstagram },
-    { url: settings.twitter_url, label: 'X (Twitter)', Icon: RiTwitterXLine }
+    { url: settings.facebook_url, label: 'Facebook', Icon: FacebookIcon },
+    { url: settings.instagram_url, label: 'Instagram', Icon: InstagramIcon },
+    { url: settings.twitter_url, label: 'X (Twitter)', Icon: XIcon }
   ].filter(s => !!s.url)
   const copyrightYear = settings.copyright_year || new Date().getFullYear()
 

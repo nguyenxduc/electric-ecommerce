@@ -1,8 +1,21 @@
-import { Star, Store as StoreIcon, Zap } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  GitCompareArrows,
+  Share2,
+  Star,
+  Store as StoreIcon,
+  X,
+  Zap
+} from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { toast } from 'sonner'
 import { PLACEHOLDER_IMAGE } from '../../utils/placeholderImage'
 import { Link } from 'react-router-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { trackBehavior } from '../../services/behaviorService'
+import { useCategories } from '../../hooks/useCategories'
 import Payment from './Payment'
 import TechnicalDetail from './TechnicalDetail'
 import ProductDescription from './ProductDescription'
@@ -27,10 +40,10 @@ interface ProductDetailProps {
   product: Product
 }
 
+// San pham tuong tu khong nam trong tab: luon hien thanh khoi rieng ben duoi
 const INFO_TABS = [
   { key: 'description', label: 'Description' },
   { key: 'technical', label: 'Technical details' },
-  { key: 'similar', label: 'Similar products' },
   { key: 'comment', label: 'Reviews' },
   { key: 'questions', label: 'Questions' }
 ] as const
@@ -53,12 +66,54 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
     null
   )
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const variants = product.variants ?? []
   const selectedVariant =
     variants.find(v => v.id === selectedVariantId) ?? null
   const visibleCount = expanded ? product.specs.length : 5
 
   const { data: similarProducts } = useSimilarProducts(Number(product.id), 6)
+  const { data: categories } = useCategories()
+  const category = useMemo(
+    () => categories?.find(c => Number(c.id) === Number(product.category_id)),
+    [categories, product.category_id]
+  )
+  const images = useMemo(
+    () => (product.img?.length ? product.img : [PLACEHOLDER_IMAGE]),
+    [product.img]
+  )
+  const activeImageIndex = Math.max(0, images.indexOf(mainImage))
+
+  useEffect(() => {
+    if (!lightboxOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false)
+      if (e.key === 'ArrowRight' && images.length > 1) {
+        setMainImage(images[(activeImageIndex + 1) % images.length])
+      }
+      if (e.key === 'ArrowLeft' && images.length > 1) {
+        setMainImage(
+          images[(activeImageIndex - 1 + images.length) % images.length]
+        )
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [lightboxOpen, images, activeImageIndex])
+
+  const handleShare = async () => {
+    const url = window.location.href
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.name, url })
+      } else {
+        await navigator.clipboard.writeText(url)
+        toast.success('Product link copied')
+      }
+    } catch {
+      // Nguoi dung huy chia se
+    }
+  }
 
   const colors = useMemo(
     () => getProductColors(product.available_colors, product.color),
@@ -144,15 +199,41 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
   }, [selectedInfo])
 
   return (
-    <div className="pt-6 sm:pt-10 pb-24 lg:pb-12">
+    <div className="pt-5 sm:pt-8 pb-24 lg:pb-16">
       <div className="section-wrap">
+        {/* Breadcrumb dieu huong */}
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-5 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-gray-500"
+        >
+          <Link to="/" className="hover:text-ink transition-colors">
+            Home
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+          <Link
+            to={category ? `/collection/${category.slug || category.id}` : '/collection/all'}
+            className="hover:text-ink transition-colors"
+          >
+            {category?.name || 'Products'}
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+          <span className="truncate max-w-[240px] sm:max-w-md font-medium text-ink">
+            {product.name}
+          </span>
+        </nav>
+
         <div>
           <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr_340px] gap-8 lg:gap-10">
             {/* Image Gallery */}
             <div className="lg:col-span-1 space-y-4">
-              {/* Anh chinh: vien xam nhat + bong mo. Ring ve ngoai (khong inset): lop
-                  animation ben trong co nen rieng se che mat ring inset. */}
-              <div className="relative aspect-square overflow-hidden rounded-3xl bg-[#f3f1ec] shadow-[0_24px_60px_-32px_rgb(23_24_27/0.35)] ring-1 ring-gray-200">
+              {/* Anh chinh: bam de phong to (lightbox). Vien xam nhat + bong mo; ring ve
+                  ngoai (khong inset): lop animation ben trong co nen rieng se che ring inset. */}
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Zoom product image"
+                className="group relative block w-full aspect-square cursor-zoom-in overflow-hidden rounded-3xl bg-[#f3f1ec] shadow-[0_24px_60px_-32px_rgb(23_24_27/0.35)] ring-1 ring-gray-200"
+              >
                 {/* Lop animation (transform/opacity) tao nhom ve rieng: mix-blend-multiply
                     cua anh chi hoa voi nen cua chinh lop nay. Thieu bg thi nen trang cua
                     anh san pham lo ra o anh lon (anh nho van hoa vao nen be). */}
@@ -160,10 +241,14 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
                   <ProductImage
                     src={mainImage}
                     alt={product.name}
-                    className="h-full w-full object-contain p-8 mix-blend-multiply"
+                    className="h-full w-full object-contain p-8 mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-[1.03]"
                   />
                 </div>
-              </div>
+                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-ink shadow-sm ring-1 ring-gray-200/80 opacity-85 group-hover:opacity-100">
+                  <Expand className="h-3.5 w-3.5" aria-hidden="true" />
+                  Zoom
+                </span>
+              </button>
               {product.img.length > 1 && (
                 // Chua padding 6px quanh dai anh nho: vien chon (ring-1 + offset-2 = 3px)
                 // nam ngoai o anh, overflow-x-auto tung cat mat mep tren va anh sat le
@@ -195,17 +280,39 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
                 <h1 className="text-3xl lg:text-[40px] leading-[1.1] font-extrabold tracking-tight text-ink mb-4">
                   {product.name}
                 </h1>
-                <div className="flex items-center gap-4 mb-6">
+                <div className="flex flex-wrap items-center gap-4 mb-5">
                   <div className="flex items-center gap-1.5">
                     <Star className="w-4 h-4 fill-amber-400 text-amber-400" aria-hidden="true" />
-                    <span className="font-semibold text-black">
+                    <span className="font-semibold text-ink price">
                       {product.rating
                         ? parseFloat(String(product.rating)).toFixed(1)
                         : '0.0'}
                     </span>
                   </div>
-                  <div className="text-gray-600">
-                    <span className="font-medium">{product.sold}</span> sold
+                  <div className="text-sm text-gray-600">
+                    <span className="font-medium text-ink price">{product.sold}</span> sold
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Link
+                      to={
+                        category
+                          ? `/collection/${category.slug || category.id}`
+                          : '/collection/all'
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-gray-200 hover:text-ink hover:ring-ink"
+                    >
+                      <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+                      Compare
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-gray-200 hover:text-ink hover:ring-ink"
+                      aria-label="Share product"
+                    >
+                      <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Share
+                    </button>
                   </div>
                 </div>
                 {product.shop && (
@@ -379,12 +486,6 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
             {selectedInfo === 'technical' && (
               <TechnicalDetail specs={product.specs_detail} />
             )}
-            {selectedInfo === 'similar' && (
-              <ListProduct
-                title="Similar Products"
-                products={similarProducts || null}
-              />
-            )}
             {selectedInfo === 'comment' && (
               <ReviewComponent productId={Number(product.id)} shopName={product.shop?.name} />
             )}
@@ -393,10 +494,88 @@ const ProductDetail = ({ product }: ProductDetailProps) => {
             )}
           </div>
         </div>
-        <div className="mt-8">
+
+        {/* San pham tuong tu luon hien ben duoi thay vi giau trong tab */}
+        {similarProducts && similarProducts.products.length > 0 && (
+          <ListProduct
+            title="Similar products"
+            sectionLabel="You might also like"
+            products={similarProducts}
+          />
+        )}
+
+        <div className="mt-10">
           <RecentlyViewed key={product.id} excludeId={Number(product.id)} />
         </div>
       </div>
+
+      {/* Lightbox xem anh toan man hinh */}
+      {lightboxOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${product.name} image gallery`}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/90 p-4 backdrop-blur-sm"
+            onClick={() => setLightboxOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close image preview"
+              className="fixed right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            {images.length > 1 && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation()
+                  setMainImage(
+                    images[(activeImageIndex - 1 + images.length) % images.length]
+                  )
+                }}
+                aria-label="Previous image"
+                className="fixed left-4 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+            )}
+
+            <div
+              className="relative flex max-h-[85vh] max-w-4xl flex-col items-center"
+              onClick={e => e.stopPropagation()}
+            >
+              <img
+                src={mainImage}
+                alt={product.name}
+                className="max-h-[78vh] w-auto rounded-2xl bg-white object-contain p-4"
+              />
+              {images.length > 1 && (
+                <p className="mt-3 text-xs font-medium text-white/80 price">
+                  {activeImageIndex + 1} / {images.length}
+                </p>
+              )}
+            </div>
+
+            {images.length > 1 && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation()
+                  setMainImage(images[(activeImageIndex + 1) % images.length])
+                }}
+                aria-label="Next image"
+                className="fixed right-4 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

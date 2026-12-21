@@ -1,0 +1,257 @@
+# Pipeline DevSecOps: cong chan (secret, SAST, SCA, cau hinh + workflow, test + DAST) -> build image ->
+# quet image -> (chi main) push GHCR, ky cosign keyless, dinh kem SBOM + SLSA provenance.
+# Promote sang cluster do repo ngx-platform tu keo (verify chu ky roi bump tag),
+# repo nay khong giu token ghi nao vao repo platform.
+#
+# Action pin theo commit SHA (tag co the bi ghi de). Image cong cu pin tag@digest, bump tay ca hai.
+name: DevSecOps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devsecops-${{ github.ref }}
+  # Khong huy run tren main: huy giua Push va Sign se de lai image chua ky tren GHCR.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Quet toan bo lich su git: secret da commit roi xoa van con trong history.
+      - run: >
+          docker run --rm -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --no-banner --redact --config /repo/.gitleaks.toml
+
+  sast:
+    name: SAST (semgrep)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Chi chan muc ERROR; ket qua day len tab Security.
+      - run: >
+          docker run --rm -v "$PWD:/src" -w /src
+          semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+          semgrep scan --config p/default --severity ERROR --metrics off --error
+          --exclude node_modules --exclude backend/tests
+          --sarif-output semgrep.sarif
+      - if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  sca:
+    name: Dependency scan (trivy fs)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Bao cao HIGH+CRITICAL len tab Security, nhung chi chan CRITICAL co ban va.
+      - run: |
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
+            --severity HIGH,CRITICAL --format sarif --output /src/trivy-fs.sarif /src
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 /src
+      - if: always() && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+  config:
+    name: Dockerfile + IaC lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          for f in backend/Dockerfile frontend/Dockerfile; do
+            echo "::group::hadolint $f"
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml" \
+              hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
+              hadolint -c /.config/hadolint.yaml - < "$f"
+            echo "::endgroup::"
+          done
+      - run: >
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config --quiet --skip-dirs "**/node_modules"
+          --severity HIGH,CRITICAL --exit-code 1 /src
+      # Bao mat chinh workflow (injection qua ${{ }}, quyen token, credential con lai sau checkout).
+      - name: Workflow audit (zizmor)
+        run: >
+          docker run --rm -v "$PWD:/src"
+          ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
+          --offline --min-severity medium /src/.github/workflows
+
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+
+  # DAST: OWASP ZAP quet thu dong + AJAX spider vao image prod chay sau proxy giong ingress
+  # (dast/compose.yml). Chan khi co canh bao muc High; Medium/Low chi bao cao (baseline thu dong,
+  # nhieu canh bao header). Job image can job nay: DAST do thi image khong duoc push/ky.
+  dast:
+    name: DAST (OWASP ZAP baseline)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+      COMPOSE: docker compose -f dast/compose.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start stack (prod images behind edge proxy)
+        run: |
+          DAST_JWT_SECRET="$(openssl rand -hex 32)"
+          export DAST_JWT_SECRET
+          $COMPOSE build
+          $COMPOSE up -d --wait db
+          $COMPOSE run --rm migrate
+          $COMPOSE up -d --wait --wait-timeout 300 api web edge
+      - name: ZAP baseline + AJAX spider
+        run: |
+          mkdir -p zap && chmod 777 zap
+          rc=0
+          docker run --rm --network dast_default -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://edge:8080 -j -I -J zap.json -r zap.html || rc=$?
+          # -I: canh bao khong lam fail buoc nay (gate o buoc sau); 3 = ZAP loi, khong co ket qua.
+          [ "$rc" -lt 3 ] || { echo "::error::ZAP loi (exit $rc)"; exit 1; }
+      - name: Gate on High risk
+        run: |
+          jq -r '.site[].alerts[] | "| \(.riskdesc) | \(.alert) | \(.count) |"' zap/zap.json | sort -r > rows.md
+          { echo "### ZAP baseline"; echo "| Risk | Alert | Count |"; echo "|---|---|---|"; cat rows.md; } >> "$GITHUB_STEP_SUMMARY"
+          high=$(jq '[.site[].alerts[] | select((.riskcode | tonumber) >= 3)] | length' zap/zap.json)
+          [ "$high" -eq 0 ] || { echo "::error::ZAP: $high canh bao muc High"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: zap/
+          if-no-files-found: ignore
+      # logs khong can secret that, chi can bien co gia tri de compose noi suy duoc.
+      - if: failure()
+        run: DAST_JWT_SECRET=unused $COMPOSE logs --no-color --tail 200
+
+  image:
+    name: Image ${{ matrix.name }}
+    # Gom ca dast: chu ky cosign = ban build da qua moi gate, nen Kyverno (chi verify chu ky) cung
+    # chan duoc image chua qua DAST, ke ca khi promote tay theo SHA.
+    needs: [secrets, sast, sca, config, test, dast]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push GHCR
+      id-token: write # cosign keyless (OIDC)
+      attestations: write # SLSA provenance
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            context: backend
+          - name: web
+            context: frontend
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag
+        # ,, = chu thuong: ten repo/owner co chu hoa (fork) lam tag OCI khong hop le.
+        run: echo "IMAGE=${IMAGE_PREFIX,,}-${{ matrix.name }}:${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Build vao docker local de quet; qua cong moi push (cache gha nen lan 2 nhanh).
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          load: true
+          pull: true # luon lay base image moi nhat (ban va bao mat)
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Scan image (chan CRITICAL co ban va)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY_IMAGE" \
+            image --quiet --severity HIGH,CRITICAL --format sarif --output /out/trivy-image.sarif "$IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
+      - if: always() && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.name }}
+      - name: SBOM (CycloneDX)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY_IMAGE" \
+            image --quiet --format cyclonedx --output /out/sbom.cdx.json "$IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.name }}
+          path: sbom.cdx.json
+
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Push DUNG image da quet (khong build lai: build lan 2 co the ra digest khac
+      # voi ban Trivy da quet va SBOM da mo ta).
+      - if: env.PUBLISH == 'true'
+        name: Push image da quet
+        run: |
+          docker push "$IMAGE"
+          echo "REF=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")" >> "$GITHUB_ENV"
+      - if: env.PUBLISH == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Ky theo digest (tag doi duoc, digest thi khong). Danh tinh ky = workflow nay tren main
+      # + commit SHA (trong chung chi); ngx-platform verify ca hai.
+      - if: env.PUBLISH == 'true'
+        name: Sign + attest SBOM
+        run: |
+          cosign sign --yes "$REF"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$REF"
+          echo "IMAGE_NAME=${REF%@*}" >> "$GITHUB_ENV"
+          echo "IMAGE_DIGEST=${REF#*@}" >> "$GITHUB_ENV"
+      # SLSA Build provenance (GitHub artifact attestation, ky Sigstore): ghi lai repo, commit,
+      # workflow va runner da build ra digest nay. ngx-platform verify truoc khi promote.
+      - if: env.PUBLISH == 'true'
+        name: Attest provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ env.IMAGE_DIGEST }}
+          push-to-registry: true

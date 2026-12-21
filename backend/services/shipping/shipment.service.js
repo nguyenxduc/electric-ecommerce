@@ -48,6 +48,8 @@ export const createShipmentForOrder = async (order, shop, actor = {}) => {
     district: shop.pickup_district,
     ward: shop.pickup_ward,
     address: shop.pickup_address,
+    province_code: shop.pickup_province_code,
+    ward_code: shop.pickup_ward_code,
   };
   const codVnd = order.payment_method === "cod" ? usdToVnd(order.total_amount) : 0;
   const provider = await getActiveProvider();

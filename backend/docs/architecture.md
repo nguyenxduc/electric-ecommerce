@@ -158,6 +158,16 @@ va `GET /coupons/shop/:slug` tra them co `claimed` cho nguoi dang xem. Nhap tay 
 cong khai o checkout van dung duoc ma khong can luu; luu chi de hien trong kho va
 de checkout tu chon voucher giam nhieu nhat trong kho.
 
+**Tien te.** DB, API, checkout, voucher, loyalty luu USD `Decimal(10,2)`. Nguoi
+dung chi thay VND, doi o bien theo `USD_TO_VND_RATE` (mac dinh 25000):
+- Hien thi frontend: `formatPrice` (`client/utils/formatMoney.ts`).
+- Form seller/admin (gia, giam gia, bien the, voucher, phi ship shop): nhap VND,
+  `usdToVnd` khi tai, `vndToUsd` khi luu. Gia lam tron toi boi so 250₫.
+- Backend: `formatVnd`/`toDisplayVnd` (`lib/gatewayAmount.js`) cho dashboard, thong
+  bao giam gia, loyalty, tro ly AI, hoa don HTML, CSV xuat don (`*_vnd`).
+- MoMo/VNPay: `usdToGatewayVnd`. Van don luu `*_vnd` that.
+Khong dinh dang tien bang `$`/`toFixed(2)` o cho moi.
+
 ---
 
 ## 2. Luong then chot: tach don khi thanh toan
@@ -314,6 +324,15 @@ Day la diem mau chot voi du lieu thuong mai dien tu: gia va ton kho doi lien
 tuc, trong khi vector nhung chi duoc sinh lai theo chu ky. Neu de mo hinh doc
 gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
 
+### Het gio cho chunk dau
+
+Gemini doi khi treo rat lau truoc chunk dau ma khong bao loi (2026-11-28: mot
+luot 97 s). `runModelTurn` trong `ai/agent.js` (duong stream) huy request bang
+`AbortController` neu chua co chunk nao sau `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh
+8000) va goi lai dung mot lan; chi goi lai khi chua phat token nao nen khong lap
+chu. Lan hai cung het gio thi nem loi, agent tra loi du phong nhu moi loi model
+khac. Xem `tests/59-first-chunk-timeout` (model gia, khong goi Gemini).
+
 ### Ba lop phong thu tiem lenh
 
 San da gian hang co mot be mat tan cong ma cua hang mot chu khong co: **mo ta
@@ -458,6 +477,9 @@ trang thai. `in_transit` dua don sang `shipped`. Van don da thu COD cho doi
 soat (`CodSettlement`); job `shipper-fraud-scan` dung chinh lich su su kien nay
 de phat hien giao gia va giu COD.
 
+Bao phi va tao van don GHN dung danh muc 2 cap (ma tinh/phuong cua nguoi mua
+va diem lay hang cua shop), xem muc 8 "Danh muc tinh/phuong 2 cap".
+
 ### Cong cu seller: xac nhan hang loat, xuat CSV, thu nhap
 
 | Endpoint | Viec |
@@ -527,6 +549,13 @@ Tung san pham con co co `is_active` (nguoi ban bat/tat qua
 `PATCH /products/:id/visibility`). `buyerVisibilityWhere` loc ca `is_active`
 voi nguoi khong phai admin; chu shop van thay hang an trong
 `GET /products/shop/mine` (`?status=live|hidden`) va `GET /products/:id`.
+
+`GET /products` (danh sach) gop cac request giong het dang chay cung luc qua
+`lib/singleFlight.js`: mot lan query + `JSON.stringify`, cac request con lai cho
+chung ket qua; xong la xoa, khong phai cache nen gia/ton kho van moi. Khoa gop la
+vai tro (admin / khong phai admin) + URL, vi `buyerVisibilityWhere` chi phan biet
+admin. Neu danh sach bat dau phu thuoc nguoi xem cu the (vd gia rieng tung user),
+phai dua user id vao khoa. Do tai 300 nguoi: p95 964 ms → ~250 ms.
 
 ### Kiem duyet san pham (takedown)
 
@@ -642,6 +671,32 @@ cac cho nay von da doc ban ghi user:
 
 Xem `tests/39-moderation`.
 
+### Quen mat khau
+
+`POST /auth/forgot-password { email }` -> ma 6 so qua email, `POST
+/auth/reset-password { email, code, new_password }` doi mat khau. Nghiep vu o
+`services/passwordReset.service.js`, dung chung bang `otp_codes` voi OTP so dien
+thoai (`purpose = "reset_password"`, cot `phone` chua email nhan ma):
+
+- Khong do duoc tai khoan: email co hay khong ton tai deu nhan cung 200 va cung
+  cau tra loi; dang cooldown / qua han muc cung 200 (khong tao ma moi, khong 429);
+  loi gui mail chi ghi log.
+- Ma bam sha256 (gan email + purpose + secret), het han 10 phut, cooldown 60 s,
+  toi da 5 ma/gio, toi da 5 lan nhap sai moi ma (tang `attempts` nguyen tu truoc
+  khi so sanh), dung mot lan; doi xong thi cac ma con lai het hieu luc. Audit
+  `RESET_PASSWORD`.
+- Dev/test (`exposeDevCode()`, nhu OTP SMS console): tra `dev_code`, khong gui mail.
+- OTP so dien thoai loc theo `purpose = "verify_phone"` de ma quen mat khau khong
+  chan cooldown/han muc cua no.
+
+**Thu hoi phien cu.** Doi (`/auth/change_password`) hoac reset mat khau ghi
+`users.password_changed_at`. `isTokenRevoked` (`middleware/auth.middleware.js`)
+tu choi JWT co `iat` truoc moc do o `protectRoute` (401 `code: "SESSION_REVOKED"`),
+`optionalAuth` (coi nhu khach) va Socket.IO. `iat` tinh theo giay nen token cap
+cung giay voi lan doi van qua; `change_password` tra `accessToken` moi de thiet bi
+dang doi khong bi dang xuat, frontend luu lai. `lib/axios.ts` gap `SESSION_REVOKED`
+thi xoa token, hien ly do. Xem `tests/58-password-reset`, `e2e/27-forgot-password`.
+
 ---
 
 ## 8. So dia chi nguoi mua
@@ -662,6 +717,74 @@ Moi route deu `protectRoute`; moi thao tac theo `:id` tim ban ghi bang
 SDT chuan hoa bang `normalizeVnPhone` (`lib/sms.js`). Checkout dien san tu dia
 chi mac dinh, cho doi qua picker, va co o "Save this address" luu dia chi nhap
 tay sau khi dat don thanh cong (tests/37-address-book).
+
+### Danh muc tinh/phuong 2 cap
+
+`services/location.service.js` nap `data/vn-admin-units.json` (34 tinh, 3321
+phuong/xa sau sap nhap 01/07/2025; nguon va lenh build lai o `data/README.md`)
+mot lan luc import. API cong khai, `Cache-Control: public, max-age=86400`:
+
+| Endpoint | Viec |
+|---|---|
+| `GET /locations/provinces` | `[{ code, name }]` theo thu tu file |
+| `GET /locations/provinces/:code/wards` | phuong/xa cua tinh; tinh la -> 404 |
+
+Ham dung chung cho cac tang sau: `applyAddressCodes(input, { provinceKey,
+wardKey, provinceCodeKey, wardCodeKey })` kiem ma ton tai va phuong thuoc tinh
+(sai -> `ok: false`), ghi de ten bang ten chuan; co ten ma khong ma thi dat ma
+`null` (ten tu do nhu cu). `matchByName` doan ma tu ten cu bang
+`normalizeAdminName` (bo dau, bo tien to "Tỉnh", "Phường"...). Tien to chi bi bo
+khi khop dung dang co dau (hoac ca chuoi khong dau), vi nhieu ten that bat dau
+bang chu trung tien to khi bo dau: "Phương Liệt", "Quan Sơn", "Tịnh Biên",
+"Xà Phiên". Chuoi khong dau mo ho ("phuong liet") thi `adminNameKeys` tra ca hai
+khoa; `sameAdminName(a, b)` so hai ten qua cac khoa do (dung cho doi chieu ten
+GHN). 10 cap phuong trung ten khi bo dau (VD "Tân Thành"/"Tân Thạnh" o Tay Ninh)
+duoc phan biet bang dau neu ten gui co dau; go khong dau thi tra `null`, khong
+doan; `sameAccentedAdminName(a, b)` lo phan so theo dau (bo tien to chac chan,
+dau cau, hoa/thuong) cho noi khac can (adapter GHN). Frontend
+(`AdminUnitPicker` -> `matchAdminUnit`, `utils/vnText.ts`) dung cung quy tac khi
+mo dia chi cu o so dia chi/checkout: nhieu ung vien ma khong tach duoc bang dau
+thi de trong bat chon lai. Xem `tests/61-locations` (vong lap 3321 phuong) va
+e2e `14-address-book`.
+
+Ma duoc luu o `user_addresses.province_code/ward_code` va
+`shops.pickup_province_code/pickup_ward_code` (chuoi, co the `null`).
+`validateAddress` (so dia chi) va `pickupData` trong `shop.controller.js`
+(`POST /shops/apply`, `PATCH /shops/me`) nhan them hai ma (chuoi <= 10 ky tu) roi
+dua qua `applyAddressCodes`: ma sai hoac phuong khong thuoc tinh -> 400. Khi sua
+(PATCH) chi xet ma neu request dong toi tinh/phuong/ma; doi hay xoa ten ma khong
+kem ma thi ma cu bi bo (`null`). Xem `tests/62-address-codes`.
+
+Bao phi (`POST /shipping/quote`) va dat hang (`POST /orders`) dua
+`shipping_address` qua `normalizeShippingAddress` (`services/shipping/index.js`):
+chuoi JSON thi parse; chuoi thuong / khong phai object giu nguyen (phi co dinh nhu
+cu); object co `province_code`/`ward_code` thi kiem bang `applyAddressCodes` (sai
+-> 400, dat hang chua ghi gi) va luu ten chuan + ma vao `orders.shipping_address`.
+Dia chi cu chi co ten giu nguyen, khong them khoa ma. `toParts` tra them
+`province_code`, `ward_code` cho provider. Xem `tests/63-order-address-codes`.
+
+Adapter GHN (`services/shipping/providers/ghn.js`) tra id bang
+`resolveAddress(addr) -> { provinceId, districtId, wardCode }`. Dia chi cu (co
+`district`, khong `ward_code`) di duong v2 nhu truoc (tinh -> quan -> phuong theo
+ten, thieu phuong thi `wardCode` rong). Con lai di danh muc v3: tinh ->
+phuong (`ward/all-by-province-id`, xin 200 dong/lan; offset tang theo so dong
+thuc nhan, gom theo `WardCode`, dung khi trang rong hoac khong them ma moi, chot
+chan 50 trang - chiu duoc GHN gioi han trang nho hon hoac bo qua offset), so ten
+bang `sameAdminName` tren ca `NameExtension` (ung vien trung `WardCode` gop lam
+mot; nhieu ung vien thi tach bang `sameAccentedAdminName`, van mo ho -> loi), lay
+`DistrictID` cua phuong. Thieu phuong, khong thay
+tinh/phuong, phuong khong co `DistrictID` -> `AppError` 502 "GHN: ..." (checkout
+roi ve phi co dinh). Danh muc cache RAM 24h (cache ca promise de from/to song song
+chi goi mot lan). `quote` va `createShipment` gui `to_district_id/to_ward_code`
+va `from_district_id/from_ward_code` cua diem lay hang (`from` mang them
+`pickup_province_code/pickup_ward_code` cua shop). Gia dinh API GHN ghi o dau file,
+CHUA kiem chung: chay `npm run ghn:smoke` voi token sandbox (khong token -> in huong
+dan; chi tao/huy van don thu tren host sandbox tru khi `--allow-production`).
+Xem `tests/64-ghn-adapter`.
+
+### Chon tinh/thanh trong form dia chi
+
+So dia chi (`AddressFormModal`), form nhap tay o Checkout, wizard dang ky shop va trang Shop Profile cua seller dung chung `AdminUnitPicker` (`frontend/src/client/components/address/`): hai combobox ARIA "Province / City" -> "Ward / Commune" lay tu `GET /api/locations/provinces[/:code/wards]` (`useProvinces`/`useWards`, `staleTime: Infinity`). Go de loc khong dau (`foldVietnamese` trong `frontend/src/client/utils/vnText.ts`, helper tieng Viet duy nhat cua frontend), toi da 50 dong; chon bang chuot hoac ↑↓ + Enter; roi o ma chua chon thi tra ve gia tri cu; doi tinh thi xoa phuong. Phai chon tu danh sach (co `province_code`/`ward_code`) moi luu/dat hang duoc; Checkout chi bat buoc khi nhap tay, dia chi da luu duoc ap dung thi gui kem ma cua no (dia chi cu khong ma -> chi gui ten nhu truoc). Rieng Shop Profile cua seller chi bat buoc (va chi gui cac khoa `pickup_*`) khi seller tu chon lai tinh/phuong, de shop cu chua co/ten khong khop van luu duoc mo ta, anh, phi ship. `onChange(v, source)` cua picker phan biet `'user'` voi `'auto'` (tu khop ten cu luc mo form). Form moi khong con o quan/huyen: chi khi nguoi dung chon lai tinh/phuong moi xoa quan cu; noi chi hien dia chi van in quan cu. Dia chi cu chi co ten khi mo form sua: so ten (fold + bo tien to "thanh pho/tinh/phuong/xa/...") voi danh muc, khong khop thi de trong bat chon lai.
 
 ## 9. Trung tam thong bao
 
@@ -691,6 +814,14 @@ dan noi bo bat dau bang `/` (link ngoai hoac `//...` bi bo qua, luu `null`).
 
 Danh sach id luu o `localStorage` (khoa `recentlyViewed`, toi da 20, moi nhat dau, khong trung) - theo trinh duyet, khong co bang DB. Home hien dai "Recently viewed" (co nut Clear), trang chi tiet hien dai nho (bo san pham hien tai). Du lieu lay qua `GET /products/by-ids?ids=1,2,3` (`getProductsByIds`): toi da 20 id so, sai -> 400; chi san pham buyer thay duoc (`buyerVisibilityWhere`), gia qua `calculateProductPrices`, tra dung thu tu yeu cau, id an/khong ton tai bi bo.
 
-### Chon tinh/thanh trong form dia chi
+## 10. Chay tren Kubernetes (repo ngx-platform)
 
-`AddressFormModal` dung `input + datalist` voi 34 tinh/thanh sau sap nhap 2025 (`frontend/src/client/utils/vnProvinces.ts`); van nhan chuoi tu do cu. Quan/huyen da bo nen o "District (optional)".
+Manifest, ArgoCD va cluster k3d nam o repo rieng `ngx-platform`. Phia app chi can:
+
+- **Image prod**: `backend/Dockerfile` (multi-stage, `npm ci --omit=dev`, user `node`, `CMD node server.js`) dung chung cho API, worker (`node jobs/worker.js`), job migrate (`npx prisma migrate deploy`) va job seed. `prisma` nam trong `dependencies` vi job migrate chay bang image prod. `frontend/Dockerfile` build tinh voi `VITE_API_BASE_URL=/api` roi phuc vu bang nginx-unprivileged cong 8080; target `dev` giu cho docker-compose.
+- **Probe**: `GET /healthz` (liveness, khong cham DB) va `GET /readyz` (readiness, `SELECT 1`, loi thi 503). Dat ngoai `/api`, truoc metrics va rate limit. `/api/health` van chi cho admin.
+- **`TRUST_PROXY=<so hop>`**: sau ingress dat `1` de `req.ip` lay tu `X-Forwarded-For`; khong thi moi client chung IP proxy va chung han muc rate limit.
+- Frontend goi API cung origin (`/api`, `/socket.io`), ingress chia duong.
+- **Pipeline** (`.github/workflows/devsecops.yml`): gitleaks (ca lich su git) · semgrep (ERROR) · trivy fs (chan CRITICAL co ban va) · hadolint + trivy config · test (`ci.yml` goi qua `workflow_call`) → build image → trivy image → SBOM CycloneDX. Tren `main`: push `ghcr.io/nguyenxduc/electric-ecommerce-{api,web}:<sha7>`, ky cosign keyless theo digest, attest SBOM. Repo nay khong co quyen ghi vao ngx-platform: ben do tu keo, verify chu ky roi moi bump tag.
+- **`GET /metrics`** (prom-client): histogram `http_request_duration_seconds{method,route,status}` + metric mac dinh cua Node; nhan route lay tu khoa da gioi han cua metrics.middleware (<= 201). Ngoai /api, ingress khong dinh tuyen toi.
+- **Image runtime**: api khong co npm/yarn (chi `node ...`), web la nginx cua Alpine chay uid 101, moi duong ghi o `/tmp`.

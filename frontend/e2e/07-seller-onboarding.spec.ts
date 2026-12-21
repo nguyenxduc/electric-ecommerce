@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loginAs } from './helpers'
+import { loginAs, pickAdminUnit } from './helpers'
 
 // Di qua wizard dang ky ban hang, khong nop de giu nguyen du lieu seed
 test('buyer: seller registration wizard validates each step', async ({ page }) => {
@@ -17,10 +17,11 @@ test('buyer: seller registration wizard validates each step', async ({ page }) =
 
   // Buoc 2: dia chi lay hang
   await expect(page.getByRole('heading', { name: 'Pickup address' })).toBeVisible()
-  await page.getByPlaceholder('Ha Noi').fill('Ha Noi')
-  await page.getByPlaceholder('Hoan Kiem').fill('Hoan Kiem')
-  await page.getByPlaceholder('Trang Tien').fill('Trang Tien')
   await page.getByPlaceholder('House number, street name').fill('1 Trang Tien')
+  // Chua chon tinh/phuong tu danh sach thi khong qua buoc
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('Required', { exact: true })).toBeVisible()
+  await pickAdminUnit(page, { province: 'Thành phố Hà Nội', ward: 'Phường Hoàn Kiếm', provinceQuery: 'ha noi' })
   await page.getByRole('button', { name: 'Next' }).click()
 
   // Buoc 3: doanh nghiep bat buoc MST
@@ -31,7 +32,7 @@ test('buyer: seller registration wizard validates each step', async ({ page }) =
   await page.getByRole('button', { name: 'Next' }).click()
 
   // Buoc 4: tong hop + phai dong y dieu khoan moi nop duoc
-  await expect(page.getByText('1 Trang Tien, Trang Tien, Hoan Kiem, Ha Noi')).toBeVisible()
+  await expect(page.getByText('1 Trang Tien, Phường Hoàn Kiếm, Thành phố Hà Nội')).toBeVisible()
   const submit = page.getByRole('button', { name: 'Submit application' })
   await expect(submit).toBeDisabled()
   await page.getByRole('checkbox').check()

@@ -1,14 +1,18 @@
 name: CI
+# Goi tu devsecops.yml (job `test`), khong tu chay de khong chay test hai lan.
 on:
-  push:
-  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg15
+        # pg15 la tag troi: pin digest cho CI on dinh, bump tay.
+        image: pgvector/pgvector:pg15@sha256:e0b617fffc06dd37323ee99873c7a8683f19f1dce34633670262b0113ce32638
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -23,7 +27,6 @@ jobs:
       ACCESS_TOKEN_SECRET: ci-dummy-secret-not-for-production
       JOBS_IN_API: '0'
       AUTO_EMBED_PRODUCTS: '0'
-      AUTO_SETUP_SIMILARITY: '0'
       RATE_LIMIT_ENABLED: '0'
       PORT: '3000'
       # Chi cho test: lo ma OTP trong response va cho seller gia lap van don.
@@ -38,8 +41,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -51,13 +56,14 @@ jobs:
         run: |
           npm run seed
           node server.js > server.log 2>&1 &
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             nc -z localhost 3000 && exit 0
             sleep 1
           done
           cat server.log; exit 1
       # Test MoMo sandbox goi mang ngoai, co the fail do dich vu ben thu ba.
       - run: npm test
+      # DAST nam o job `dast` cua devsecops.yml (image prod sau proxy, gate muc High).
       - if: failure()
         run: cat server.log
 
@@ -67,11 +73,16 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # vite build khong type-check: lint + tsc chan loi truoc khi build image.
+      - run: npm run lint
+      - run: npx tsc --noEmit -p tsconfig.json
       - run: npm run build

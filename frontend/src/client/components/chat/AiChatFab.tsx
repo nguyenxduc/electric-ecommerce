@@ -1,25 +1,33 @@
-import { Bot } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 
 type Props = {
   onClick: () => void
+  hasSupportBelow?: boolean
 }
 
-export default function AiChatFab({ onClick }: Props) {
-  // Mobile: nut noi che tom tat gio hang/thanh toan nen an o 2 trang nay
+export default function AiChatFab({ onClick, hasSupportBelow = true }: Props) {
   const { pathname } = useLocation()
-  // Mobile: nut noi che nut hanh dong o hau het trang (don hang, gio, san pham co thanh
-  // mua rieng) nen chi hien o trang duyet hang; chat voi shop van co trong the shop
-  const browsing = pathname === '/' || /^\/(collection|shop)\//.test(pathname)
-  const hideOnMobile = browsing ? '' : 'max-lg:hidden '
+  // Mobile: chi hien tren cac trang duyet hang de khong che nut Share/mua hang o man hinh nho
+  const visibleOnMobile =
+    pathname === '/' || /^\/(collection|shop)\//.test(pathname)
+  const hideOnMobile = visibleOnMobile ? '' : 'max-lg:hidden '
+  // Khi khong co nut Support ben duoi (khach chua dang nhap / admin) thi dat sat goc duoi
+  const bottomPos = hasSupportBelow
+    ? 'bottom-[82px] max-lg:[.has-bottom-bar_&]:bottom-40'
+    : 'bottom-5 max-lg:[.has-bottom-bar_&]:bottom-24'
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`${hideOnMobile}fixed bottom-24 max-lg:[.has-bottom-bar_&]:bottom-44 right-6 z-[9998] flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg ring-4 ring-blue-600/20 transition hover:bg-blue-700`}
+      title="AI Shopping Assistant"
+      className={`${hideOnMobile}fixed ${bottomPos} right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-ink px-4 text-white shadow-[0_14px_34px_-10px_rgb(23_24_27/0.5)] ring-1 ring-white/15 hover:bg-brand-800`}
       aria-label="Open AI assistant"
     >
-      <Bot className="h-6 w-6" />
+      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="hidden sm:inline text-xs font-semibold tracking-wide">
+        Ask AI
+      </span>
     </button>
   )
 }

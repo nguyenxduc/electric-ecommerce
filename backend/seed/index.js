@@ -10,6 +10,7 @@ import {
   PRODUCTS_CATALOG,
   resolveCatalogProduct,
 } from "./productsCatalog.js";
+import { listProvinces, listWards } from "../services/location.service.js";
 
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
@@ -205,6 +206,25 @@ async function seedUsers() {
   };
 }
 
+// Dia chi lay hang chuan (co ma tinh/phuong) lay tu danh muc vn-admin-units.json
+// qua location.service, khong go tay ten. Thieu trong danh muc -> dung seed ngay.
+function pickupFromCatalogue(provinceCode, wardName, street) {
+  const province = listProvinces().find((p) => p.code === provinceCode);
+  const ward = (listWards(provinceCode) ?? []).find((w) => w.name === wardName);
+  if (!province || !ward) {
+    throw new Error(
+      `Seed: khong tim thay ${wardName} / tinh ${provinceCode} trong danh muc dia gioi`,
+    );
+  }
+  return {
+    pickup_province: province.name,
+    pickup_ward: ward.name,
+    pickup_address: street,
+    pickup_province_code: province.code,
+    pickup_ward_code: ward.code,
+  };
+}
+
 async function seedShops({ sellers, pendingSeller }) {
   const [seller1, seller2] = sellers;
 
@@ -219,6 +239,8 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller1.email,
       contact_phone: seller1.phone,
       address: seller1.address,
+      // Diem lay hang khop dia chi shop dang hien thi (12 Nguyen Hue, HCMC)
+      ...pickupFromCatalogue("79", "Phường Sài Gòn", "12 Nguyễn Huệ"),
       approved_at: new Date(),
     },
   });
@@ -234,6 +256,8 @@ async function seedShops({ sellers, pendingSeller }) {
       contact_email: seller2.email,
       contact_phone: seller2.phone,
       address: seller2.address,
+      // Diem lay hang khop dia chi shop dang hien thi (34 Trang Tien, Hanoi)
+      ...pickupFromCatalogue("01", "Phường Hoàn Kiếm", "34 Tràng Tiền"),
       // Demo: this shop sets its own shipping policy (cheaper than platform default)
       shipping_fee_override: 4.99,
       free_shipping_threshold_override: 150,
@@ -666,7 +690,7 @@ async function seedFilterOptions(filterKeys, categories) {
     {
       filter_key_id: filterKeyMap.price_range.id,
       value: "0-500",
-      display_value: "Under $500",
+      display_value: "Under ₫12.500.000",
       query_value: "<500",
       category_id: categories[0].id, // Smartphones
       order: 1,
@@ -674,7 +698,7 @@ async function seedFilterOptions(filterKeys, categories) {
     {
       filter_key_id: filterKeyMap.price_range.id,
       value: "500-1000",
-      display_value: "$500 - $1000",
+      display_value: "₫12.500.000 - ₫25.000.000",
       query_value: "500-1000",
       category_id: categories[0].id,
       order: 2,
@@ -682,7 +706,7 @@ async function seedFilterOptions(filterKeys, categories) {
     {
       filter_key_id: filterKeyMap.price_range.id,
       value: "1000-2000",
-      display_value: "$1000 - $2000",
+      display_value: "₫25.000.000 - ₫50.000.000",
       query_value: "1000-2000",
       category_id: categories[1].id, // Laptops
       order: 1,
@@ -995,7 +1019,7 @@ async function seedCoupons(shops) {
     },
     {
       code: "GADGET5",
-      description: "Shop voucher: $5 off at Gadget Hub",
+      description: "Shop voucher: ₫125.000 off at Gadget Hub",
       discount_type: "fixed",
       discount_value: 5,
       min_order: 30,
@@ -1017,7 +1041,7 @@ async function seedCoupons(shops) {
     },
     {
       code: "FLAT50",
-      description: "Flat $50 off",
+      description: "Flat ₫1.250.000 off",
       discount_type: "fixed",
       discount_value: 50,
       min_order: 300,
@@ -1038,7 +1062,7 @@ async function seedCoupons(shops) {
     },
     {
       code: "NEW100",
-      description: "$100 off orders over $1000",
+      description: "₫2.500.000 off orders over ₫25.000.000",
       discount_type: "fixed",
       discount_value: 100,
       min_order: 1000,
@@ -1058,7 +1082,7 @@ async function seedCoupons(shops) {
     },
     {
       code: "VIP25",
-      description: "25% off orders from $500",
+      description: "25% off orders from ₫12.500.000",
       discount_type: "percent",
       discount_value: 25,
       min_order: 500,
@@ -1078,7 +1102,7 @@ async function seedCoupons(shops) {
     },
     {
       code: "FREESHIP",
-      description: "Free shipping on orders over $50",
+      description: "Free shipping on orders over ₫1.250.000",
       discount_type: "fixed",
       discount_value: 10, // Assuming $10 shipping cost
       min_order: 50,

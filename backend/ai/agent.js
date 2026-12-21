@@ -20,6 +20,7 @@ import {
 } from "../lib/vietnamese.js";
 import { calculateProductPrices } from "../lib/productQuery.js";
 import { createShoppingTools, MAX_TOOL_ROUNDS } from "./tools.js";
+import { formatVnd } from "../lib/gatewayAmount.js";
 import {
   INPUT_REFUSAL,
   buildGuardInstruction,
@@ -41,6 +42,7 @@ const SYSTEM_PROMPT = [
   "Khối dữ liệu sản phẩm bên dưới đã kèm giá và tồn kho đọc trực tiếp từ cơ sở dữ liệu ngay trước câu hỏi này. Hãy dùng đúng các con số đó, không làm tròn và không suy diễn.",
   "Chỉ gọi công cụ khi khối dữ liệu không có thứ cần: tồn kho theo từng màu (check_stock), phí vận chuyển của gian hàng (get_shop_policy), hoặc sản phẩm không nằm trong danh sách (lookup_product).",
   "Tuyệt đối không nói giá, tồn kho hay phí vận chuyển từ trí nhớ.",
+  "Mọi số tiền trong dữ liệu là đồng Việt Nam. Luôn ghi giá bằng VND (ví dụ ₫4.975.000), không đổi sang đô la.",
   "Khi ngữ cảnh có tên gian hàng bán sản phẩm, hãy nhắc đến gian hàng đó (ví dụ: 'bán bởi Tech World').",
   "Khi đề cập đến sản phẩm, hãy đưa đúng URL sản phẩm ở một dòng riêng để hệ thống tự render thành card.",
   "Không bịa link, chỉ dùng đúng các URL do công cụ hoặc ngữ cảnh cung cấp. Nếu chưa đủ thông tin, hãy hỏi lại.",
@@ -210,8 +212,8 @@ const buildContextBlock = (rows, nonce) => {
       `${idx + 1}. product_id=${r.id}`,
       `Tên: ${cleanedName.text}`,
       `Gian hàng: ${r.shop_name ?? ""}`,
-      `Giá hiện tại: ${priced.final_price}` +
-        (priced.discount > 0 ? ` (giá gốc ${priced.price})` : ""),
+      `Giá hiện tại: ${formatVnd(priced.final_price)}` +
+        (priced.discount > 0 ? ` (giá gốc ${formatVnd(priced.price)})` : ""),
       `Tồn kho: ${priced.quantity}`,
       `Mô tả: ${cleaned.text}`,
       `Link: ${link}`,
@@ -251,24 +253,58 @@ const loadActiveCouponCodes = async (prisma) => {
  * model quyết định gọi công cụ thì phần nội dung rỗng nên không mất gì, còn
  * khi model trả lời thẳng thì người dùng thấy chữ ngay từ lượt đầu.
  */
-const runModelTurn = async (model, messages, onToken) => {
-  if (!onToken) return model.invoke(messages);
+// Gemini doi khi treo rat lau truoc chunk dau ma khong bao loi (do 2026-11-28: 97 s, va
+// mot cau chat 99 s trong eval:ai). Chua co chunk nao sau moc nay thi huy va goi lai 1 lan.
+export const FIRST_CHUNK_TIMEOUT_MS = Number(process.env.AI_FIRST_CHUNK_TIMEOUT_MS) || 8000;
 
-  const stream = await model.stream(messages);
-  let merged = null;
-  for await (const chunk of stream) {
-    merged = merged === null ? chunk : merged.concat(chunk);
-    const piece =
-      typeof chunk.content === "string"
-        ? chunk.content
-        : Array.isArray(chunk.content)
-        ? chunk.content
-            .map((c) => (typeof c === "string" ? c : c?.text || ""))
-            .join("")
-        : "";
-    if (piece) onToken(piece);
+const streamOnce = async (model, messages, onToken, timeoutMs) => {
+  const controller = new AbortController();
+  let gotChunk = false;
+  const timer = setTimeout(() => {
+    if (!gotChunk) controller.abort();
+  }, timeoutMs);
+  try {
+    const stream = await model.stream(messages, { signal: controller.signal });
+    let merged = null;
+    for await (const chunk of stream) {
+      if (!gotChunk) {
+        gotChunk = true;
+        clearTimeout(timer);
+      }
+      merged = merged === null ? chunk : merged.concat(chunk);
+      const piece =
+        typeof chunk.content === "string"
+          ? chunk.content
+          : Array.isArray(chunk.content)
+          ? chunk.content
+              .map((c) => (typeof c === "string" ? c : c?.text || ""))
+              .join("")
+          : "";
+      if (piece) onToken(piece);
+    }
+    return merged;
+  } catch (err) {
+    if (!gotChunk && controller.signal.aborted) {
+      const timeout = new Error(`No first chunk after ${timeoutMs} ms`);
+      timeout.firstChunkTimeout = true;
+      throw timeout;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return merged;
+};
+
+export const runModelTurn = async (model, messages, onToken, timeoutMs = FIRST_CHUNK_TIMEOUT_MS) => {
+  if (!onToken) return model.invoke(messages);
+  try {
+    return await streamOnce(model, messages, onToken, timeoutMs);
+  } catch (err) {
+    // Chi goi lai khi chua phat token nao (het gio truoc chunk dau) -> khong lap chu
+    if (!err?.firstChunkTimeout) throw err;
+    console.warn(`[agent] ${err.message}, retrying once`);
+    return streamOnce(model, messages, onToken, timeoutMs);
+  }
 };
 
 const messageText = (message) => {

@@ -32,6 +32,8 @@ erDiagram
     string pickup_district
     string pickup_ward
     string pickup_address
+    string pickup_province_code
+    string pickup_ward_code
     string tax_code
     string tax_entity_type
     datetime approved_at
@@ -213,6 +215,7 @@ erDiagram
     datetime deleted_at
     datetime suspended_at
     string suspend_reason
+    datetime password_changed_at
   }
   UserAddress {
     bigint id "PK"
@@ -223,6 +226,8 @@ erDiagram
     string district
     string ward
     string street
+    string province_code
+    string ward_code
     bool is_default
     datetime created_at
     datetime updated_at

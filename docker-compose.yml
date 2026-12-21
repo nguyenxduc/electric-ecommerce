@@ -28,7 +28,8 @@ services:
       DATABASE_URL: 'postgresql://postgres:postgres@db:5432/ecommerce?schema=public'
       SHIPPING_FEE: '9.99'
       FREE_SHIPPING_THRESHOLD: '199'
-    command: ['sh', '-c', 'npx prisma migrate deploy && npm run seed']
+    # Image prod khong co npm: goi thang prisma va node.
+    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node seed/index.js']
     depends_on:
       db:
         condition: service_healthy
@@ -50,9 +51,9 @@ services:
       ACCESS_TOKEN_SECRET: change-me
       FRONTEND_URL: 'http://localhost:5173'
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_CHAT_MODEL: 'gemini-3.1-flash-lite'
+      GEMINI_CHAT_MODEL: 'gemini-3.5-flash-lite'
       GEMINI_EMBED_MODEL: 'gemini-embedding-001'
-      IMAGE_SEARCH_MODEL: 'gemini-3.1-flash-lite'
+      IMAGE_SEARCH_MODEL: 'gemini-3.5-flash-lite'
       SHIPPING_FEE: '9.99'
       FREE_SHIPPING_THRESHOLD: '199'
       USD_TO_VND_RATE: '25000'
@@ -81,16 +82,16 @@ services:
       ACCESS_TOKEN_SECRET: change-me
       FRONTEND_URL: 'http://localhost:5173'
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_CHAT_MODEL: 'gemini-3.1-flash-lite'
+      GEMINI_CHAT_MODEL: 'gemini-3.5-flash-lite'
       GEMINI_EMBED_MODEL: 'gemini-embedding-001'
-      IMAGE_SEARCH_MODEL: 'gemini-3.1-flash-lite'
+      IMAGE_SEARCH_MODEL: 'gemini-3.5-flash-lite'
       SHIPPING_FEE: '9.99'
       FREE_SHIPPING_THRESHOLD: '199'
       USD_TO_VND_RATE: '25000'
       AI_HTTP_PROXY: ''
       HTTPS_PROXY: ''
       HTTP_PROXY: ''
-    command: ['npm', 'run', 'worker']
+    command: ['node', 'jobs/worker.js']
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -125,6 +126,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     image: ngx-ecommerce-frontend
     working_dir: /app
     ports:
