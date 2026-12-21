@@ -262,6 +262,7 @@ test('Shufti: tao link, callback sai chu ky 401, dung chu ky thi tu duyet', asyn
     assert.equal(sent.auth, 'Basic ' + Buffer.from(`test-client:${SECRET}`).toString('base64'))
     assert.deepEqual(sent.body.face, { proof: '' })
     assert.equal(sent.body.redirect_url, undefined, 'khong gui redirect khi chua khai bao domain')
+    assert.equal(sent.body.sandbox_journey_id, process.env.SHUFTI_SANDBOX_JOURNEY_ID || undefined)
     assert.equal(verification.verification_url, 'https://app.shuftipro.com/process/verification/abc')
 
     const body = JSON.stringify({ reference: verification.reference, event: 'verification.accepted', proofs: { face: { proof: 'https://x/face.jpg' } } })

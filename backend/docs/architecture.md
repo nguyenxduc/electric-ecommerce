@@ -609,7 +609,8 @@ da bo `proofs`/`verification_data`). Server khong luu anh giay to.
 - Gia lap: trang `/kyc/mock/:reference` (anh chi xem truoc trong trinh duyet) ->
   `POST /kyc/mock/complete { reference, outcome }`, chi chu shop, chi khi `mock`.
 - Shufti: trang chup mo o tab moi (`redirect_url` chi gui khi dat
-  `SHUFTI_REDIRECT_URL`, domain phai khai bao trong Backoffice). `POST /kyc/shufti/callback` cong khai; `server.js` giu body tho
+  `SHUFTI_REDIRECT_URL`, domain phai khai bao trong Backoffice). Tai khoan trial dat
+  `SHUFTI_SANDBOX_JOURNEY_ID`: Shufti khong xu ly anh, tra ket qua cai san trong journey. `POST /kyc/shufti/callback` cong khai; `server.js` giu body tho
   (`req.rawBody`) cho duong nay; header `Signature` =
   `sha256(body + sha256(secret))` (tai khoan cu: `sha256(body + secret)`), so
   sanh hang so thoi gian. Su kien: `verification.accepted|declined` -> Dat/Khong dat;
