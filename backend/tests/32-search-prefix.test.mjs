@@ -43,5 +43,7 @@ test('product list ?search= uses the same matching as the search box', async () 
 
 test('product list ?search= keeps relevance order when no sort is chosen', async () => {
   const res = await req('/products?search=' + encodeURIComponent('Apple Watch') + '&limit=5')
-  assert.equal(res.json.products?.[0]?.name, 'Apple Watch Series 9', JSON.stringify(res.json.products?.map(p => p.name)))
+  // Khong sort -> giu thu tu do lien quan: san pham ten bat dau bang "Apple Watch" dung dau
+  // (mac dinh newest se dua mau moi nhat len, du ten khong khop).
+  assert.match(res.json.products?.[0]?.name ?? '', /^Apple Watch/, JSON.stringify(res.json.products?.map(p => p.name)))
 })

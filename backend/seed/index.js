@@ -11,6 +11,13 @@ import {
   resolveCatalogProduct,
 } from "./productsCatalog.js";
 import { listProvinces, listWards } from "../services/location.service.js";
+import {
+  EXTRA_SELLERS,
+  EXTRA_SHOPS,
+  EXTRA_SHOP_COUPONS,
+  buildMarketplaceProducts,
+  filterValueFor,
+} from "./marketplaceCatalog.js";
 
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
@@ -186,6 +193,13 @@ async function seedUsers() {
       address: "56 Bach Dang, Da Nang",
       email_verified: true,
     },
+    // Nguoi ban cua 8 shop catalog lon (seed/marketplaceCatalog.js)
+    ...EXTRA_SELLERS.map((s) => ({
+      ...s,
+      password_digest: password,
+      role: "seller",
+      email_verified: true,
+    })),
   ];
 
   const createdUsers = [];
@@ -279,7 +293,38 @@ async function seedShops({ sellers, pendingSeller }) {
     },
   });
 
-  return { techWorld, gadgetHub, pendingShop, shops: [techWorld, gadgetHub] };
+  // 8 shop catalog lon, moi shop mot nguoi ban rieng (seller4..seller11)
+  const extraShops = {};
+  for (const def of EXTRA_SHOPS) {
+    const owner = sellers.find((u) => u.email === def.owner);
+    const [provinceCode, ward, street] = def.pickup;
+    extraShops[def.slug] = await prisma.shop.create({
+      data: {
+        owner_id: owner.id,
+        name: def.name,
+        slug: def.slug,
+        description: def.description,
+        status: "active",
+        contact_email: owner.email,
+        contact_phone: owner.phone,
+        address: owner.address,
+        ...pickupFromCatalogue(provinceCode, ward, street),
+        ...(def.shipping_fee_override != null && {
+          shipping_fee_override: def.shipping_fee_override,
+          free_shipping_threshold_override: def.free_shipping_threshold_override,
+        }),
+        approved_at: new Date(),
+      },
+    });
+  }
+
+  return {
+    techWorld,
+    gadgetHub,
+    pendingShop,
+    extraShops,
+    shops: [techWorld, gadgetHub, ...Object.values(extraShops)],
+  };
 }
 
 async function seedCategories() {
@@ -827,6 +872,28 @@ async function seedProducts(categories, subCategories, shops) {
     createdProducts.push(created);
   }
 
+  // Catalog lon: ~250 mau may lay tu seed/data/catalog.json, chia cho 10 shop
+  const shopBySlug = {
+    "tech-world": shops.techWorld,
+    "gadget-hub": shops.gadgetHub,
+    ...shops.extraShops,
+  };
+  for (const data of buildMarketplaceProducts(categories, subCategories)) {
+    const { shopSlug, variants, ...fields } = data;
+    const created = await prisma.product.create({
+      data: {
+        ...fields,
+        shop_id: shopBySlug[shopSlug].id,
+        product_colors: {
+          create: parseColorsWithQuantities(fields.color, fields.quantity),
+        },
+        ...(variants && { variants: { create: variants } }),
+      },
+    });
+    created.isMarketplace = true;
+    createdProducts.push(created);
+  }
+
   return createdProducts;
 }
 
@@ -1005,6 +1072,48 @@ async function seedProductFilterValues(products, filterOptions, filterKeys) {
     }
   }
 
+  // San pham catalog lon co nhieu hang/chip/RAM moi: tao option con thieu roi gan.
+  const DYNAMIC_KEYS = {
+    brand: "brand",
+    ram: "ram",
+    processor: "processor",
+    storage: "storage",
+    "screen size": "screen_size",
+    "gpu brand": "gpu_brand",
+  };
+  const already = new Set(
+    productFilterValues.map((v) => `${v.product_id}:${v.filter_key_id}`),
+  );
+  // Option moi gan theo danh muc (API /filters tra option cua danh muc + option chung)
+  const scoped = {};
+  for (const product of products.filter((p) => p.isMarketplace)) {
+    for (const spec of Array.isArray(product.specs) ? product.specs : []) {
+      const key = keyMap[DYNAMIC_KEYS[spec.label?.toLowerCase()]];
+      const value = filterValueFor(spec.label, spec.value);
+      if (!key || !value || already.has(`${product.id}:${key.id}`)) continue;
+      const scopeKey = `${key.id}|${product.category_id}|${value}`;
+      let option = optionMap[key.id]?.[value] ?? scoped[scopeKey];
+      if (!option) {
+        option = await prisma.filterOption.create({
+          data: {
+            filter_key_id: key.id,
+            value,
+            display_value: key.key === "screen_size" ? `${value} inch` : value,
+            category_id: product.category_id,
+            order: 100,
+          },
+        });
+        scoped[scopeKey] = option;
+      }
+      already.add(`${product.id}:${key.id}`);
+      productFilterValues.push({
+        product_id: product.id,
+        filter_key_id: key.id,
+        option_id: option.id,
+      });
+    }
+  }
+
   if (productFilterValues.length > 0) {
     await prisma.productFilterValue.createMany({
       data: productFilterValues,
@@ -1123,6 +1232,21 @@ async function seedCoupons(shops) {
     },
   ];
 
+  for (const [slug, c] of Object.entries(EXTRA_SHOP_COUPONS)) {
+    const shop = shops.extraShops[slug];
+    coupons.push({
+      code: c.code,
+      description: `Shop voucher: ${c.percent}% off at ${shop.name}`,
+      discount_type: "percent",
+      discount_value: c.percent,
+      min_order: c.min,
+      usage_limit: 200,
+      used_count: 0,
+      shop_id: shop.id,
+      expires_at: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+    });
+  }
+
   const createdCoupons = await Promise.all(
     coupons.map((coupon) => prisma.coupon.create({ data: coupon }))
   );
@@ -1133,9 +1257,29 @@ async function seedCoupons(shops) {
 async function seedOrders(users, products) {
   const orders = [];
 
-  for (let i = 0; i < 15; i++) {
-    const user = users[Math.floor(Math.random() * users.length)];
-    const product = products[Math.floor(Math.random() * products.length)];
+  // 15 don dau tren 20 san pham goc nhu truoc (test dua vao: Tech World / Gadget Hub
+  // luon co don cho xac nhan). Sau do moi shop catalog lon them 3 don do khach dat,
+  // de shop nao mo Seller Center cung co don de demo.
+  const base = products.filter((p) => !p.isMarketplace);
+  const buyers = users.filter((u) => u.role === "user");
+  const plan = Array.from({ length: 15 }, () => ({
+    user: users[Math.floor(Math.random() * users.length)],
+    product: base[Math.floor(Math.random() * base.length)],
+  }));
+  const marketShops = [
+    ...new Set(products.filter((p) => p.isMarketplace).map((p) => p.shop_id.toString())),
+  ];
+  for (const shopId of marketShops) {
+    const items = products.filter((p) => p.isMarketplace && p.shop_id.toString() === shopId);
+    for (let k = 0; k < 3; k++) {
+      plan.push({
+        user: buyers[(plan.length + k) % buyers.length],
+        product: items[Math.floor(Math.random() * items.length)],
+      });
+    }
+  }
+
+  for (const [i, { user, product }] of plan.entries()) {
     const quantity = Math.floor(Math.random() * 3) + 1;
     const unitPrice = Number(product.price) - Number(product.discount || 0);
     const totalPrice = unitPrice * quantity;
@@ -1268,12 +1412,16 @@ async function seedOrders(users, products) {
 
 async function seedReviews(users, products) {
   const reviews = [];
-  const customers = users.filter((u) => u.email !== "admin@example.com");
+  const allCustomers = users.filter((u) => u.email !== "admin@example.com");
+  const buyersOnly = users.filter((u) => u.role === "user");
   const usedPairs = new Set();
   const ratingPool = [5, 5, 5, 4, 4, 4, 4, 3];
 
   for (const product of products) {
-    const reviewCount = 5 + (Number(product.id) % 3);
+    const customers = product.isMarketplace ? buyersOnly : allCustomers;
+    const reviewCount = product.isMarketplace
+      ? 2 + (Number(product.id) % 4)
+      : 5 + (Number(product.id) % 3);
 
     for (let i = 0; i < reviewCount; i++) {
       let user = customers[i % customers.length];

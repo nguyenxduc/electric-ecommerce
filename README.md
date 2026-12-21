@@ -134,8 +134,11 @@ All passwords are `password123`.
 | Seller | `seller2@example.com` | shop **Gadget Hub**, own shipping fee $4.99, free over $150 |
 | Buyer | `john@example.com`, `jane@example.com` | jane has a delivered order (review / return) |
 | Pending seller | `seller3@example.com` | shop application under review |
+| Sellers | `seller4@example.com` … `seller11@example.com` | Apple Corner, Android Zone, Smart Budget, Laptop Pro, Gaming Den, Sound Lab, Wearable Zone, Photo Pro |
 
-Vouchers: `TECHWORLD10`, `GADGET5` (shop), `WELCOME10`, `FLAT50` (platform).
+The seed has 11 shops and about 300 products with real specs, colours, storage variants and image galleries. The catalog comes from `backend/seed/data/catalog.json` (images are hotlinked from the CellphoneS CDN). To rebuild it, run `node scripts/build-seed-catalog.mjs` in `backend/`.
+
+Vouchers: `TECHWORLD10`, `GADGET5`, `APPLECORNER5`, `ANDROID8`, `BUDGET10`, `LAPTOP7`, `GAMER10`, `SOUND12`, `WEAR10`, `PHOTO6` (shop), `WELCOME10`, `FLAT50` (platform).
 
 ## More docs
 

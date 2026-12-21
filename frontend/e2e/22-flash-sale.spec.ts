@@ -10,14 +10,15 @@ test('flash sale strip on home and banner on product detail', async ({ page }) =
   const token = (await login.json()).data.accessToken as string
   const headers = { Authorization: `Bearer ${token}` }
   const list = await page.request.get(`${API}/shops/tech-world/products?limit=20`)
-  const p = ((await list.json()).products as { id: number; price: number; variants?: unknown[] }[]).find(
+  const p = ((await list.json()).products as { id: number; price: number; discount?: number; variants?: unknown[] }[]).find(
     x => !x.variants?.length
   )!
   const hour = 3600 * 1000
   const set = await page.request.patch(`${API}/products/${p.id}`, {
     headers,
     data: {
-      flash_discount: Math.round(Number(p.price) / 4),
+      // Flash phai giam sau hon giam gia thuong (quy tac backend); san pham seed co the da giam toi 30%
+      flash_discount: Math.round(Math.max(Number(p.price) / 4, Number(p.discount ?? 0) + Number(p.price) / 10)),
       flash_starts_at: new Date(Date.now() - hour).toISOString(),
       flash_ends_at: new Date(Date.now() + 2 * hour).toISOString()
     }
