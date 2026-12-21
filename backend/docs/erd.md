@@ -377,6 +377,8 @@ erDiagram
     string momo_order_id
     string momo_request_id "UK"
     string momo_trans_id
+    string txn_ref "UK"
+    int amount_vnd
     string pay_url
     string deeplink
     string qr_code_url
