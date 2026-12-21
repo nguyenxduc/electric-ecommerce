@@ -18,7 +18,8 @@ Quyết định của user (2026-12-21):
 **Mục tiêu**
 - Người bán có shop `pending` bấm "Xác minh danh tính" → làm bước xác minh → shop tự cập nhật trạng thái, có thông báo.
 - Chế độ giả lập demo được đủ 3 kết quả (Đạt / Không đạt / Nghi ngờ) mà không cần key, không cần mạng.
-- Admin thấy kết quả xác minh và nguồn của nó ("Đạt (giả lập)" / "Đạt (Shufti)") ở danh sách shop; vẫn duyệt/từ chối tay được bất cứ lúc nào.
+- Admin thấy kết quả xác minh ở danh sách shop (nhãn như nhau dù là giả lập hay Shufti); vẫn duyệt/từ chối tay được bất cứ lúc nào.
+- Dịch vụ xác minh sập / chậm thì người bán không bị kẹt: đơn vẫn chờ admin duyệt tay như hiện nay (mục 5.4a).
 - Đổi sang Shufti thật chỉ bằng `.env` + adapter, không sửa luồng.
 
 **Không làm (đợt này)**
@@ -111,6 +112,17 @@ Ghi kết quả — `applyVerificationResult(reference, outcome, reason, raw)` (
    Shop không còn `pending` (admin đã quyết, shop bị treo...) → chỉ lưu kết quả xác minh, không đổi shop.
 3. Sau giao dịch: thông báo người bán (đạt / không đạt / đang chờ admin xem), audit (`SHOP_AUTO_APPROVE`, `SHOP_AUTO_REJECT`, `SHOP_KYC_REVIEW`).
 
+#### 5.4a Khi dịch vụ xác minh sập
+
+| Lúc sập | Xử lý |
+|---|---|
+| Người bán bấm Verify identity, gọi Shufti lỗi (mạng, 5xx, quá 10 giây) | Không tạo lần xác minh, **không tính vào giới hạn 3 lần**. Trả 503 `KYC_UNAVAILABLE`; trang người bán hiện "Identity verification is temporarily unavailable. Your application stays in review and an admin will check it." + nút thử lại. Shop giữ `pending`. |
+| Đã chuyển sang trang Shufti nhưng Shufti không gửi kết quả về | Lần xác minh hết hạn sau 30 phút → người bán thử lại; đợt sau thêm hỏi `/status` của Shufti khi người bán mở lại trang. |
+| Shufti báo lỗi phía họ / yêu cầu không hợp lệ trong callback | `review` → admin xem tay. |
+| Shufti sập kéo dài (vd. hôm demo) | Admin vẫn duyệt tay bình thường (KYC không bắt buộc). Đổi `KYC_PROVIDER=mock` trên máy demo nếu muốn trình diễn luồng tự duyệt. |
+
+**Không bao giờ** tự chuyển sang giả lập khi Shufti lỗi: giả lập cho người dùng tự chọn "Đạt", tự động lùi về nó là mở cửa cho ai cũng tự duyệt được.
+
 Hết hạn: lần xác minh `pending` quá 30 phút coi như `expired` khi đọc/tạo lần mới (không cần job). Kết quả gửi tới cho lần đã hết hạn → 409, không đổi shop.
 
 Frontend biết chế độ qua public settings hiện có (`GET /settings/public`, hook `usePublicSettings`): thêm trường `kyc_provider` (`mock|shufti|off`).
@@ -124,7 +136,7 @@ Frontend biết chế độ qua public settings hiện có (`GET /settings/publi
 
 ### 5.6 Frontend admin
 
-`admin/pages/shops/List.tsx`: cột **Identity**: `Verified (mock)` / `Verified (Shufti)` / `Failed: <lý do>` / `Needs review` / `Pending` / `—`. Lọc nhanh "Needs review". Nút Duyệt / Từ chối giữ nguyên.
+`admin/pages/shops/List.tsx`: cột **Identity**: `Verified` / `Failed: <lý do>` / `Needs review` / `Pending` / `—`. **Không** ghi nguồn (giả lập hay Shufti) trên giao diện — quyết định của user; cột `provider` vẫn lưu trong DB cho audit/báo cáo. Lọc nhanh "Needs review". Nút Duyệt / Từ chối giữ nguyên.
 
 ### 5.7 Kiểm thử
 
@@ -138,6 +150,7 @@ Backend `68-shop-kyc` (provider `mock`):
 - Người khác gọi `mock/complete` cho `reference` không phải của mình → 403; lần đã hết hạn → 409.
 - Chế độ `off` và chặn giả lập trên production: kiểm bằng test đơn vị gọi thẳng hàm chọn provider với env khác nhau (server test chạy một cấu hình cố định nên không đổi env giữa chừng được).
 - Test duyệt/từ chối tay cũ vẫn xanh sau khi tách service.
+- Provider ném lỗi khi tạo (giả lập lỗi bằng test đơn vị với provider giả): trả 503 `KYC_UNAVAILABLE`, không tạo bản ghi, không trừ lượt.
 
 E2E: người dùng mới nộp đơn mở shop → Verify identity → trang giả lập chọn Đạt → thấy shop live và vào được Seller Dashboard.
 
