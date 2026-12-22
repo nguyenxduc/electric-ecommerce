@@ -9,7 +9,7 @@ import {
   variantsTotal
 } from './variantsUtil'
 
-const GRID = 'grid-cols-2 md:grid-cols-[1fr_1fr_1.5fr_90px_80px_auto]'
+const GRID = 'grid-cols-2 md:grid-cols-[1fr_1fr_1.5fr_110px_70px_auto]'
 
 export default function VariantsEditor({
   rows,

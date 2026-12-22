@@ -101,3 +101,23 @@ test('buyer: clearing receiver fields at checkout keeps them empty', async ({ pa
   await expect(name).toHaveValue('')
   await clearCart(page, token)
 })
+
+// Trang ket qua tung thieu phi ship: tam tinh - giam gia khong ra so phai tra
+test('buyer: payment result lists shipping so the amounts add up', async ({ page }) => {
+  const token = await loginAs(page, 'john@example.com')
+  await fillCart(page, token, ['MagSafe Charger 15W'])
+  await page.goto('/cart')
+  await page.getByRole('button', { name: /Proceed to checkout/ }).click()
+  await pickAdminUnit(page, { province: 'Thành phố Hồ Chí Minh', ward: 'Phường Sài Gòn' })
+  await page.getByPlaceholder('Street, city, district...').fill('1 Le Loi')
+  await page.getByRole('button', { name: 'Place order (COD)' }).click()
+  await expect(page).toHaveURL(/payment-result\?method=cod/)
+
+  const vnd = async (label: string) => {
+    const value = page.getByText(label, { exact: true }).locator('xpath=following-sibling::span')
+    return Number((await value.textContent({ timeout: 3000 }))?.replace(/\D/g, ''))
+  }
+  expect(await vnd('Shipping fee')).toBeGreaterThan(0)
+  expect(await vnd('Amount')).toBe((await vnd('Subtotal')) + (await vnd('Shipping fee')))
+  await clearCart(page, token)
+})

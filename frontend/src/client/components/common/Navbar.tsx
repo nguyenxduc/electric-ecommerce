@@ -12,7 +12,7 @@ import Logo from '../../../assets/logo.svg'
 import { useValidateToken } from '../../hooks/useAuth'
 import { useCart } from '../../hooks/useCart'
 import { usePublicSettings } from '../../hooks/useSettings'
-import { getTierInfo } from '../../hooks/useLoyalty'
+import { TIERS, getTierInfo } from '../../hooks/useLoyalty'
 import { OPEN_LOGIN_EVENT } from '../../utils/loginModal'
 
 const NAV = [
@@ -67,7 +67,7 @@ const Navbar = () => {
   const { data: cartProducts, isLoading: isCartLoading } = useCart()
   const me = user?.user
   const tier =
-    me?.segment ||
+    TIERS.find(t => t.key === me?.segment)?.label ??
     (me?.loyalty_points != null ? getTierInfo(me.loyalty_points).label : null)
 
   return (
