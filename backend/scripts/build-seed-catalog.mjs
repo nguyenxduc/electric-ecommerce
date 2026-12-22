@@ -286,6 +286,8 @@ function cleanValue(v) {
     .replace(/^Có$/i, "Yes")
     .replace(/^Không$/i, "No")
     .trim()
+    // qua dai thi cat o dau phan cach (khong phai dau phay thap phan "7,5W"), dung bo ca thong so
+    .replace(/^(.{0,220}[;,])(?!\d).*$/, (all, head) => (all.length > 220 ? head : all))
     .replace(/[;,]\s*$/, "");
 }
 
@@ -377,6 +379,12 @@ const DISPLAY_FIX = {
   "Apple AirPods 5 2026 (MKFT4)": "Apple AirPods 5 with ANC (2026)",
 };
 
+// Thong so nguon ghi sai hoac thieu, sua tay theo hang cong bo (ten hien thi -> thuoc tinh goc)
+const ATTR_FIX = {
+  "iPhone 16": { battery: "3561 mAh" }, // nguon ghi 4.300 mAh
+  "Samsung Galaxy S25 Edge": { chipset: "Snapdragon 8 Elite dành cho Galaxy (3nm)", mobile_khang_nuoc_bui: "IP68" },
+};
+
 // ---------- chay ----------
 
 const CDN = (p) => `https://cdn2.cellphones.com.vn/insecure/rs:fill:0:960/q:90/plain/https://cellphones.com.vn/media/catalog/product/${p.replace(/^\//, "")}`;
@@ -426,6 +434,7 @@ async function main() {
       if (!name) continue;
       if (seenNames.has(name)) continue;
       seenNames.add(name);
+      Object.assign(rep.attrs, ATTR_FIX[name]);
 
       // bien the dung luong: chi khi cac ban khac nhau o token dung luong
       const variants = [];

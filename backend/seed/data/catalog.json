@@ -619,6 +619,10 @@
        "value": "Camera 18MP Center Stage Khẩu độ ƒ/1.9"
       },
       {
+       "label": "Video recording",
+       "value": "Quay video 4K Dolby Vision 24/25/30/60/100/120 fps, 1080p 25/30/60/120 fps, Cinematic 4K 30 fps, Action Mode 2.8K 60 fps, Slow-motion 1080p 240 fps và 4K 120 fps, QuickTake 4K 60 fps, ProRes 4K 120 fps, ProRes RAW"
+      },
+      {
        "label": "Front video",
        "value": "Quay video 4K Dolby Vision 24/25/30/60 fps, 1080p 25/30/60 fps, Cinematic 4K 30 fps, Quay chậm 1080p 120 fps, QuickTake, Chống rung OIS, HDR, ProRes, Apple Log 2"
       }
@@ -841,6 +845,10 @@
       {
        "label": "Front camera",
        "value": "Camera 18MP Center Stage Khẩu độ ƒ/1.9"
+      },
+      {
+       "label": "Video recording",
+       "value": "Quay video 4K Dolby Vision 24/25/30/60/100/120 fps, 1080p 25/30/60/120 fps, Cinematic 4K 30 fps, Action Mode 2.8K 60 fps, Slow-motion 1080p 240 fps và 4K 120 fps, QuickTake 4K 60 fps, ProRes 4K 120 fps, ProRes RAW"
       },
       {
        "label": "Front video",
@@ -3994,6 +4002,10 @@
      "category": "Camera",
      "items": [
       {
+       "label": "Rear camera",
+       "value": "Camera chính: 48MP, f/1.78, 24mm, 2µm, chống rung quang học dịch chuyển cảm biến thế hệ thứ hai, Focus Pixels 100%; Telephoto 2x 12MP: 52 mm, ƒ/1.6; Camera góc siêu rộng: 48MP, 13 mm,ƒ/2.2 và trường ảnh 120°"
+      },
+      {
        "label": "Front camera",
        "value": "12MP, ƒ/1.9, Tự động lấy nét theo pha Focus Pixels"
       },
@@ -6709,8 +6721,16 @@
      "category": "Camera",
      "items": [
       {
+       "label": "Rear camera",
+       "value": "Hệ thống camera 2 trong 1; Fusion 48MP: 26 mm, khẩu độ ƒ/1.6, chống rung quang học, Hybrid Focus Pixels, ảnh có độ phân giải siêu cao (24MP và 48MP); Đồng thời hỗ trợ Telephoto 2x 12MP: 52 mm, khẩu độ ƒ/1.6"
+      },
+      {
        "label": "Front camera",
        "value": "Camera 12MP Khẩu độ ƒ/1.9 ; Camera TrueDepth hỗ trợ nhận diện khuôn mặt"
+      },
+      {
+       "label": "Video recording",
+       "value": "Quay video 4K Dolby Vision ở tốc độ 24 fps, 25 fps, 30 fps hoặc 60 fps; Hỗ trợ quay video chậm 1080p ở tốc độ 120 fps hoặc 240 fps; Chế độ quay video QuickTake; Chống rung quang học cho video"
       }
      ]
     },
@@ -13041,6 +13061,10 @@
      "category": "Camera",
      "items": [
       {
+       "label": "Rear camera",
+       "value": "Camera chính: 48MP, f/1.6, 26mm, Focus Pixels 100%, hỗ trợ ảnh có độ phân giải siêu cao; Camera góc siêu rộng: 12MP, ƒ/2.2, 13 mm, Focus Pixels 100%, Độ phóng đại quang học 2x, độ thu nhỏ quang học 2x"
+      },
+      {
        "label": "Front camera",
        "value": "12MP, ƒ/1.9, Tự động lấy nét theo pha Focus Pixels"
       },
@@ -13068,7 +13092,7 @@
      "items": [
       {
        "label": "Battery",
-       "value": "4.300 mAh"
+       "value": "3561 mAh"
       },
       {
        "label": "Charging",
@@ -14589,6 +14613,10 @@
      "value": "12GB"
     },
     {
+     "label": "Processor",
+     "value": "Snapdragon 8 Elite dành cho Galaxy (3nm)"
+    },
+    {
      "label": "Storage",
      "value": "256GB"
     },
@@ -14633,6 +14661,10 @@
       {
        "label": "Storage",
        "value": "256 GB"
+      },
+      {
+       "label": "Chipset",
+       "value": "Snapdragon 8 Elite dành cho Galaxy (3nm)"
       }
      ]
     },
@@ -14714,6 +14746,10 @@
       {
        "label": "Weight",
        "value": "163 g"
+      },
+      {
+       "label": "Water resistance",
+       "value": "IP68"
       }
      ]
     },
@@ -15440,6 +15476,15 @@
      ]
     },
     {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -15999,6 +16044,15 @@
       {
        "label": "Webcam",
        "value": "Camera FaceTime HD 1080p; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh hai loa; Hỗ trợ Âm Thanh Không Gian; Dãy hai micrô phối hợp với tính năng điều hướng chùm sóng"
       }
      ]
     },
@@ -16938,6 +16992,15 @@
      ]
     },
     {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -17117,6 +17180,15 @@
       {
        "label": "Webcam",
        "value": "Camera FaceTime HD 1080p; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh hai loa; Hỗ trợ Âm Thanh Không Gian; Dãy hai micrô phối hợp với tính năng điều hướng chùm sóng"
       }
      ]
     },
@@ -18792,6 +18864,15 @@
      ]
     },
     {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -18923,6 +19004,10 @@
        "value": "14.2 inches"
       },
       {
+       "label": "Display features",
+       "value": "Màn hình Liquid Retina XDR; Tỷ lệ tương phản 1.000.000:1; Độ sáng SDR tối đa 1000 nits (ngoài trời), tối thiểu 1 nit; Độ sáng XDR 1000 nits toàn màn hình, độ sáng đỉnh 1600 nits (HDR); 1 tỷ màu, dải màu rộng P3"
+      },
+      {
        "label": "Refresh rate",
        "value": "120 Hz"
       }
@@ -18972,6 +19057,15 @@
       {
        "label": "Audio",
        "value": "6 loa cao cấp, bass khử lực; Spatial Audio & Dolby Atmos; 3 mic phòng thu lọc tiếng ồn; Jack 3.5 mm kéo tai nghe trở kháng cao; HDMI xuất âm thanh đa kênh"
+      }
+     ]
+    },
+    {
+     "category": "Battery & power",
+     "items": [
+      {
+       "label": "Battery",
+       "value": "Lên đến 24 giờ xem video trực tuyến, 16 giờ duyệt web không dây; Dung lượng pin Li-Po 72.4 Wh; Hỗ trợ sạc qua bộ tiếp hợp nguồn USB-C hoặc nguồn điện chuẩn USB PD (khuyến nghị công suất 60W)"
       }
      ]
     },
@@ -19275,6 +19369,15 @@
       {
        "label": "Webcam",
        "value": "Camera 12MP Center Stage có hỗ trợ chế độ Desk View; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
       }
      ]
     },
@@ -19770,6 +19873,10 @@
        "value": "14.2 inches"
       },
       {
+       "label": "Display features",
+       "value": "Màn hình Liquid Retina XDR; Tỷ lệ tương phản 1.000.000:1; Độ sáng SDR tối đa 1000 nits (ngoài trời), tối thiểu 1 nit; Độ sáng XDR 1000 nits toàn màn hình, độ sáng đỉnh 1600 nits (HDR); 1 tỷ màu, dải màu rộng P3"
+      },
+      {
        "label": "Refresh rate",
        "value": "120 Hz"
       }
@@ -19819,6 +19926,15 @@
       {
        "label": "Audio",
        "value": "6 loa cao cấp, bass khử lực; Spatial Audio & Dolby Atmos; 3 mic phòng thu lọc tiếng ồn; Jack 3.5 mm kéo tai nghe trở kháng cao; HDMI xuất âm thanh đa kênh"
+      }
+     ]
+    },
+    {
+     "category": "Battery & power",
+     "items": [
+      {
+       "label": "Battery",
+       "value": "Lên đến 24 giờ xem video trực tuyến, 16 giờ duyệt web không dây; Dung lượng pin Li-Po 72.4 Wh; Hỗ trợ sạc qua bộ tiếp hợp nguồn USB-C hoặc nguồn điện chuẩn USB PD (khuyến nghị công suất 60W)"
       }
      ]
     },
@@ -20545,6 +20661,15 @@
      ]
     },
     {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -20676,6 +20801,10 @@
        "value": "14.2 inches"
       },
       {
+       "label": "Display features",
+       "value": "Liquid Retina XDR; Tỷ lệ tương phản 1.000.000:1; Độ sáng XDR 1.000 nit toàn màn hình, độ sáng đỉnh 1.600 nit (chỉ nội dung HDR); Độ sáng SDR 1.000 nit (ngoài trời); 1 tỷ màu; Dải màu rộng (P3); Công nghệ True Tone"
+      },
+      {
        "label": "Refresh rate",
        "value": "120 Hz"
       }
@@ -20712,6 +20841,15 @@
       {
        "label": "Webcam",
        "value": "Camera 12MP Center Stage có hỗ trợ chế độ Desk View; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh sáu loa có độ trung thực cao với loa trầm khử lực; Âm thanh stereo rộng; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp"
       }
      ]
     },
@@ -20891,6 +21029,15 @@
       {
        "label": "Webcam",
        "value": "Camera 12MP Center Stage có hỗ trợ chế độ Desk View; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
       }
      ]
     },
@@ -21218,6 +21365,10 @@
        "value": "14.2 inches"
       },
       {
+       "label": "Display features",
+       "value": "Liquid Retina XDR; Tỷ lệ tương phản 1.000.000:1; Độ sáng XDR 1.000 nit toàn màn hình, độ sáng đỉnh 1.600 nit (chỉ nội dung HDR); Độ sáng SDR 1.000 nit (ngoài trời); 1 tỷ màu; Dải màu rộng (P3); Công nghệ True Tone"
+      },
+      {
        "label": "Refresh rate",
        "value": "120 Hz"
       }
@@ -21254,6 +21405,15 @@
       {
        "label": "Webcam",
        "value": "Camera 12MP Center Stage có hỗ trợ chế độ Desk View; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh sáu loa có độ trung thực cao với loa trầm khử lực; Âm thanh stereo rộng; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp"
       }
      ]
     },
@@ -21621,6 +21781,15 @@
       {
        "label": "Webcam",
        "value": "Camera 12MP Center Stage có hỗ trợ chế độ Desk View; Quay video HD 1080p; Bộ xử lý tín hiệu hình ảnh tiên tiến với video điện toán"
+      }
+     ]
+    },
+    {
+     "category": "Audio",
+     "items": [
+      {
+       "label": "Audio",
+       "value": "Hệ thống âm thanh bốn loa; Hỗ trợ Âm Thanh Không Gian khi phát nhạc hoặc video với Dolby Atmos trên loa tích hợp; Âm Thanh Không Gian với khả năng theo dõi chuyển động đầu; Dãy ba micrô phối hợp"
       }
      ]
     },
@@ -22658,6 +22827,10 @@
        "value": "14.2 inches"
       },
       {
+       "label": "Display features",
+       "value": "Màn hình Liquid Retina XDR; Tỷ lệ tương phản 1.000.000:1; Độ sáng SDR tối đa 1000 nits (ngoài trời), tối thiểu 1 nit; Độ sáng XDR 1000 nits toàn màn hình, độ sáng đỉnh 1600 nits (HDR); 1 tỷ màu, dải màu rộng P3"
+      },
+      {
        "label": "Refresh rate",
        "value": "120 Hz"
       }
@@ -22707,6 +22880,15 @@
       {
        "label": "Audio",
        "value": "6 loa cao cấp, bass khử lực; Spatial Audio & Dolby Atmos; 3 mic phòng thu lọc tiếng ồn; Jack 3.5 mm kéo tai nghe trở kháng cao; HDMI xuất âm thanh đa kênh"
+      }
+     ]
+    },
+    {
+     "category": "Battery & power",
+     "items": [
+      {
+       "label": "Battery",
+       "value": "Lên đến 24 giờ xem video trực tuyến, 16 giờ duyệt web không dây; Dung lượng pin Li-Po 72.4 Wh; Hỗ trợ sạc qua bộ tiếp hợp nguồn USB-C hoặc nguồn điện chuẩn USB PD (khuyến nghị công suất 60W)"
       }
      ]
     },
@@ -23724,6 +23906,10 @@
       {
        "label": "Screen size",
        "value": "14.2 inches"
+      },
+      {
+       "label": "Display features",
+       "value": "Màn hình PROLED XDR; Tương phản 10.000.000:1; Độ sáng XDR 1000 nit (đỉnh 2000 nit HDR); Độ sáng SDR 1000 nit (đỉnh 2000 nit ngoài trời); 1 tỷ màu, P3 + Adobe RGB, True Tone; Multi-Touch, Dynamic Island; Chống chói"
       },
       {
        "label": "Panel",
@@ -27235,6 +27421,10 @@
       {
        "label": "Front camera",
        "value": "Camera 12MP Center Stage trên cạnh ngang; Khẩu độ ƒ/2.0"
+      },
+      {
+       "label": "Video recording",
+       "value": "Quay video 4K ở tốc độ 24 fps, 25 fps, 30 fps, hoặc 60 fps; Quay video HD 1080p ở tốc độ 25 fps, 30 fps, hoặc 60 fps; Quay video HD 720p ở tốc độ 30 fps"
       },
       {
        "label": "Front video",
@@ -31963,6 +32153,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Đo mức độ stress, Cảm biến nhiệt độ, Cảnh báo nhịp tim bất thường, Đo điện tâm đồ, Đo huyết áp, Theo dõi chu kỳ, Bài tập thở, Bài tập thư giãn"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -31994,6 +32193,10 @@
       {
        "label": "Case",
        "value": "Hợp kim nhôm"
+      },
+      {
+       "label": "Water resistance",
+       "value": "Khuyến cáo tháo đồng hồ trước khi bơi, lặn, tắm nước nóng, xông hơi hoặc tham gia các hoạt động dưới nước có áp lực cao); Nếu đồng hồ của bạn bị ướt do rửa tay, đi mưa hoặc gặp nước"
       },
       {
        "label": "Case size",
@@ -32097,6 +32300,15 @@
       {
        "label": "Storage",
        "value": "4GB"
+      }
+     ]
+    },
+    {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Cảnh báo nhịp tim bất thường, Theo dõi chu kỳ"
       }
      ]
     },
@@ -32374,6 +32586,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Phát hiện té ngã, Cảnh báo nhịp tim bất thường, Theo dõi chu kỳ"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -32503,6 +32724,15 @@
       {
        "label": "Screen size",
        "value": "1.47 inch"
+      }
+     ]
+    },
+    {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Theo dõi chu kỳ"
       }
      ]
     },
@@ -33070,6 +33300,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Phát hiện té ngã"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -33353,6 +33592,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Đo điện tâm đồ, Theo dõi chu kỳ"
+      }
+     ]
+    },
+    {
      "category": "Connectivity",
      "items": [
       {
@@ -33375,6 +33623,10 @@
       {
        "label": "Case",
        "value": "Titanium"
+      },
+      {
+       "label": "Water resistance",
+       "value": "Chuẩn kháng nước: 5 ATM ; Chuẩn kháng nước: IP69 ; Độ sâu lặn tối đa: 40m, đáp ứng tiêu chuẩn EN13319; Hỗ trợ bơi ở vùng nước nông như hồ bơi, ven biển; Không phù hợp tắm nước nóng, suối nước nóng, phòng xông hơi"
       },
       {
        "label": "Case size",
@@ -33639,6 +33891,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Cảnh báo nhịp tim bất thường"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -33773,6 +34034,15 @@
       {
        "label": "Storage",
        "value": "64GB"
+      }
+     ]
+    },
+    {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Cảnh báo nhịp tim bất thường, Theo dõi chu kỳ"
       }
      ]
     },
@@ -34374,6 +34644,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảnh báo nhịp tim bất thường, Theo dõi chu kỳ, Bài tập thở"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -34649,6 +34928,15 @@
      ]
     },
     {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảm biến nhiệt độ, Phát hiện té ngã"
+      }
+     ]
+    },
+    {
      "category": "Battery & power",
      "items": [
       {
@@ -34717,6 +35005,10 @@
       {
        "label": "Compatibility",
        "value": "iPhone 11 trở lên, bao gồm iPhone SE (thế hệ thứ 2 trở lên), sử dụng iOS 27 trở lên"
+      },
+      {
+       "label": "Companion app",
+       "value": "Watch; Ứng dụng Ôxi Trong Máu; Ứng dụng ECG; Ứng dụng Theo Dõi Chu Kỳ với các dự đoán thời gian rụng trứng qua dữ liệu hồi cứu; Ứng dụng Nhịp Tim; Ứng dụng Thuốc"
       }
      ]
     }
@@ -34786,6 +35078,15 @@
       {
        "label": "CPU",
        "value": "Exynos W1000 (3nm)"
+      }
+     ]
+    },
+    {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Cảnh báo nhịp tim bất thường, Đo điện tâm đồ"
       }
      ]
     },
@@ -35204,6 +35505,15 @@
       {
        "label": "Storage",
        "value": "64GB"
+      }
+     ]
+    },
+    {
+     "category": "Health",
+     "items": [
+      {
+       "label": "Health tracking",
+       "value": "Chế độ luyện tập , Theo dõi giấc ngủ , Đo nhịp tim , Đo lượng oxy trong máu, Đếm bước chân , Tính calo tiêu thụ , Tính quãng đường chạy , Đo mức độ stress, Phát hiện té ngã, Cảnh báo nhịp tim bất thường, Đo điện tâm đồ"
       }
      ]
     },
@@ -39103,6 +39413,15 @@
      ]
     },
     {
+     "category": "Features",
+     "items": [
+      {
+       "label": "Other",
+       "value": "- Thiết kế bất đối xứng dành cho người dùng thuận tay phải; - LED RGB 16.8 triệu màu; - Chip xử lý ARM 32-bit; - 11 nút lập trình được; - Bộ nhớ có thể lưu trữ 5 chế độ; - Phần mềm hỗ trợ: Logitech Gaming Software"
+      }
+     ]
+    },
+    {
      "category": "Design",
      "items": [
       {
@@ -39626,6 +39945,10 @@
       {
        "label": "Connection",
        "value": "Bluetooth ; Cổng USB-C"
+      },
+      {
+       "label": "Compatibility",
+       "value": "MacBook Air (13 inch, M3, 2024); MacBook Air (15 inch, M3, 2024); MacBook Air (15 inch, M2, 2023); MacBook Air (13 inch, M2, 2022); MacBook Air (M1, 2020); MacBook Pro (13 inch, M2, 2022); MacBook Pro (13 inch, M1, 2020)"
       }
      ]
     },
