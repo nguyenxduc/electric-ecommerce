@@ -1,11 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { loginAs } from './helpers'
-
-const SHOTS = process.env.E2E_SHOTS_DIR
-
-const shot = async (page: Page, name: string) => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
-}
+import { expect, test } from '@playwright/test'
+import { loginAs, shot } from './helpers'
 
 test('seller: create form lists categories and blocks empty submit with inline errors', async ({ page }) => {
   await loginAs(page, 'seller1@example.com')

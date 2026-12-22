@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, loginAs } from './helpers'
-
-const SHOTS =
-  'C:/Users/Lecoo/AppData/Local/Temp/claude/b442fcb7fe5894f0/cd817156-7e17-4c5c-b817-8bd1dc0f3a07/scratchpad/fix3'
+import { API, loginAs, shot } from './helpers'
 
 test('seller: search orders by buyer name, empty search message', async ({ page }) => {
   await loginAs(page, 'seller1@example.com')
@@ -10,7 +7,7 @@ test('seller: search orders by buyer name, empty search message', async ({ page 
   const search = page.getByPlaceholder('Search order no., buyer, phone, tracking')
   await search.fill('Jane')
   await expect(page.getByRole('row').filter({ hasText: 'Jane' }).first()).toBeVisible()
-  await page.screenshot({ path: `${SHOTS}/seller-search-jane.png`, fullPage: true })
+  await shot(page, 'seller-search-jane')
 
   await search.fill('zzz-no-such-order')
   await expect(page.getByText('No orders match your search')).toBeVisible()
@@ -27,7 +24,7 @@ test('seller: orders list fits 390px with cards', async ({ page }) => {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   )
   expect(overflow).toBeLessThanOrEqual(0)
-  await page.screenshot({ path: `${SHOTS}/seller-orders-390.png`, fullPage: true })
+  await shot(page, 'seller-orders-390')
 })
 
 test('seller: order detail has guided actions and cancel needs a reason', async ({ page }) => {
@@ -54,14 +51,14 @@ test('seller: order detail has guided actions and cancel needs a reason', async 
   await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.getByText('District 1, Ho Chi Minh')).toBeVisible()
   await expect(page.getByText('Subtotal')).toBeVisible()
-  await page.screenshot({ path: `${SHOTS}/seller-order-detail.png`, fullPage: true })
+  await shot(page, 'seller-order-detail')
 
   await page.getByRole('button', { name: 'Cancel order' }).click()
   const confirm = page.getByRole('button', { name: 'Confirm cancel' })
   await expect(confirm).toBeDisabled()
   await page.getByRole('button', { name: 'Out of stock' }).click()
   await expect(confirm).toBeEnabled()
-  await page.screenshot({ path: `${SHOTS}/seller-cancel-modal.png` })
+  await shot(page, 'seller-cancel-modal', false)
   await confirm.click()
   await expect(page.getByText('Order cancelled')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Confirm order' })).toBeHidden()
@@ -76,7 +73,7 @@ test('admin: orders tabs and filters', async ({ page }) => {
   await expect(page.getByLabel('Shop')).toContainText('Tech World')
   await page.getByPlaceholder('Search order no., buyer, phone, tracking').fill('Jane')
   await expect(page.getByRole('row').filter({ hasText: 'Jane' }).first()).toBeVisible()
-  await page.screenshot({ path: `${SHOTS}/admin-orders.png`, fullPage: true })
+  await shot(page, 'admin-orders')
 })
 
 test('admin: shop reject needs a reason', async ({ page }) => {
@@ -89,7 +86,7 @@ test('admin: shop reject needs a reason', async ({ page }) => {
   await expect(submit).toBeDisabled()
   await modal.getByRole('button', { name: 'Pickup address incomplete' }).click()
   await expect(submit).toBeEnabled()
-  await page.screenshot({ path: `${SHOTS}/admin-reject-modal.png` })
+  await shot(page, 'admin-reject-modal', false)
   // Khong tu choi that: e2e 07 can shop nay con pending
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(modal).toBeHidden()
