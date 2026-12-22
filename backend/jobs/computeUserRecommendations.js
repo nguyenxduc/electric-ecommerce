@@ -3,6 +3,7 @@
  * Run: npm run job:offline-user-recommendation
  */
 import { pathToFileURL } from "url";
+import { ORDER_STATUS } from "../constants/status.js";
 import { prisma } from "../lib/db.js";
 
 const LIMIT = 24;
@@ -121,15 +122,28 @@ export async function getBehaviorOnlyProducts(userId, limit) {
   return products.slice(0, limit);
 }
 
+// Hang khach da mua (tru don da huy): khong goi y lai. "Mua kem" la quan he hai chieu, khong
+// loai thi danh sach cua nguoi vua mua toan la chinh mon ho vua mua.
+async function getBoughtProductIds(userId) {
+  const items = await prisma.orderItem.findMany({
+    where: { order: { user_id: userId, status: { not: ORDER_STATUS.CANCELLED } } },
+    select: { product_id: true },
+  });
+  return new Set(items.map((item) => item.product_id.toString()));
+}
+
 async function computeForUser(userId) {
+  const bought = await getBoughtProductIds(userId);
+  const notBought = (list) => list.filter((p) => !bought.has(p.id.toString()));
+
   let strategy = "offline_cold_start_best_seller_newest";
-  let products = await getCfProductsFromBehavior(userId, LIMIT);
+  let products = notBought(await getCfProductsFromBehavior(userId, LIMIT));
   if (products.length > 0) {
     strategy = "offline_personalized_cf_behavior";
   }
 
   if (products.length === 0) {
-    const behavior = await getBehaviorOnlyProducts(userId, LIMIT);
+    const behavior = notBought(await getBehaviorOnlyProducts(userId, LIMIT));
     if (behavior.length > 0) {
       products = behavior;
       strategy = "offline_personalized_behavior_recent";
@@ -137,7 +151,7 @@ async function computeForUser(userId) {
   }
 
   if (products.length < LIMIT) {
-    const cold = await getColdStartProducts(LIMIT);
+    const cold = notBought(await getColdStartProducts(LIMIT));
     const map = new Map();
     products.forEach((p) => map.set(p.id.toString(), p));
     cold.forEach((p) => {

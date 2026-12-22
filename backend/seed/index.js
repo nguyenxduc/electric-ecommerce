@@ -1278,8 +1278,31 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // `n` lam lech gio trong ngay de cac don cung ngay khong trung mot thoi diem
 const daysAgo = (days, n = 0) => new Date(Date.now() - days * DAY_MS - (n % 9) * 60 * 60 * 1000);
 
-async function seedOrders(users, products) {
+// Hang hay mua kem theo tung danh muc, de don mau co cap "mua chung" hop ly cho goi y ca nhan hoa
+const COMPANION_CATEGORIES = {
+  Smartphones: ["Accessories", "Headphones", "Smartwatches"],
+  Laptops: ["Accessories", "Headphones", "Gaming"],
+  Tablets: ["Accessories", "Headphones"],
+  Headphones: ["Smartphones", "Accessories"],
+  Smartwatches: ["Smartphones", "Headphones"],
+  Accessories: ["Smartphones", "Laptops", "Tablets"],
+  Cameras: ["Accessories", "Laptops"],
+  Gaming: ["Headphones", "Accessories"],
+};
+
+async function seedOrders(users, products, categories) {
   const orders = [];
+  const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
+  const categoryName = new Map(categories.map((c) => [c.id.toString(), c.name]));
+  // Hang ban chay cua moi danh muc: khach mua tap trung vao day nen cac gio hang co mon trung
+  // nhau. Boc deu ca 300 san pham thi hau nhu khong mon nao duoc hai khach cung mua.
+  const popular = new Map();
+  for (const p of [...products].sort((a, b) => b.sold - a.sold)) {
+    const name = categoryName.get(p.category_id?.toString());
+    if (!popular.has(name)) popular.set(name, []);
+    if (popular.get(name).length < 4) popular.get(name).push(p);
+  }
+  const popularProducts = [...popular.values()].flat();
 
   // 15 don dau tren 20 san pham goc nhu truoc (test dua vao: Tech World / Gadget Hub
   // luon co don cho xac nhan). Sau do moi shop catalog lon them 3 don do khach dat,
@@ -1312,7 +1335,7 @@ async function seedOrders(users, products) {
   for (let k = 0; k < 60; k++) {
     plan.push({
       user: buyers[k % buyers.length],
-      product: products[Math.floor(Math.random() * products.length)],
+      product: pickRandom(popularProducts),
       status: "delivered",
       createdAt: daysAgo(6 + Math.floor(k * 0.4), k),
     });
@@ -1417,12 +1440,11 @@ async function seedOrders(users, products) {
     // CHUNG mot gio. Neu moi gio chi co dung mot mon thi khong ton tai cap nao,
     // ma tran dong mua rong, va goi y luon roi ve cold-start (ban chay + hang
     // moi) — tinh nang goi y ca nhan hoa coi nhu khong demo duoc.
-    const otherShopProducts = products.filter(
-      (p) => p.shop_id?.toString() !== product.shop_id?.toString()
-    );
-    if (otherShopProducts.length > 0) {
-      const companion =
-        otherShopProducts[Math.floor(Math.random() * otherShopProducts.length)];
+    const companions = (COMPANION_CATEGORIES[categoryName.get(product.category_id?.toString())] ?? [])
+      .flatMap((name) => popular.get(name) ?? [])
+      .filter((p) => p.shop_id?.toString() !== product.shop_id?.toString());
+    if (companions.length > 0) {
+      const companion = pickRandom(companions);
       const companionQty = Math.floor(Math.random() * 2) + 1;
       const companionUnit =
         Number(companion.price) - Number(companion.discount || 0);
@@ -1520,6 +1542,8 @@ async function seedReviews(users, products) {
 // Hanh vi 30 ngay qua, da gom theo ngay, cho phieu chuyen doi o trang admin (bang nay chi
 // tinh den het hom qua nen khong the doi du lieu that trong ngay demo). Ai dat don thi ngay
 // do co xem va them gio, nen ty le khop voi chinh cac don da seed.
+// Kem hanh vi tho cua chinh nhung khach do (user_behavior): reco:compute tinh goi y ca nhan tu
+// bang nay, de trong thi ai cung chi thay hang ban chay.
 async function seedBehavior(users, products) {
   const rows = new Map();
   const add = (visitor_key, product_id, event_type, at) => {
@@ -1535,6 +1559,16 @@ async function seedBehavior(users, products) {
 
   const items = await prisma.orderItem.findMany({
     select: { product_id: true, order: { select: { user_id: true, created_at: true } } },
+  });
+  await prisma.userBehavior.createMany({
+    data: items.flatMap(({ product_id, order }) =>
+      ["view", "add_to_cart"].map((event_type) => ({
+        user_id: order.user_id,
+        product_id,
+        event_type,
+        event_time: order.created_at,
+      }))
+    ),
   });
   for (const { product_id, order } of items) {
     if (order.created_at > daysAgo(1)) continue;
@@ -1852,7 +1886,7 @@ async function main() {
     `✓ Created ${coupons.length} coupons (incl. 2 shop vouchers)`
   );
 
-  const orders = await seedOrders(users, products);
+  const orders = await seedOrders(users, products, categories);
   console.log(`✓ Created ${orders.length} orders`);
 
   const reviews = await seedReviews(users, products);
