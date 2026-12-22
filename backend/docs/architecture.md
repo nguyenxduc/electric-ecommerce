@@ -339,14 +339,40 @@ Day la diem mau chot voi du lieu thuong mai dien tu: gia va ton kho doi lien
 tuc, trong khi vector nhung chi duoc sinh lai theo chu ky. Neu de mo hinh doc
 gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
 
-### Het gio cho chunk dau
+### Khi Gemini treo hoac qua tai
 
-Gemini doi khi treo rat lau truoc chunk dau ma khong bao loi (2026-11-28: mot
-luot 97 s). `runModelTurn` trong `ai/agent.js` (duong stream) huy request bang
-`AbortController` neu chua co chunk nao sau `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh
-8000) va goi lai dung mot lan; chi goi lai khi chua phat token nao nen khong lap
-chu. Lan hai cung het gio thi nem loi, agent tra loi du phong nhu moi loi model
-khac. Xem `tests/59-first-chunk-timeout` (model gia, khong goi Gemini).
+Goi mien phi cua Gemini hong theo hai kieu, **deu tra HTTP 200**:
+
+- Treo: khong gui gi (2026-11-28 co luot 97 s, 2026-12-22 mot lan so sanh 55 s).
+- Dut giua luong: gui vai mau chu roi chen mot cuc JSON loi 503 vao luong (2026-12-22).
+
+Hai ban flash-lite thay nhau qua tai theo gio, nen luot goi lai dung model khac:
+`GEMINI_FALLBACK_MODEL` (de trong = ban flash-lite con lai).
+
+| Tinh nang | Cach xu ly |
+|---|---|
+| Chatbot | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai **mot** lan bang model du phong. Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
+| So sanh AI | Cung `runModelTurn`; chua co gi hien ra nen dut luc nao cung lam lai duoc |
+| Tim bang anh | Khong stream: huy theo tong thoi gian `IMAGE_SEARCH_TIMEOUT_MS` (mac dinh 15000) roi sang `IMAGE_SEARCH_FALLBACK_MODEL` |
+| Kiem duyet danh gia | Model chinh bao loi thi hoi model du phong, tong cong toi da `REVIEW_MODERATION_TIMEOUT_MS` (6000); qua han thi cho qua va danh dau `skipped` |
+
+Ca hai lan deu hong thi nem loi nhu truoc. Thu vien `@google/generative-ai` doc luong thanh hai
+nhanh va LangChain bo quen nhanh `response`: luong dut thi nhanh do nem loi khong ai bat, Node dung
+ca server. `createGeminiChatModel` bat san loi nay, nen **luon tao model qua ham do**.
+
+Xem `tests/59-first-chunk-timeout` (model gia, khong goi Gemini). `npm run ai:check` do hai model
+ngay luc chay, goi theo luong vi goi thuong khong thay kieu hong thu hai.
+
+### Doc cau tra loi cua Gemini
+
+`content` cua LangChain khong phai luc nao cung la chuoi: Gemini 3.5 co luc tach cau
+tra loi thanh mang `[{ type: "text", text }]`. Moi noi doc `content` phai di qua
+`contentToText` (`ai/geminiConfig.js`); ghep mang bang `join()` ra "[object Object]",
+JSON hong, lam so sanh AI tra 502 va kiem duyet an nham danh gia sach. Cho nao can
+JSON dai (so sanh) thi them `json: true` khi tao model de Gemini bao dam dung cu phap.
+So sanh gui gia cho model bang VND sau giam (`final_price_vnd`), cung con so nguoi mua thay; cac
+dong gia, sao, da ban, giam gia, mau do trang tu ve tu DB nen dong trung cua AI bi bo. Ca hai model
+deu hong thi tra 502 `AI_COMPARISON_FAILED`. Xem `tests/71-ai-data-format`.
 
 ### Ba lop phong thu tiem lenh
 
@@ -363,6 +389,14 @@ nguoi mua khac**. Vi vay phong thu khong the chi loc dau vao.
 Lop 1 dang gia nhat ve mat chi phi: chan tai cho, khong ton luot goi model nao.
 Moi lan chan deu ghi `AI_GUARD_BLOCK` vao nhat ky thao tac, vua de quan tri vien
 xem duoc, vua la nguon so lieu cho chi tieu ti le chan tan cong.
+
+Lop 2 ap cho **moi** cho dua chu cua nguoi ban vao model, khong rieng chatbot. So
+sanh san pham (`ai/productComparison.js`) cung nhan ten, mo ta, mau va thong so do
+nguoi ban nhap, va ket qua hien cho moi nguoi mua: `buildComparisonCatalog` go cau
+lenh giau, khoi du lieu boc trong nonce, va system prompt dan rang chu cua mot san
+pham chi noi ve chinh no (khong duoc che may khac bi thu hoi hay loi). Truoc khi co
+lop nay, mot cau giau trong mo ta lam bang so sanh ghi "cac may khac bi thu hoi vi
+no pin". Xem `tests/70-compare-ai-guard`.
 
 Danh doi cua streaming: lop 3 chi chay duoc khi da co tron cau tra loi, luc do
 nguoi dung da doc duoc vai dong. Vi vay endpoint SSE phat them su kien

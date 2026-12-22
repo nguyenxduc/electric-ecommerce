@@ -16,15 +16,38 @@ export const GEMINI_CHAT_MODEL =
 export const IMAGE_SEARCH_MODEL =
   process.env.IMAGE_SEARCH_MODEL || GEMINI_CHAT_MODEL;
 
-export const IMAGE_SEARCH_FALLBACK_MODEL = String(
-  process.env.IMAGE_SEARCH_FALLBACK_MODEL || ""
-).trim();
+/**
+ * Model goi lai khi model chinh treo hoac qua tai. Hai ban flash-lite thay nhau qua tai theo gio
+ * (2026-12-22 luc 18:03 ban 3.5 loi 6/6, ban 3.1 van tot), goi lai chinh ban dang hong it khi duoc.
+ */
+export const GEMINI_FALLBACK_MODEL =
+  process.env.GEMINI_FALLBACK_MODEL ||
+  (GEMINI_CHAT_MODEL === "gemini-3.1-flash-lite"
+    ? "gemini-3.5-flash-lite"
+    : "gemini-3.1-flash-lite");
+
+export const IMAGE_SEARCH_FALLBACK_MODEL =
+  process.env.IMAGE_SEARCH_FALLBACK_MODEL || GEMINI_FALLBACK_MODEL;
 
 export const GEMINI_BASE_URL =
   process.env.GEMINI_BASE_URL ||
   "https://generativelanguage.googleapis.com/v1beta";
 
 export const hasGeminiApiKey = () => Boolean(GEMINI_API_KEY);
+
+/**
+ * Chu cua mot cau tra loi LangChain. Gemini 3.5 co luc tach cau tra loi thanh nhieu phan:
+ * `content` khi do la mang [{ type: "text", text }], khong phai chuoi. Ghep mang bang
+ * join() ra "[object Object]", nen doc JSON hong (so sanh AI bao 502, kiem duyet an nham
+ * danh gia sach). Moi noi doc `content` deu di qua ham nay.
+ */
+export const contentToText = (content) => {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((c) => (typeof c === "string" ? c : c?.text || "")).join("");
+  }
+  return String(content ?? "");
+};
 
 export const assertGeminiApiKey = () => {
   if (!GEMINI_API_KEY) {
@@ -77,13 +100,27 @@ export const createGeminiChatModel = ({
   temperature = 0.2,
   maxOutputTokens,
   maxRetries = 2,
+  json = false, // true: bat Gemini tra JSON dung cu phap (responseMimeType application/json)
 } = {}) => {
   incrementAiCallCounter();
-  return new ChatGoogleGenerativeAI({
+  const chat = new ChatGoogleGenerativeAI({
     model: normalizeGeminiModelName(model),
     temperature,
     apiKey: GEMINI_API_KEY,
     maxRetries,
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
+    ...(json ? { json: true } : {}),
   });
+
+  // Thu vien Google doc luong thanh hai nhanh, LangChain chi dung `stream`. Luong dut giua chung
+  // (Gemini qua tai, rot mang) thi nhanh `response` nem loi khong ai bat va Node dung ca server.
+  // Noi goi van nhan duoc loi do qua nhanh `stream`.
+  const { client } = chat;
+  const openStream = client.generateContentStream.bind(client);
+  client.generateContentStream = async (...args) => {
+    const result = await openStream(...args);
+    result.response.catch(() => {});
+    return result;
+  };
+  return chat;
 };

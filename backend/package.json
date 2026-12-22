@@ -12,6 +12,7 @@
     "reco:compute": "node jobs/computeProductSimilarity.js && node jobs/computeUserRecommendations.js",
     "embed:products": "node scripts/embed-products.js",
     "embed:products:force": "node scripts/embed-products.js --force",
+    "ai:check": "node scripts/check-gemini.js",
     "eval:ai": "node scripts/evaluate-ai.js",
     "docs:erd": "node scripts/generate-erd.js",
     "startup:tasks": "node scripts/run-startup-tasks.js",

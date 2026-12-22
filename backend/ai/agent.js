@@ -6,9 +6,11 @@ import {
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import {
   assertGeminiApiKey,
+  contentToText,
   createGeminiChatModel,
   GEMINI_API_KEY,
   GEMINI_CHAT_MODEL,
+  GEMINI_FALLBACK_MODEL,
   hasGeminiApiKey,
   incrementAiCallCounter,
 } from "./geminiConfig.js";
@@ -123,9 +125,7 @@ const detectTopicShiftHeuristic = (currentText, previousUserText) => {
 };
 
 const parseJsonObjectFromText = (text) => {
-  if (!text) return null;
-  const raw = Array.isArray(text) ? text.join("\n") : String(text);
-  const match = raw.match(/\{[\s\S]*\}/);
+  const match = contentToText(text).match(/\{[\s\S]*\}/);
   if (!match) return null;
   try {
     const parsed = JSON.parse(match[0]);
@@ -142,9 +142,9 @@ const createResearchModel = () =>
     maxRetries: 1,
   });
 
-const createChatModel = () =>
+const createChatModel = (model = GEMINI_CHAT_MODEL) =>
   createGeminiChatModel({
-    model: GEMINI_CHAT_MODEL,
+    model,
     temperature: 0.2,
     maxRetries: 2,
   });
@@ -253,78 +253,72 @@ const loadActiveCouponCodes = async (prisma) => {
  * model quyết định gọi công cụ thì phần nội dung rỗng nên không mất gì, còn
  * khi model trả lời thẳng thì người dùng thấy chữ ngay từ lượt đầu.
  */
-// Gemini doi khi treo rat lau truoc chunk dau ma khong bao loi (do 2026-11-28: 97 s, va
-// mot cau chat 99 s trong eval:ai). Chua co chunk nao sau moc nay thi huy va goi lai 1 lan.
+// Gemini qua tai theo hai kieu, deu khong bao loi HTTP: treo (do 2026-11-28: 97 s), hoac tra 200,
+// gui vai mau chu roi chen loi 503 vao giua luong (2026-12-22). Im lang qua moc nay thi huy.
 export const FIRST_CHUNK_TIMEOUT_MS = Number(process.env.AI_FIRST_CHUNK_TIMEOUT_MS) || 8000;
 
 const streamOnce = async (model, messages, onToken, timeoutMs) => {
   const controller = new AbortController();
-  let gotChunk = false;
-  const timer = setTimeout(() => {
-    if (!gotChunk) controller.abort();
-  }, timeoutMs);
+  let timer;
+  const waitForChunk = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  };
+  waitForChunk();
   try {
     const stream = await model.stream(messages, { signal: controller.signal });
     let merged = null;
     for await (const chunk of stream) {
-      if (!gotChunk) {
-        gotChunk = true;
-        clearTimeout(timer);
-      }
+      waitForChunk();
       merged = merged === null ? chunk : merged.concat(chunk);
-      const piece =
-        typeof chunk.content === "string"
-          ? chunk.content
-          : Array.isArray(chunk.content)
-          ? chunk.content
-              .map((c) => (typeof c === "string" ? c : c?.text || ""))
-              .join("")
-          : "";
+      const piece = contentToText(chunk.content);
       if (piece) onToken(piece);
     }
+    controller.signal.throwIfAborted();
     return merged;
   } catch (err) {
-    if (!gotChunk && controller.signal.aborted) {
-      const timeout = new Error(`No first chunk after ${timeoutMs} ms`);
-      timeout.firstChunkTimeout = true;
-      throw timeout;
-    }
-    throw err;
+    throw controller.signal.aborted ? new Error(`Gemini silent for ${timeoutMs} ms`) : err;
   } finally {
     clearTimeout(timer);
   }
 };
 
-export const runModelTurn = async (model, messages, onToken, timeoutMs = FIRST_CHUNK_TIMEOUT_MS) => {
+/**
+ * Hong thi goi lai dung mot lan, bang model `createBackup()` neu co. Da phat chu roi moi hong thi
+ * chi goi lai khi noi goi xoa duoc phan da hien (`onReset`), neu khong nguoi dung doc chu lap.
+ */
+export const runModelTurn = async (
+  model,
+  messages,
+  onToken,
+  { timeoutMs = FIRST_CHUNK_TIMEOUT_MS, createBackup, onReset } = {}
+) => {
   if (!onToken) return model.invoke(messages);
+  let emitted = false;
+  const emit = (piece) => {
+    emitted = true;
+    onToken(piece);
+  };
   try {
-    return await streamOnce(model, messages, onToken, timeoutMs);
+    return await streamOnce(model, messages, emit, timeoutMs);
   } catch (err) {
-    // Chi goi lai khi chua phat token nao (het gio truoc chunk dau) -> khong lap chu
-    if (!err?.firstChunkTimeout) throw err;
-    console.warn(`[agent] ${err.message}, retrying once`);
-    return streamOnce(model, messages, onToken, timeoutMs);
+    if (emitted && !onReset) throw err;
+    console.warn(`[ai] ${err.message}, retrying once`);
+    if (emitted) onReset();
+    return streamOnce(createBackup?.() ?? model, messages, onToken, timeoutMs);
   }
 };
 
-const messageText = (message) => {
-  const content = message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((c) => (typeof c === "string" ? c : c?.text || ""))
-      .join("");
-  }
-  return String(content ?? "");
-};
+const messageText = (message) => contentToText(message?.content);
 
 /**
  * Chạy trợ lý ảo cho một phiên chat.
  *
  * @param {object} opts.onToken callback nhận từng mẩu chữ khi trả lời theo luồng.
+ * @param {object} opts.onReset callback xoá phần chữ đã hiện, khi luồng đứt và phải trả lời lại.
  * @returns {{text:string, blocked:boolean, violations:Array, toolCalls:Array, meta:object}}
  */
-export const runAgent = async (prisma, chatId, { onToken = null } = {}) => {
+export const runAgent = async (prisma, chatId, { onToken = null, onReset } = {}) => {
   try {
     assertGeminiApiKey();
 
@@ -433,9 +427,9 @@ export const runAgent = async (prisma, chatId, { onToken = null } = {}) => {
 
     const { tools, byName } = createShoppingTools(prisma);
     const bindTools = needsTools(lastUser, retrieved);
-    const model = bindTools
-      ? createChatModel().bindTools(tools)
-      : createChatModel();
+    const createTurnModel = (name) =>
+      bindTools ? createChatModel(name).bindTools(tools) : createChatModel(name);
+    const model = createTurnModel();
 
     // Kết quả công cụ được nạp lại dưới dạng khối số liệu, chứ không đẩy
     // ngược AIMessage chứa functionCall vào lịch sử theo kiểu ReAct chuẩn.
@@ -464,7 +458,10 @@ export const runAgent = async (prisma, chatId, { onToken = null } = {}) => {
             ].join("\n");
       const turnMessages = [new SystemMessage(systemForTurn), ...conversation];
 
-      response = await runModelTurn(model, turnMessages, onToken);
+      response = await runModelTurn(model, turnMessages, onToken, {
+        createBackup: () => createTurnModel(GEMINI_FALLBACK_MODEL),
+        onReset,
+      });
 
       const calls = response?.tool_calls ?? [];
       if (calls.length === 0 || rounds === MAX_TOOL_ROUNDS) break;

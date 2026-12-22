@@ -1,7 +1,9 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import {
+  contentToText,
   createGeminiChatModel,
   GEMINI_CHAT_MODEL,
+  GEMINI_FALLBACK_MODEL,
   hasGeminiApiKey,
 } from "./geminiConfig.js";
 
@@ -20,13 +22,7 @@ const MODERATION_TIMEOUT_MS = Number(
 );
 
 const parseJsonObjectFromText = (text) => {
-  if (!text) return null;
-  const raw = Array.isArray(text)
-    ? text.join("\n")
-    : typeof text === "string"
-    ? text
-    : String(text);
-  const match = raw.match(/\{[\s\S]*\}/);
+  const match = contentToText(text).match(/\{[\s\S]*\}/);
   if (!match) return null;
   try {
     const parsed = JSON.parse(match[0]);
@@ -36,12 +32,9 @@ const parseJsonObjectFromText = (text) => {
   }
 };
 
-const createModerationModel = () =>
-  createGeminiChatModel({
-    model: MODERATION_MODEL,
-    temperature: 0,
-    maxRetries: 1,
-  });
+// Khong tu goi lai (maxRetries 0): Gemini bao qua tai thi doi model ngay cho kip han gio
+const askModeration = (model, messages) =>
+  createGeminiChatModel({ model, temperature: 0, maxRetries: 0 }).invoke(messages);
 
 export const moderateReviewComment = async (comment) => {
   const clean = String(comment || "").trim();
@@ -81,7 +74,9 @@ export const moderateReviewComment = async (comment) => {
     ];
 
     const response = await Promise.race([
-      createModerationModel().invoke(messages),
+      askModeration(MODERATION_MODEL, messages).catch(() =>
+        askModeration(GEMINI_FALLBACK_MODEL, messages)
+      ),
       new Promise((_, reject) =>
         setTimeout(() => reject(new Error("MODERATION_TIMEOUT")), MODERATION_TIMEOUT_MS)
       ),

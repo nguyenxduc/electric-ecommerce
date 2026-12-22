@@ -13,11 +13,13 @@ const IMAGE_SEARCH_ENABLED_RAW = String(
 const IMAGE_SEARCH_ENABLED = !["0", "false", "off", "no"].includes(
   IMAGE_SEARCH_ENABLED_RAW
 );
+// Binh thuong mat vai giay. Treo hoac qua tai thi chuyen ngay sang model du phong thay vi
+// goi lai chinh model dang hong (truoc day nguoi dung cho toi 2 phut)
 const IMAGE_SEARCH_TIMEOUT_MS = Number(
-  process.env.IMAGE_SEARCH_TIMEOUT_MS || 60000
+  process.env.IMAGE_SEARCH_TIMEOUT_MS || 15000
 );
 const IMAGE_SEARCH_RETRY_COUNT = Number(
-  process.env.IMAGE_SEARCH_RETRY_COUNT || 1
+  process.env.IMAGE_SEARCH_RETRY_COUNT || 0
 );
 
 const normalizeStr = (value) => String(value || "").trim();
@@ -27,10 +29,14 @@ const buildEndpointForModel = (modelName) =>
     normalizeGeminiModelName(modelName)
   )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 
-const sanitizeAssistantText = (value, maxLen = 220) =>
-  normalizeStr(String(value || ""))
-    .replace(/\s+/g, " ")
-    .slice(0, maxLen);
+// Qua dai thi cat o khoang trang gan nhat va them "…", khong cat giua tu
+export const sanitizeAssistantText = (value, maxLen = 220) => {
+  const text = normalizeStr(value).replace(/\s+/g, " ");
+  if (text.length <= maxLen) return text;
+  const cut = text.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, "")}…`;
+};
 
 const requestGeminiText = async ({
   endpoint,
