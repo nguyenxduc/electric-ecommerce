@@ -343,7 +343,7 @@ gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
 
 Goi mien phi cua Gemini hong theo hai kieu, **deu tra HTTP 200**:
 
-- Treo: khong gui gi (2026-11-28 co luot 97 s, 2026-12-22 mot lan so sanh 55 s).
+- Treo: khong gui gi (2026-11-28 co luot 97 s, 2026-12-22 co cau hoi cho hon 2 phut).
 - Dut giua luong: gui vai mau chu roi chen mot cuc JSON loi 503 vao luong (2026-12-22).
 
 Hai ban flash-lite thay nhau qua tai theo gio, nen luot goi lai dung model khac:
@@ -351,7 +351,8 @@ Hai ban flash-lite thay nhau qua tai theo gio, nen luot goi lai dung model khac:
 
 | Tinh nang | Cach xu ly |
 |---|---|
-| Chatbot | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai **mot** lan bang model du phong. Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
+| Nhung cau hoi (chatbot) | `retrieveHybrid` (`ai/retrieval.js`): qua 3 giay hoac loi thi bo nhanh vector, tra loi bang hai nhanh tu khoa; khong cache thu hang thieu do |
+| Chatbot (`/messages/stream` va `/messages`) | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai **mot** lan bang model du phong. Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
 | So sanh AI | Cung `runModelTurn`; chua co gi hien ra nen dut luc nao cung lam lai duoc |
 | Tim bang anh | Khong stream: huy theo tong thoi gian `IMAGE_SEARCH_TIMEOUT_MS` (mac dinh 15000) roi sang `IMAGE_SEARCH_FALLBACK_MODEL` |
 | Kiem duyet danh gia | Model chinh bao loi thi hoi model du phong, tong cong toi da `REVIEW_MODERATION_TIMEOUT_MS` (6000); qua han thi cho qua va danh dau `skipped` |

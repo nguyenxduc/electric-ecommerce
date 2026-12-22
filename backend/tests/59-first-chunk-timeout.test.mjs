@@ -7,6 +7,10 @@ import { HumanMessage } from '@langchain/core/messages'
 import { runModelTurn } from '../ai/agent.js'
 import { createGeminiChatModel, hasGeminiApiKey } from '../ai/geminiConfig.js'
 import { compareProductsWithAi } from '../ai/productComparison.js'
+import { retrieveHybrid } from '../ai/retrieval.js'
+import { prisma } from '../lib/db.js'
+
+test.after(() => prisma.$disconnect())
 
 const chunk = content => ({ content, concat(other) { return chunk(content + other.content) } })
 const TREO = Symbol('treo toi khi bi huy')
@@ -65,6 +69,35 @@ test('luot goi lai dung model du phong, model chinh khoe thi khong dung toi', as
 
   const res = await runModelTurn(fakeModel([[DUT]]), [], () => {}, opts)
   assert.equal(res.content, 'tu model du phong')
+})
+
+// Duong /messages va so sanh khong day chu ra man hinh: truoc day goi thang, treo thi cho mai
+test('khong co nguoi xem chu: treo hoac dut luc nao cung lam lai bang model du phong', async () => {
+  for (const hong of [[TREO], ['Xin ', DUT]]) {
+    const model = { ...fakeModel([hong]), invoke: () => new Promise(() => {}) }
+    const res = await Promise.race([
+      runModelTurn(model, [], null, { timeoutMs: 50, createBackup: () => fakeModel([['Chao ban']]) }),
+      new Promise(r => setTimeout(r, 1000, { content: 'van treo sau 1 s' }))
+    ])
+    assert.equal(res.content, 'Chao ban')
+  }
+})
+
+// Nhung cau hoi truoc khi tra loi cung goi Google: treo thi tra loi bang tim tu khoa
+test('luot nhung cau hoi treo: van tra san pham tim theo tu khoa, dung han', async () => {
+  const errors = []
+  const started = Date.now()
+  const rows = await Promise.race([
+    retrieveHybrid(prisma, 'dien thoai chup anh dep pin trau', {
+      embedQuery: () => new Promise(() => {}),
+      embedTimeoutMs: 100,
+      onError: (branch, err) => errors.push(`${branch}: ${err.message}`)
+    }),
+    new Promise(r => setTimeout(r, 2000, null))
+  ])
+  assert.ok(rows, `van treo sau ${Date.now() - started} ms`)
+  assert.ok(rows.length > 0, 'hai nhanh tu khoa van phai co ket qua')
+  assert.match(errors.join(), /^vector: /)
 })
 
 test('dut khi da hien chu: xoa phan do roi tra loi lai; khong xoa duoc thi nem loi', async () => {

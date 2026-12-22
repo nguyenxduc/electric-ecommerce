@@ -261,12 +261,9 @@ export const compareProductsWithAi = async (
       `Compare these products:\n${wrapUntrustedBlock(nonce, JSON.stringify(catalog))}`
     ),
   ];
-  // Goi theo luong de biet Gemini treo hay dang viet do. Chua co gi hien ra cho nguoi mua nen
-  // dut luc nao cung lam lai duoc (onReset rong).
-  const response = await runModelTurn(createModel(GEMINI_CHAT_MODEL), messages, () => {}, {
+  const response = await runModelTurn(createModel(GEMINI_CHAT_MODEL), messages, null, {
     timeoutMs,
     createBackup: () => createModel(GEMINI_FALLBACK_MODEL),
-    onReset: () => {},
   });
 
   const parsed = parseJsonObject(response.content);

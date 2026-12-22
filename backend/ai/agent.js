@@ -246,8 +246,8 @@ const loadActiveCouponCodes = async (prisma) => {
 };
 
 /**
- * Gọi model một lượt. Có onToken thì đọc theo luồng và đẩy từng mẩu ra ngoài,
- * không có thì gọi thường.
+ * Gọi model một lượt, luôn đọc theo luồng để biết Gemini đang treo hay đang viết dở.
+ * Có onToken thì đẩy từng mẩu ra ngoài.
  *
  * Vẫn stream cả lượt đầu dù lượt đó có thể chỉ chứa yêu cầu gọi công cụ: khi
  * model quyết định gọi công cụ thì phần nội dung rỗng nên không mất gì, còn
@@ -293,9 +293,10 @@ export const runModelTurn = async (
   onToken,
   { timeoutMs = FIRST_CHUNK_TIMEOUT_MS, createBackup, onReset } = {}
 ) => {
-  if (!onToken) return model.invoke(messages);
   let emitted = false;
   const emit = (piece) => {
+    // Khong ai dang xem chu chay ra (duong /messages, so sanh): luc nao cung lam lai duoc
+    if (!onToken) return;
     emitted = true;
     onToken(piece);
   };
@@ -305,7 +306,7 @@ export const runModelTurn = async (
     if (emitted && !onReset) throw err;
     console.warn(`[ai] ${err.message}, retrying once`);
     if (emitted) onReset();
-    return streamOnce(createBackup?.() ?? model, messages, onToken, timeoutMs);
+    return streamOnce(createBackup?.() ?? model, messages, emit, timeoutMs);
   }
 };
 
