@@ -284,8 +284,9 @@ const streamOnce = async (model, messages, onToken, timeoutMs) => {
 };
 
 /**
- * Hong thi goi lai dung mot lan, bang model `createBackup()` neu co. Da phat chu roi moi hong thi
- * chi goi lai khi noi goi xoa duoc phan da hien (`onReset`), neu khong nguoi dung doc chu lap.
+ * Hong thi goi lai toi da hai lan: model `createBackup()` (neu co), van hong thi quay ve model chinh,
+ * vi luc Gemini qua tai thi hai lan hong lien tiep la chuyen thuong. Da phat chu roi moi hong thi chi
+ * goi lai khi noi goi xoa duoc phan da hien (`onReset`), neu khong nguoi dung doc chu lap.
  */
 export const runModelTurn = async (
   model,
@@ -300,13 +301,16 @@ export const runModelTurn = async (
     emitted = true;
     onToken(piece);
   };
-  try {
-    return await streamOnce(model, messages, emit, timeoutMs);
-  } catch (err) {
-    if (emitted && !onReset) throw err;
-    console.warn(`[ai] ${err.message}, retrying once`);
-    if (emitted) onReset();
-    return streamOnce(createBackup?.() ?? model, messages, emit, timeoutMs);
+  for (let attempt = 1; ; attempt += 1) {
+    const current = attempt === 2 ? (createBackup?.() ?? model) : model;
+    try {
+      return await streamOnce(current, messages, emit, timeoutMs);
+    } catch (err) {
+      if (attempt === 3 || (emitted && !onReset)) throw err;
+      console.warn(`[ai] ${err.message}, retry ${attempt}/2`);
+      if (emitted) onReset();
+      emitted = false;
+    }
   }
 };
 

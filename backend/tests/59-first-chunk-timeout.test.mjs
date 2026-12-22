@@ -1,5 +1,5 @@
 // Chatbot va so sanh AI khi Gemini qua tai: treo khong noi gi, hoac chen loi vao giua luong.
-// Goi lai mot lan bang model du phong; khong lap chu; khong lam sap server.
+// Goi lai bang model du phong, van hong thi quay lai model chinh; khong lap chu; khong lam sap server.
 // Dung model gia (khong goi Gemini), nen test chay nhanh va on dinh.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -47,10 +47,23 @@ test('treo truoc chunk dau: huy va goi lai mot lan, tra ve ket qua lan hai', asy
   assert.deepEqual(tokens, ['Xin ', 'chao'])
 })
 
-test('treo ca hai lan: nem loi de agent tra loi du phong', async () => {
-  const model = fakeModel([[TREO], [TREO]])
+test('treo ca ba lan: nem loi, khong goi mai', async () => {
+  const model = fakeModel([[TREO], [TREO], [TREO]])
   await assert.rejects(runModelTurn(model, [], () => {}, { timeoutMs: 30 }), /Gemini silent/)
-  assert.equal(model.calls(), 2)
+  assert.equal(model.calls(), 3)
+})
+
+// 2026-12-22, ngay truoc luc quay demo: model chinh im 8 giay, model du phong dut luong, nguoi dung nhan loi 500
+test('hai model hong lien tiep: quay lai model chinh, van tra loi duoc', async () => {
+  const model = fakeModel([[TREO], ['Chao ban']])
+  let shown = ''
+  const res = await runModelTurn(model, [], t => (shown += t), {
+    timeoutMs: 50,
+    createBackup: () => fakeModel([['Xin ', DUT]]),
+    onReset: () => (shown = '')
+  })
+  assert.equal(res.content, 'Chao ban')
+  assert.equal(shown, 'Chao ban')
 })
 
 test('co chunk ngay: khong goi lai', async () => {

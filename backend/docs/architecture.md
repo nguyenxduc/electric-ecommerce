@@ -110,6 +110,10 @@ Ngoai huong phu thuoc, con hai cho bi dat sai cho ma chi lo ra khi doc lai ca ca
   tra san pham (tai dung `findSearchCandidateIds` + `buyerVisibilityWhere`), danh muc,
   gian hang dang hoat dong. `q` rong tra `trending` (2 tu dau ten san pham ban chay +
   danh muc, cache trong bo nho 60s); `q` > 100 ky tu tra 400.
+- **Goi y ca nhan hoa** (`npm run reco:compute`, chay nen moi ngay). `computeProductSimilarity`
+  dem cap san pham mua chung mot gio; `computeUserRecommendations` lay 6 mon khach vua xem hoac
+  them gio, tim hang hay mua kem, **bo hang khach da mua** (tru don da huy) roi bu bang hang ban
+  chay cho du 24 mon. Trang chu chi doc ket qua tinh san, chua co thi tra hang ban chay.
 - **Xu ly loi lap 147 lan.** `asyncHandler` va `AppError` da duoc viet san trong
   `middleware/error.middleware.js` nhung khong noi nao dung, con moi handler thi tu
   viet mot khoi `try/catch` chi de log roi tra 500. Ha tang co san ma khong ai dung
@@ -352,12 +356,12 @@ Hai ban flash-lite thay nhau qua tai theo gio, nen luot goi lai dung model khac:
 | Tinh nang | Cach xu ly |
 |---|---|
 | Nhung cau hoi (chatbot) | `retrieveHybrid` (`ai/retrieval.js`): qua 3 giay hoac loi thi bo nhanh vector, tra loi bang hai nhanh tu khoa; khong cache thu hang thieu do |
-| Chatbot (`/messages/stream` va `/messages`) | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai **mot** lan bang model du phong. Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
+| Chatbot (`/messages/stream` va `/messages`) | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai bang model du phong, van hong thi quay lai model chinh mot lan nua (toi da 3 luot). Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
 | So sanh AI | Cung `runModelTurn`; chua co gi hien ra nen dut luc nao cung lam lai duoc |
 | Tim bang anh | Khong stream: huy theo tong thoi gian `IMAGE_SEARCH_TIMEOUT_MS` (mac dinh 15000) roi sang `IMAGE_SEARCH_FALLBACK_MODEL` |
 | Kiem duyet danh gia | Model chinh bao loi thi hoi model du phong, tong cong toi da `REVIEW_MODERATION_TIMEOUT_MS` (6000); qua han thi cho qua va danh dau `skipped` |
 
-Ca hai lan deu hong thi nem loi nhu truoc. Thu vien `@google/generative-ai` doc luong thanh hai
+Hong het cac luot thi nem loi nhu truoc. Thu vien `@google/generative-ai` doc luong thanh hai
 nhanh va LangChain bo quen nhanh `response`: luong dut thi nhanh do nem loi khong ai bat, Node dung
 ca server. `createGeminiChatModel` bat san loi nay, nen **luon tao model qua ham do**.
 
