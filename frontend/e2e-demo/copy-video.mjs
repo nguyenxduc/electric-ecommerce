@@ -24,10 +24,9 @@ for (const v of videos) {
   // Thu muc cha do Playwright dat theo ten test: "demo-tour-Màn-2-—-Trợ-lý-AI..." -> "man-2"
   const dir = path.basename(path.dirname(v))
   const n = dir.match(/M[aà]n-(\d)/i)?.[1]
-  // Tab phu (vd. trang in nhan) co video rieng "video-1.webm": giu lai voi hau to
-  const extra = path.basename(v, '.webm').match(/-(\d+)$/)?.[1]
-  const base = n ? `man-${n}` : dir
-  const name = extra ? `${base}-tab${extra}.webm` : `${base}.webm`
+  // Tab phu (trang in nhan) co video rieng "video-1.webm": bo qua, nhan da duoc chieu trong video chinh
+  if (/-\d+$/.test(path.basename(v, '.webm'))) continue
+  const name = `${n ? `man-${n}` : dir}.webm`
   fs.copyFileSync(v, path.join(destDir, name))
   console.log(`Video: ${path.join(destDir, name)}`)
 }
