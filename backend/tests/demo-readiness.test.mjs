@@ -239,6 +239,16 @@ test('admin mo duoc dashboard tong va danh sach don', async () => {
 
 // ------------------------------------------------------------ tuy chon: AI that
 
+// Trang admin mo dau man 4: so lieu trong thi hoi dong hoi "sao bang 0?"
+test('dashboard admin co lich su: tuan truoc co don, phieu chuyen doi khac 0', async () => {
+  const admin = await login(ACCOUNTS.admin)
+  const stats = await req('/dashboard/stats', { token: admin })
+  assert.ok(stats.json.data.orders.previous > 0, 'tuan truoc khong co don nao')
+  const { data } = (await req('/dashboard/behavior', { token: admin })).json
+  assert.ok(data.returningRate > 0, 'ty le khach quay lai bang 0')
+  assert.ok(data.funnel.viewToCartRate > 0 && data.funnel.cartToOrderRate > 0, 'phieu chuyen doi bang 0')
+})
+
 test('chatbot RAG tra loi that va truy hoi dung san pham tren san', async t => {
   if (!CHECK_AI) {
     return t.skip('dat DEMO_CHECK_AI=1 de goi Gemini that (ton mot luot quota)')

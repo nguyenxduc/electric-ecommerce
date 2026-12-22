@@ -23,6 +23,11 @@ async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
   await prisma.couponClaim.deleteMany();
   await prisma.userAddress.deleteMany();
+  // Hanh vi va diem cham AI cu tro toi tai khoan, san pham, cuoc chat sap bi xoa: giu lai
+  // thi trang admin hien dong "#null" va phieu chuyen doi tinh ca khach khong con ton tai.
+  await prisma.userBehavior.deleteMany();
+  await prisma.userBehaviorDaily.deleteMany();
+  await prisma.aiFeedback.deleteMany();
   await prisma.aiMessage.deleteMany();
   await prisma.aiChat.deleteMany();
   await prisma.message.deleteMany();
@@ -54,6 +59,7 @@ async function clearDatabase() {
   await prisma.subCategory.deleteMany();
   await prisma.category.deleteMany();
   await prisma.coupon.deleteMany();
+  await prisma.loyaltyPointTransaction.deleteMany();
   await prisma.user.deleteMany();
   await prisma.setting.deleteMany();
 }
@@ -138,6 +144,9 @@ async function seedUsers() {
       phone: "0444555666",
       address: "321 Ocean Drive, Nha Trang",
       email_verified: true,
+      // Hang Silver, du diem de demo doi diem lay voucher (toi thieu 100 diem)
+      loyalty_points: 620,
+      segment: "SILVER",
     },
     {
       name: "Charlie Brown",
@@ -210,6 +219,16 @@ async function seedUsers() {
       data: { ...users[i], created_at: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
     });
     createdUsers.push(created);
+    if (created.loyalty_points > 0) {
+      await prisma.loyaltyPointTransaction.create({
+        data: {
+          user_id: created.id,
+          points: created.loyalty_points,
+          type: "ADJUST",
+          description: "Opening balance (demo data)",
+        },
+      });
+    }
   }
 
   return {
@@ -828,8 +847,9 @@ async function seedProducts(categories, subCategories, shops) {
   );
 
   const createdProducts = [];
-  // Flash sale demo: 4 san pham (khong bien the) dang chay, bat dau 1 gio truoc, het sau 3/5/8/12 gio
-  const FLASH_END_HOURS = [3, 5, 8, 12];
+  // Flash sale demo: 4 san pham (khong bien the) dang chay, bat dau 1 gio truoc, het sau 6/12/24/48 gio
+  // (seed tu toi hom truoc thi sang hom sau trang chu van con flash sale)
+  const FLASH_END_HOURS = [6, 12, 24, 48];
   let flashCount = 0;
   for (const [index, product] of products.entries()) {
     const data = enrichProduct(product);
@@ -1254,6 +1274,10 @@ async function seedCoupons(shops) {
   return createdCoupons;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// `n` lam lech gio trong ngay de cac don cung ngay khong trung mot thoi diem
+const daysAgo = (days, n = 0) => new Date(Date.now() - days * DAY_MS - (n % 9) * 60 * 60 * 1000);
+
 async function seedOrders(users, products) {
   const orders = [];
 
@@ -1283,7 +1307,28 @@ async function seedOrders(users, products) {
   const jane = users.find((u) => u.email === "jane@example.com");
   if (jane && plan[3]) plan[3].user = jane;
 
-  for (const [i, { user, product }] of plan.entries()) {
+  // Don cu trong 30 ngay, deu da giao. Thieu phan nay thi moi don deu ghi hom nay: dashboard
+  // bao "No data for the previous 7 days" va ty le quay lai, ty le dat don deu bang 0.
+  for (let k = 0; k < 60; k++) {
+    plan.push({
+      user: buyers[k % buyers.length],
+      product: products[Math.floor(Math.random() * products.length)],
+      status: "delivered",
+      createdAt: daysAgo(6 + Math.floor(k * 0.4), k),
+    });
+  }
+
+  for (const [i, planned] of plan.entries()) {
+    const { user, product } = planned;
+    // Chi dung trang thai co that trong may trang thai cua ung dung.
+    // Truoc day seed sinh ca "confirmed" - mot trang thai khong co trong
+    // ORDER_STATUS_FLOW, khien don do bi ket vinh vien: seller khong
+    // chuyen tiep duoc ma cung khong huy duoc.
+    const status = planned.status ?? ["pending", "processing", "shipped", "delivered"][i % 4];
+    // Don cho xac nhan phai moi: don MoMo qua 30 phut chua tra tien bi job tu huy
+    const createdAt =
+      planned.createdAt ??
+      daysAgo({ pending: 0, processing: 1, shipped: 2 + (i % 5), delivered: 8 + (i % 6) }[status], status === "pending" ? 0 : i);
     const quantity = Math.floor(Math.random() * 3) + 1;
     const unitPrice = Number(product.price) - Number(product.discount || 0);
     const totalPrice = unitPrice * quantity;
@@ -1333,6 +1378,7 @@ async function seedOrders(users, products) {
         shipping_address: shippingAddress,
         receiver_name: user.name || "Customer",
         receiver_phone: user.phone || "0000000000",
+        created_at: createdAt,
       },
     });
 
@@ -1343,11 +1389,8 @@ async function seedOrders(users, products) {
         order_group_id: orderGroup.id,
         order_number: `ORD-${Date.now()}-${i}`,
         total_amount: totalPrice,
-        // Chi dung trang thai co that trong may trang thai cua ung dung.
-        // Truoc day seed sinh ca "confirmed" - mot trang thai khong co trong
-        // ORDER_STATUS_FLOW, khien don do bi ket vinh vien: seller khong
-        // chuyen tiep duoc ma cung khong huy duoc.
-        status: ["pending", "processing", "shipped", "delivered"][i % 4],
+        status,
+        created_at: createdAt,
         payment_method: paymentMethod,
         shipping_address: shippingAddress,
         receiver_name: user.name || "Customer",
@@ -1391,7 +1434,8 @@ async function seedOrders(users, products) {
           order_group_id: orderGroup.id,
           order_number: `ORD-${Date.now()}-${i}-b`,
           total_amount: companionUnit * companionQty,
-          status: ["pending", "processing", "shipped", "delivered"][i % 4],
+          status,
+          created_at: createdAt,
           payment_method: paymentMethod,
           shipping_address: shippingAddress,
           receiver_name: user.name || "Customer",
@@ -1463,6 +1507,7 @@ async function seedReviews(users, products) {
           // Kem ten san pham: cung mot cau tren nhieu san pham cua mot shop la dau
           // hieu review gia, job fraud-review-scan se gan co ca bo du lieu demo.
           comment: `${REVIEW_COMMENTS[commentIndex]} (${product.name})`,
+          created_at: daysAgo(1 + ((Number(product.id) * 7 + i * 13) % 60), i),
         },
       });
       reviews.push(review);
@@ -1470,6 +1515,50 @@ async function seedReviews(users, products) {
   }
 
   return reviews;
+}
+
+// Hanh vi 30 ngay qua, da gom theo ngay, cho phieu chuyen doi o trang admin (bang nay chi
+// tinh den het hom qua nen khong the doi du lieu that trong ngay demo). Ai dat don thi ngay
+// do co xem va them gio, nen ty le khop voi chinh cac don da seed.
+async function seedBehavior(users, products) {
+  const rows = new Map();
+  const add = (visitor_key, product_id, event_type, at) => {
+    const day = new Date(at.toISOString().slice(0, 10));
+    rows.set([visitor_key, product_id, event_type, +day].join("|"), {
+      visitor_key,
+      product_id,
+      event_type,
+      day,
+      event_count: 1,
+    });
+  };
+
+  const items = await prisma.orderItem.findMany({
+    select: { product_id: true, order: { select: { user_id: true, created_at: true } } },
+  });
+  for (const { product_id, order } of items) {
+    if (order.created_at > daysAgo(1)) continue;
+    add(`user:${order.user_id}`, product_id, "view", order.created_at);
+    add(`user:${order.user_id}`, product_id, "add_to_cart", order.created_at);
+  }
+
+  const pick = (n) => products[(n * 17) % products.length].id;
+  // Tai khoan nguoi ban cung di xem va them gio, phan lon khong dat
+  for (const [n, u] of users.filter((x) => x.role === "seller").entries()) {
+    add(`user:${u.id}`, pick(n), "view", daysAgo(2 + n));
+    add(`user:${u.id}`, pick(n), "add_to_cart", daysAgo(2 + n));
+  }
+  // Khach vang lai: 1/4 quay lai ngay khac, 1/6 them vao gio
+  for (let n = 0; n < 160; n++) {
+    const key = `sess:seed-${n}`;
+    const first = 2 + (n % 27);
+    for (let v = 0; v <= n % 3; v++) add(key, pick(n + v), "view", daysAgo(first));
+    if (n % 4 === 0) add(key, pick(n + 5), "view", daysAgo(first - 1));
+    if (n % 6 === 0) add(key, pick(n), "add_to_cart", daysAgo(first));
+  }
+
+  await prisma.userBehaviorDaily.createMany({ data: [...rows.values()] });
+  return rows.size;
 }
 
 async function seedCarts(users, products) {
@@ -1768,6 +1857,8 @@ async function main() {
 
   const reviews = await seedReviews(users, products);
   console.log(`✓ Created ${reviews.length} reviews`);
+
+  console.log(`✓ Created ${await seedBehavior(users, products)} daily behavior rows`);
 
   const carts = await seedCarts(users, products);
   console.log(`✓ Created ${carts.length} carts`);

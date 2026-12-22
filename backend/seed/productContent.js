@@ -300,7 +300,7 @@ const PRODUCT_CONTENT = {
         title: "M3 Max performance",
         paragraphs: [
           "M3 Max with 14-core CPU and 30-core GPU handles 4K video timelines, 3D scenes, and local LLM experiments without desktop-class noise.",
-          "32GB unified memory keeps dozens of browser tabs, IDE windows, and creative apps resident without swap thrashing.",
+          "36GB unified memory keeps dozens of browser tabs, IDE windows, and creative apps resident without swap thrashing.",
         ],
       },
       {
@@ -327,7 +327,7 @@ const PRODUCT_CONTENT = {
         { label: "Chip", value: "Apple M3 Max" },
         { label: "CPU", value: "14-core (10P + 4E)" },
         { label: "GPU", value: "30-core" },
-        { label: "Memory", value: "32GB unified" },
+        { label: "Memory", value: "36GB unified" },
         { label: "Storage", value: "1TB SSD" },
       ]),
       specGroup("Connectivity", [
