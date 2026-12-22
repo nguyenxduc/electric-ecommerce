@@ -510,8 +510,8 @@ const CompareContent = ({ products, comparison, onBack }: CompareContentProps) =
                   products={products}
                   winnerIds={getMetricWinners(products, 'highestDiscount')}
                   renderValue={product =>
-                    Number(product.discount) > 0
-                      ? `${Number(product.discount)}%`
+                    Number(product.discount_percentage) > 0
+                      ? `${product.discount_percentage}%`
                       : '—'
                   }
                 />

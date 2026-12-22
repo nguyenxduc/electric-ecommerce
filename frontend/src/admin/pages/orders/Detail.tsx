@@ -218,7 +218,7 @@ function InvoicePanel({ orderId, status }: { orderId: number; status: string }) 
         <div className="font-semibold">Invoice {inv.invoice_number}</div>
         <div className="text-gray-600">
           <span className="capitalize">{inv.status}</span> · Total{' '}
-          {Number(inv.total).toLocaleString('en-US')} {inv.currency || ''}
+          {formatPrice(inv.total)}
         </div>
       </div>
       <button

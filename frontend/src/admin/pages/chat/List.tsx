@@ -240,7 +240,7 @@ export default function AdminChatList({
                   {lastMessage && (
                     <p className="text-sm text-gray-600 truncate">{lastMessage.content}</p>
                   )}
-                  {chat.unreadCount && chat.unreadCount > 0 && (
+                  {(chat.unreadCount ?? 0) > 0 && (
                     <span className="inline-block mt-2 px-2 py-0.5 bg-red-500 text-white text-xs rounded-full">
                       {chat.unreadCount} unread
                     </span>
