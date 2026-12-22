@@ -80,7 +80,7 @@ listed in the job summary.
 
 Design docs: [architecture.md](backend/docs/architecture.md) (sequence diagrams, state machines),
 [erd.md](backend/docs/erd.md) (47 tables, generated from `schema.prisma`), [load-test.md](backend/docs/load-test.md),
-[rag-evaluation.md](backend/docs/rag-evaluation.md).
+[rag-evaluation.md](backend/docs/rag-evaluation.md), [page-load.md](docs/page-load.md).
 
 ## Tests
 
@@ -133,6 +133,8 @@ All passwords are `password123`.
 | Seller | `seller1@example.com` | shop **Tech World** (phones, laptops, tablets) |
 | Seller | `seller2@example.com` | shop **Gadget Hub**, own shipping fee $4.99, free over $150 |
 | Buyer | `john@example.com`, `jane@example.com` | jane has a delivered order (review / return) |
+| Buyer | `alice@example.com` | 620 loyalty points, Silver tier (redeem demo) |
+| Buyer | `charlie@example.com` | verified email, no shop yet (seller application demo) |
 | Pending seller | `seller3@example.com` | shop application under review |
 | Sellers | `seller4@example.com` … `seller11@example.com` | Apple Corner, Android Zone, Smart Budget, Laptop Pro, Gaming Den, Sound Lab, Wearable Zone, Photo Pro |
 

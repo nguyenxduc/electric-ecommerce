@@ -1,6 +1,6 @@
 # Tiến độ & việc cần làm — NGX E-Commerce
 
-> Cập nhật: 2026-12-17. File này là **nguồn sự thật duy nhất** về "đang tới đâu".
+> Cập nhật: 2026-12-22. File này là **nguồn sự thật duy nhất** về "đang tới đâu".
 > Đọc hết mục 0 → 4 trước khi viết dòng code nào. Xong việc thì ghi vào mục 6.
 
 ---
@@ -16,7 +16,7 @@
 - Đo lại AI: `npm run eval:ai` → `backend/docs/ai-evaluation.md`.
 - Đo truy hồi và RAG Triad: `npm run eval:rag` → `backend/docs/rag-evaluation.md`. Thêm `-- --quick` để chạy nhanh. Bản miễn phí của Gemini giới hạn 15 lượt/phút nên script tự giãn nhịp, chạy đầy đủ mất khoảng 4 phút.
 - Đo tìm kiếm bằng ảnh: `npm run eval:image` — cần server đang chạy (`node server.js`), dùng thẳng ảnh có sẵn của sản phẩm seed, không cần chuẩn bị gì thêm.
-- Đo nDCG gợi ý cá nhân hoá: `npm run eval:reco` — tự tạo dữ liệu giả lập cô lập rồi dọn sạch. **Chạy ngay sau `npm run seed:full`**: độ tương đồng tính trên toàn bộ đơn, nên đơn do `npm test` để lại (mua ngẫu nhiên) kéo nDCG từ 0.660 xuống 0.568; script in cảnh báo `[!]` khi phát hiện. Nếu script bị ngắt giữa chừng, chạy lại một lần sẽ tự dọn phần dữ liệu giả lập còn sót trước khi đo tiếp.
+- Đo nDCG gợi ý cá nhân hoá: `npm run eval:reco` — tự tạo dữ liệu giả lập cô lập rồi dọn sạch. **Chạy ngay sau `npm run seed:full`**: độ tương đồng tính trên toàn bộ đơn, nên đơn do `npm test` để lại có thể làm lệch số đo (seed cũ: từ 0.660 xuống 0.568; seed từ 2026-12-22: 0.794, không đáng kể); script in cảnh báo `[!]` khi phát hiện. Nếu script bị ngắt giữa chừng, chạy lại một lần sẽ tự dọn phần dữ liệu giả lập còn sót trước khi đo tiếp.
 - Đo tải: khởi động backend với `RATE_LIMIT_ENABLED=0 node server.js` (chỉ khi đo, **không** ghi vào `.env`), rồi `npm run eval:load` → `backend/docs/load-test.md`. Thêm `LOAD_CONCURRENCY=300` để đo mức 300.
 - Đo kiểm duyệt khi Gemini chậm: `REVIEW_MODERATION_TIMEOUT_MS=60000 npm run eval:ai`. Script từ chối ghi kết quả nếu có mẫu bị skip.
 - Chuẩn hoá tiếng Việt: dùng `lib/vietnamese.js`, **đừng tự viết lại** `normalize("NFD")` vì chữ "đ" không tách được bằng cách đó.
@@ -37,7 +37,7 @@
 | Sản phẩm, biến thể màu, thông số, xoá mềm | Xong | `controllers/product.controller.js`, `lib/productQuery.js` | `tests/04-products` |
 | Bộ lọc động theo thông số kỹ thuật | Xong | `routes/filter.route.js`, `docs/filter-system-summary.md` | `scripts/test-filter-logic.js` |
 | Giỏ hàng gom nhiều shop | Xong | `controllers/cart.controller.js` | `tests/05-cart` |
-| Voucher hai cấp (sàn + shop) | Xong | `controllers/coupon.controller.js` | `tests/06-vouchers` |
+| Voucher hai cấp (sàn + shop) | Xong từng loại. **Chưa áp được 2 mã cùng lúc**: mỗi lần đặt chỉ nhận một `coupon_code`, trong khi đề cương ghi "áp dụng đồng thời mã của sàn và của shop" | `controllers/coupon.controller.js` | `tests/06-vouchers` |
 | **Tách đơn: 1 OrderGroup → N Order** | Xong | `controllers/order.controller.js:404-520` | `tests/07-marketplace-flow` |
 | **Bất biến dòng tiền** (đơn cuối hấp thụ sai số làm tròn) | Xong | `order.controller.js` — phân bổ khuyến mãi theo tỉ lệ | `tests/11-business-rules`: "bảng chi tiết tiền cộng lại đúng bằng tổng thanh toán" |
 | **Chống bán vượt kho / vượt lượt voucher** bằng cập nhật có điều kiện | Xong | `order.controller.js:455-520` | `tests/11-business-rules`: voucher 1 lượt khi thanh toán đồng thời |
@@ -56,7 +56,7 @@
 | So sánh sản phẩm bằng AI (trả JSON có cấu trúc) | Xong | `ai/productComparison.js` | — |
 | Kiểm duyệt đánh giá tự động | Xong | `ai/reviewModeration.js` | `docs/ai-evaluation.md` mục 2 |
 | Thu thập phản hồi chất lượng trả lời AI | Xong | `controllers/aiFeedback.controller.js` | — |
-| Gợi ý cá nhân hoá (lọc cộng tác chạy nền) | Xong, đã đo | `jobs/computeProductSimilarity.js`, `jobs/computeUserRecommendations.js`, `jobs/scheduler.js` | `scripts/evaluate-recommendations.js`, nDCG@5 0.610 |
+| Gợi ý cá nhân hoá (lọc cộng tác chạy nền) | Xong, đã đo | `jobs/computeProductSimilarity.js`, `jobs/computeUserRecommendations.js`, `jobs/scheduler.js` | `scripts/evaluate-recommendations.js`, nDCG@5 0.756-0.828; `tests/72-reco-exclude-purchased` (không gợi ý lại hàng đã mua) |
 | Hardening API (helmet, rate limit, guard ID, error handler) | Xong | `middleware/` | `tests/10-api-contract` |
 | Đóng gói Docker + seed dữ liệu mẫu | Xong | `docker-compose.yml`, `seed/index.js` | `tests/demo-readiness` |
 | Tài liệu kiến trúc + ERD sinh tự động | Xong | `docs/architecture.md`, `docs/erd.md` | `npm run docs:erd` |
@@ -84,7 +84,7 @@ và `backend/docs/ai-evaluation.md` (`npm run eval:ai`).
 | API danh sách sản phẩm, 200 người đồng thời | p95 < 500 ms | 594 ms | **424 ms** (0 lỗi; `/products/:id` 191 ms, `/categories` 101 ms; lần đo trước 431 ms) | Đạt |
 | Ổn định ở 300 người đồng thời | 0 lỗi, p95 < 500 ms | chưa đo | **0 lỗi / 4500 request**, p95 danh sách 222–289 ms (3 lần, 1 URL), 132 ms (20 URL trộn); trước khi gộp request: 964 ms (2026-11-28) | Đạt |
 | Nhận diện đúng khi tìm bằng ảnh | > 70% | chưa đo | **95%** (19/20, `npm run eval:image`, 2026-11-05; ca trượt là Gemini Vision không trả lời, lần trước 20/20) | Đạt |
-| nDCG của gợi ý cá nhân hoá | > 0.60 | chưa đo | **0.660-0.675** (13 ca, `npm run eval:reco` ngay sau `seed:full`, 2026-11-05; 0.568 nếu đo sau `npm test`) | Đạt trên DB sạch |
+| nDCG của gợi ý cá nhân hoá | > 0.60 | chưa đo | **0.756-0.828** (13 ca, `npm run eval:reco`, 4 lần seed mới, 2026-12-22; 0.794 nếu đo sau `npm test`). Seed cũ: 0.660-0.675 | Đạt |
 
 **Ghi chú ba con số cần giải thích khi bảo vệ:**
 
@@ -135,6 +135,14 @@ tiếng Việt có chữ "đ" đều bị ảnh hưởng. Gom về `lib/vietname
 
 ### Còn lại
 
+**Voucher: dùng mã của sàn và mã của shop trong cùng một lần đặt — chờ quyết định.** Đề cương hứa
+"áp dụng đồng thời", còn code và schema chỉ nhận một mã (`coupon_code`, `order_groups.coupon_id`).
+Hoặc làm thêm (migration, checkout, test tách tiền), hoặc sửa câu này trong đề cương.
+
+**Đo lại các số AI trên bộ dữ liệu 304 sản phẩm.** Số ở mục 2 đo trên bộ cũ, ít sản phẩm hơn. 14/30 câu
+trong `backend/eval/dataset.json` nay có thêm sản phẩm cũng là đáp án đúng: gán nhãn lại trước, rồi
+chạy `eval:rag`, `eval:image`, `eval:reco`, `eval:ai`.
+
 **T7 — phần hệ thống đã gần sàn, phần còn lại thuộc Gemini.** Đo tách
 (2026-11-05): full-text + trigram ~2 ms, gọi embedding ~0.5 s, LLM tới token
 đầu 0.9-2.8 s tuỳ tải phía Google. Tắt "thinking" (`thinkingLevel: LOW`,
@@ -142,7 +150,9 @@ tiếng Việt có chữ "đ" đều bị ảnh hưởng. Gom về `lib/vietname
 `gemini-3.1-flash-lite`. Cổng từ khoá bỏ embedding ở 13/30 câu. Muốn chắc
 dưới 1.5 s thì phải đổi model/nhà cung cấp hoặc đặt máy gần region của API.
 
-**nDCG 0.660-0.675 trên DB vừa seed, nhưng nhạy với dữ liệu đơn hàng khác** (0.568 sau `npm test`). Nếu
+**nDCG 0.756-0.828 trên DB vừa seed, nhưng nhạy với dữ liệu đơn hàng.** Cao hơn lần đo tháng 11
+(0.660-0.675) là nhờ đơn mẫu mua kèm có quy luật (điện thoại đi với tai nghe, sạc...) thay vì ghép ngẫu
+nhiên; thuật toán tính độ tương đồng không đổi, đừng trình bày đây là cải tiến thuật toán. Nếu
 thay đổi thuật toán CF (`jobs/computeUserRecommendations.js`,
 `jobs/computeProductSimilarity.js`) thì chạy lại `npm run eval:reco` để biết
 có tụt dưới ngưỡng hay không.
@@ -278,3 +288,4 @@ có tụt dưới ngưỡng hay không.
 | 2026-12-21 | Đo lại `eval:ai` 2 lần (8 câu RAG): p50 1.47 s / 1.72 s, p95 2.16 s / 2.55 s (lần đo 28/11 ra p95 99 s do một câu gặp Gemini 503/treo, trước khi đổi sang `gemini-3.5-flash-lite`). Trích dẫn 7/8 và 8/8, đúng nhóm hàng 7/8 cả hai lần (câu tai nghe chống ồn trích sai nhóm). Báo cáo `docs/ai-evaluation.md` ghi rõ: 8 câu thì p95 là câu chậm nhất, độ trễ là tới khi có cả câu trả lời; TTFT xem `rag-evaluation.md` | Claude Code |
 | 2026-12-21 | Lọc khoảng giá và sắp xếp theo giá dùng giá người mua thấy (`final_price`, tính giảm giá thường và flash sale đang chạy) thay vì cột `price` gốc: sản phẩm flash sale trước đây nằm sai chỗ khi sắp xếp và bị loại khỏi khoảng giá. Cả 5 danh sách (`/products`, tìm kiếm, danh mục, trang shop, trang seller) đi qua `fetchProductListPage` (`lib/productQuery.js`). Test `67-flash-price-sort` (5 ca, đỏ trên code cũ); test 04 sửa kiểm `final_price` | Claude Code |
 | 2026-12-21 | Seed mới: 11 shop (thêm seller4–11), ~300 sản phẩm thật từ catalog công khai CellphoneS (`seed/data/catalog.json`, sinh bằng `scripts/build-seed-catalog.mjs`, ảnh hotlink CDN, 1.491/1.492 link kiểm tra OK), đủ thông số, màu, biến thể dung lượng, 2–5 đánh giá, voucher riêng mỗi shop, mỗi shop có đơn để demo. Catalog lớn làm lộ 2 lỗi tìm kiếm: `tokenize` bỏ số đơn ("Series 9"), trigram xếp theo max nên tên đúng bị LIMIT cắt — sửa + test `69-search-model-number`. Thêm dòng "Loại sản phẩm" tiếng Việt cho hàng catalog. `embed-products` giãn nhịp + thử lại khi Gemini trả vector rỗng. **Chưa đo lại** `eval:rag` / `eval:image` / `eval:reco` trên catalog mới: bộ 30 câu RAG chỉ gán nhãn 20 sản phẩm cũ (đo nhanh truy hồi khi chưa đủ embedding ra 21/30, phần lớn câu trượt vẫn trả sản phẩm hợp lý nhưng không có trong đáp án) | Claude Code |
+| 2026-12-22 | Soát video demo và tài liệu, sửa các lỗi thấy được trên video. **AI:** so sánh sản phẩm nhận thẳng chữ người bán nhập, một câu giấu trong mô tả làm bảng so sánh ghi "các máy khác bị thu hồi" → thêm lớp gỡ câu lệnh + nonce như chatbot; `gemini-3.5-flash-lite` có lúc trả lời thành nhiều phần làm so sánh báo 502 và kiểm duyệt ẩn nhầm đánh giá sạch → `contentToText` dùng chung, so sánh bật chế độ JSON; nhận xét tìm bằng ảnh không cắt giữa từ (`tests/70-compare-ai-guard`, `71-ai-data-format`). **Gemini quá tải:** luồng trả lời bị đứt giữa chừng làm **sập cả backend** (lỗi không ai bắt trong thư viện Google) → bắt sẵn ở `createGeminiChatModel`; chatbot, so sánh, tìm bằng ảnh, kiểm duyệt tự chuyển sang `GEMINI_FALLBACK_MODEL` khi model chính treo hoặc lỗi (chatbot và so sánh: model dự phòng cũng hỏng thì quay lại model chính lần nữa); nhúng câu hỏi quá 3 giây thì trả lời bằng tìm từ khoá (trước đây Google treo là câu hỏi chờ hơn 2 phút); `npm run ai:check` cho biết model nào đang khoẻ (`tests/59-first-chunk-timeout`). So sánh AI trước đây nhận giá gốc USD, giờ nhận giá sau giảm bằng VND. **Giao diện:** tin của người bán hiện như tin của chính người mua trong khung chat (e2e `30-shop-chat`); điểm trên thanh điều hướng không đổi sau khi đổi điểm; khoản cộng điểm ADJUST hiện dấu trừ; hoá đơn ở trang đơn của seller ghi USD; nút Remove voucher tràn khung; ô tìm kiếm nháy "No matches" khi đang gõ; bảng so sánh ghi "Discount 458.4%" (số tiền USD gắn nhầm dấu %, e2e `31-compare-discount`); số "0" thừa trong danh sách chat của người bán; trang kết quả thanh toán thiếu dòng phí ship nên cộng không ra số đã trả (e2e `08-partial-checkout`); hạng thành viên lúc "Bronze" lúc "BRONZE"; ô giá biến thể cắt mất số; thẻ sản phẩm trong khung chat AI hiện "₫0 · 0.0 sao" khi sản phẩm đã gỡ hoặc shop bị đình chỉ → "No longer available", và không còn nháy link dở "http://" lúc chữ đang chạy (e2e `32-ai-chat-cards`); ô sản phẩm rộng 250 px mà tải ảnh cao 960 px nên trang chủ phải tải 13 MB ảnh, mạng yếu chờ hơn 10 giây → xin CDN bản cao 358 px, còn 1,7 MB (e2e `33-card-images`). **Đo thời gian tải trang** (đề cương hứa < 3 giây, trước giờ chưa đo): `npm run eval:page-load` → `docs/page-load.md`, 8 trang đều đạt, chậm nhất 0,68 giây ở mạng nội bộ và 2,57 giây ở 4G giả lập. **Demo:** tour quay 6 màn trên bản build thật (hết chớp trắng khi chuyển trang), thêm đổi điểm, chat hai chiều, màn terminal; seed cho alice 620 điểm, flash sale kéo dài 6–48 giờ, đơn và đánh giá rải trong 30–60 ngày kèm hành vi mẫu để dashboard admin có số so sánh; pin iPhone 16 nguồn ghi sai (4.300 → 3.561 mAh, bổ sung chip và IP68 cho Galaxy S25 Edge, sửa ở `ATTR_FIX`), thông số dài hơn 220 ký tự trước bị bỏ hẳn nên bảng so sánh ghi camera iPhone 16 là "N/A" → cắt ngắn thay vì bỏ, 35 sản phẩm có thêm 44 thông số; `test:demo` tự xoá phiên chat nó tạo; e2e 12 không còn ghi ảnh vào đường dẫn máy Windows (`E2E_SHOTS_DIR`); viết lại `docs/demo-recording.md`. **Gợi ý cá nhân hoá:** danh sách "Recommended for you" đưa lại đúng món khách vừa mua (7/12 món của john) → job bỏ hàng đã mua (`tests/72-reco-exclude-purchased`); seed ghi lịch sử xem, thêm giỏ của khách đã mua và cho đơn mẫu mua kèm hợp lý, trước đó sau `demo:reset` ai cũng chỉ thấy hàng bán chạy. Test backend 407 đạt / 0 lỗi / 4 bỏ qua. E2E 66/66 ở lần chạy cuối (19:41 ngày 22/12, giao diện không đổi từ đó); **chưa chạy lại** sau ba thay đổi backend cuối: lượt thử thứ ba của chatbot, thông số sản phẩm, gợi ý bỏ hàng đã mua | Claude Code |
