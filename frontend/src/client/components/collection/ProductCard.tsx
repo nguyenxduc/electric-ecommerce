@@ -157,6 +157,7 @@ const ProductCard = ({
         {product.img && product.img.length > 0 ? (
           <>
             <ProductImage
+              card
               src={product.img[0]}
               alt={product.name}
               className={`absolute inset-0 h-full w-full object-contain p-5 mix-blend-multiply transition-opacity duration-300 ${
@@ -165,6 +166,7 @@ const ProductCard = ({
             />
             {product.img.length > 1 && (
               <ProductImage
+                card
                 src={product.img[1]}
                 alt=""
                 aria-hidden="true"
