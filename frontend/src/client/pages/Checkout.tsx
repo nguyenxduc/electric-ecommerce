@@ -37,6 +37,7 @@ import { formatAddress, type Address } from '../services/addressService'
 import { toast } from 'sonner'
 import {
   createMomoPayment,
+  createVnpayPayment,
   type BankTransferQRResponse
 } from '../services/paymentService'
 import { validateCoupon, type QuotedVoucher } from '../services/couponService'
@@ -44,7 +45,12 @@ import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
 import CheckoutStepper from '../components/checkout/CheckoutStepper'
 import { formatPrice } from '../utils/formatMoney'
-import { canPayWithMomo, MOMO_MIN_AMOUNT_VND } from '../utils/gatewayAmount'
+import {
+  canPayWithMomo,
+  canPayWithVnpay,
+  MOMO_MIN_AMOUNT_VND,
+  VNPAY_MIN_AMOUNT_VND
+} from '../utils/gatewayAmount'
 import { groupCartItemsByShop } from '../utils/groupCartItemsByShop'
 import AdminUnitPicker from '../components/address/AdminUnitPicker'
 import { adminUnitErrors, EMPTY_ADMIN, type AdminValue } from '../components/address/adminUnit'
@@ -124,7 +130,7 @@ const Checkout = () => {
   })
   const [quote, setQuote] = useState<ShippingQuote | null>(null)
   const [needPhoneVerify, setNeedPhoneVerify] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>('cod')
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online' | 'vnpay'>('cod')
   const [processing, setProcessing] = useState(false)
   // setProcessing(true) only takes effect after a re-render, so a double
   // click/tap before that repaint can still slip a second submission
@@ -488,6 +494,11 @@ const Checkout = () => {
       return
     }
 
+    if (paymentMethod === 'vnpay') {
+      await payWithVnpay()
+      return
+    }
+
     // MoMo Wallet: create order first, then create MoMo payment and redirect to payUrl.
     const momoPayAmount = displayTotal
     if (!canPayWithMomo(momoPayAmount)) {
@@ -559,6 +570,38 @@ const Checkout = () => {
     } catch (err) {
       await rollbackPendingOrders()
       handleOrderError(err, 'Failed to create MoMo payment')
+    } finally {
+      isSubmittingRef.current = false
+      setProcessing(false)
+    }
+  }
+
+  // VNPay: tao don, tao link (server tu tinh so tien), chuyen sang cong VNPay.
+  // Ket qua do /payment-result hoi lai server (kiem chu ky), khong tin URL.
+  const payWithVnpay = async () => {
+    if (!canPayWithVnpay(displayTotal)) {
+      toast.error(
+        `VNPay requires at least ₫${VNPAY_MIN_AMOUNT_VND.toLocaleString('vi-VN')}. Use COD or add more items.`
+      )
+      return
+    }
+    // Don da tao nhung chua tao duoc link: huy ngay de tra kho/voucher
+    let pendingOrderIds: number[] = []
+    try {
+      isSubmittingRef.current = true
+      setProcessing(true)
+      const orderResult = await createOrderFromCart('vnpay', false)
+      pendingOrderIds = (orderResult.orders ?? []).map((o: { id: number }) => Number(o.id))
+      const { paymentUrl } = await createVnpayPayment({
+        order_group_id: orderResult.order_group.id,
+        orderInfo: `Thanh toan don hang ${orderResult.order_group.group_number}`
+      })
+      pendingOrderIds = []
+      await clearCartAfterOrder()
+      window.location.href = paymentUrl
+    } catch (err) {
+      await Promise.allSettled(pendingOrderIds.map(id => cancelMyOrder(id)))
+      handleOrderError(err, 'Failed to create VNPay payment')
     } finally {
       isSubmittingRef.current = false
       setProcessing(false)
@@ -984,6 +1027,38 @@ const Checkout = () => {
                 </div>
               </label>
 
+              <label
+                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                  paymentMethod === 'vnpay'
+                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                    : 'border border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment"
+                  value="vnpay"
+                  checked={paymentMethod === 'vnpay'}
+                  onChange={() => setPaymentMethod('vnpay')}
+                  className="mt-1 h-4 w-4 accent-ink"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-[#005baa]" />
+                      VNPay (ATM / bank card / QR)
+                    </p>
+                    <span className="rounded-full bg-[#005baa] px-2 py-0.5 text-[11px] font-semibold text-white">
+                      VNPay
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-gray-500">
+                    Pay through the VNPay sandbox. Unpaid orders are held for 30
+                    minutes, then cancelled automatically.
+                  </p>
+                </div>
+              </label>
+
               <button
                 onClick={handlePay}
                 disabled={processing}
@@ -996,6 +1071,8 @@ const Checkout = () => {
                   </>
                 ) : paymentMethod === 'cod' ? (
                   'Place order (COD)'
+                ) : paymentMethod === 'vnpay' ? (
+                  'Pay with VNPay'
                 ) : (
                   'Pay with MoMo'
                 )}
@@ -1173,6 +1250,8 @@ const Checkout = () => {
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : paymentMethod === 'cod' ? (
             'Place order'
+          ) : paymentMethod === 'vnpay' ? (
+            'Pay with VNPay'
           ) : (
             'Pay with MoMo'
           )}

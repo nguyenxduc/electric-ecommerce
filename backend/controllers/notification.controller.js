@@ -3,8 +3,10 @@ import { notifyUser } from "../lib/notify.js";
 import { parsePagination } from "../lib/pagination.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 
-// Pham vi thong bao cua user: rieng cua ho + broadcast (user_id null)
-const scopeOf = (userId) => ({ OR: [{ user_id: userId }, { user_id: null }] });
+// Pham vi thong bao cua user: chi dong cua chinh ho. Broadcast duoc tach thanh
+// mot dong rieng cho tung nguoi (createNotification); dong user_id null kieu cu
+// khong danh dau "da doc" rieng ai duoc nen khong dem, migration da tach chung ra.
+const scopeOf = (userId) => ({ user_id: userId });
 
 // Tab o chuong thong bao. SYSTEM gom moi loai con lai (SHOP, SYSTEM, null...)
 const TYPE_TABS = ["ORDER", "PROMO"];
@@ -69,8 +71,7 @@ export const markNotificationsRead = asyncHandler(async (req, res) => {
   const { ids, all } = req.body || {};
 
   let where;
-  // Chi cap nhat dong cua chinh nguoi dung: dong broadcast chung (user_id null,
-  // du lieu cu) ma bi danh dau thi se thanh "da doc" voi tat ca moi nguoi
+  // Chi cap nhat dong cua chinh nguoi dung
   if (all === true) {
     where = { user_id: userId, is_read: false };
   } else {

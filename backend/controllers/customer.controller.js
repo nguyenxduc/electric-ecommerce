@@ -1,7 +1,7 @@
 import { getIO } from "../lib/io.js";
 import { SHOP_STATUS } from "../constants/status.js";
 import { prisma } from "../lib/db.js";
-import { grantUpgradeVouchers, getTierByPoints } from "../services/loyalty.service.js";
+import { grantUpgradeVouchers, getTierByPoints, lockUserPoints } from "../services/loyalty.service.js";
 import { VALID_ROLES } from "../constants/roles.js";
 import { parsePagination } from "../lib/pagination.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
@@ -131,9 +131,10 @@ export const updateCustomerTier = asyncHandler(async (req, res) => {
   }
 
   const minPoints = TIER_MIN_POINTS[nextTier];
-  const currentPoints = user.loyalty_points || 0;
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Doc diem trong giao dich, khoa dong user: khong ghi de diem vua cong/tru song song
+    const currentPoints = (await lockUserPoints(tx, id)) ?? 0;
     const fromTier = user.segment || getTierByPoints(currentPoints).key;
     const nextPoints = currentPoints < minPoints ? minPoints : currentPoints;
 
@@ -179,10 +180,12 @@ export const updateCustomerPoints = asyncHandler(async (req, res) => {
     return res.status(404).json({ message: "Customer not found" });
   }
 
-  const fromTier = user.segment || getTierByPoints(user.loyalty_points || 0).key;
   const toTier = getTierByPoints(nextPoints).key;
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Hang hien tai tinh tu diem doc trong giao dich (da khoa), khong tu ban doc cu
+    const currentPoints = (await lockUserPoints(tx, id)) ?? 0;
+    const fromTier = user.segment || getTierByPoints(currentPoints).key;
     await grantUpgradeVouchers(tx, id, fromTier, toTier);
     return tx.user.update({
       where: { id },

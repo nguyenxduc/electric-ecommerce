@@ -75,5 +75,10 @@
     "rag"
   ],
   "author": "nguyencongduc",
-  "license": "MIT"
+  "license": "MIT",
+  "allowScripts": {
+    "prisma": true,
+    "@prisma/client": true,
+    "@prisma/engines": true
+  }
 }

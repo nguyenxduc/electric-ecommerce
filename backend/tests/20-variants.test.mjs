@@ -165,7 +165,9 @@ test('het han giu cho: don momo cu chua tra bi huy va tra kho; IPN tre ghi REFUN
   const payment = await prisma.payment.create({
     data: {
       order_group_id: order.order_group_id, provider: 'momo', amount: order.total_amount,
-      currency: 'USD', status: 'pending', momo_order_id: `VT${tag}`, momo_request_id: `VTR${tag}`
+      currency: 'USD', status: 'pending', momo_order_id: `VT${tag}`, momo_request_id: `VTR${tag}`,
+      // MoMo tra IPN bang VND: so tien da gui cong luc tao link
+      amount_vnd: Math.round(Number(order.total_amount) * 25000)
     }
   })
   await prisma.payment.update({ where: { id: payment.id }, data: { status: 'paid' } })
@@ -184,7 +186,7 @@ test('het han giu cho: don momo cu chua tra bi huy va tra kho; IPN tre ghi REFUN
   await prisma.payment.update({ where: { id: payment.id }, data: { status: 'pending' } })
   const p = {
     partnerCode: 'MOMO', orderId: payment.momo_order_id, requestId: payment.momo_request_id,
-    amount: String(payment.amount), orderInfo: 'late', orderType: 'momo_wallet', transId: '222',
+    amount: String(payment.amount_vnd), orderInfo: 'late', orderType: 'momo_wallet', transId: '222',
     resultCode: 0, message: 'Successful.', payType: 'qr', responseTime: '1700000000000', extraData: ''
   }
   const f = v => (v == null ? '' : String(v))

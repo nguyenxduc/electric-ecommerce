@@ -1,6 +1,7 @@
 // Bo chuyen doi HTTP cho chuong trinh khach hang than thiet.
 // Moi quy tac nghiep vu nam o services/loyalty.service.js.
 
+import crypto from "node:crypto";
 import { prisma } from "../lib/db.js";
 import {
   TIERS,
@@ -10,7 +11,7 @@ import {
   MIN_REDEEM_POINTS,
   REDEEM_POINTS_PER_DOLLAR,
 } from "../services/loyalty.service.js";
-import { asyncHandler } from "../middleware/error.middleware.js";
+import { AppError, asyncHandler } from "../middleware/error.middleware.js";
 import { formatVnd } from "../lib/gatewayAmount.js";
 
 export const getLoyaltySummary = asyncHandler(async (req, res) => {
@@ -151,11 +152,21 @@ export const redeemPoints = asyncHandler(async (req, res) => {
 
   const userIdText = userId.toString();
   const timestamp = Date.now();
-  const couponCode = `RD-${userIdText}-${timestamp}`;
+  // Hau to ngau nhien: hai request cung mili giay tung trung ma va nhan 409
+  const couponCode = `RD-${userIdText}-${timestamp}-${crypto.randomBytes(3).toString("hex")}`;
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 30);
 
   const result = await prisma.$transaction(async (tx) => {
+    // Tru diem bang cap nhat co dieu kien TRUOC khi tao voucher: kiem so du o tren
+    // nam ngoai giao dich, nhieu request cung luc deu lot qua va tieu diem nhieu lan.
+    // Khong tru duoc thi nem loi, rollback ca giao dich.
+    const deducted = await tx.user.updateMany({
+      where: { id: userId, loyalty_points: { gte: points } },
+      data: { loyalty_points: { decrement: points } },
+    });
+    if (deducted.count === 0) throw new AppError("Điểm không đủ để đổi quà", 400);
+
     const coupon = await tx.coupon.create({
       data: {
         code: couponCode,
@@ -183,9 +194,9 @@ export const redeemPoints = asyncHandler(async (req, res) => {
     });
 
     // Tier is based on lifetime earned points, not current balance — do NOT downgrade on redeem
-    const updatedUser = await tx.user.update({
+    const updatedUser = await tx.user.findUnique({
       where: { id: userId },
-      data: { loyalty_points: { decrement: points } },
+      select: { loyalty_points: true },
     });
 
     return { updatedUser, coupon };

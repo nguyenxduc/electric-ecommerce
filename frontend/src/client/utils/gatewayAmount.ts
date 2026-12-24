@@ -9,3 +9,9 @@ export const momoMinOrderUsd = () =>
 
 export const canPayWithMomo = (usd: number) =>
   usdToGatewayVnd(usd) >= MOMO_MIN_AMOUNT_VND
+
+// VNPay chi nhan giao dich tu 5.000d (khop VNPAY_MIN_AMOUNT_VND o backend)
+export const VNPAY_MIN_AMOUNT_VND = 5000
+
+export const canPayWithVnpay = (usd: number) =>
+  usdToGatewayVnd(usd) >= VNPAY_MIN_AMOUNT_VND
