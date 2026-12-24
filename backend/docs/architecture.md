@@ -394,7 +394,7 @@ sequenceDiagram
     alt chu ky khong khop
       API-->>MoMo: 400 — tu choi
     end
-    API->>API: doi chieu so tien voi ban ghi Payment
+    API->>API: doi chieu so tien VND voi Payment.amount_vnd
     alt so tien khong khop
       API-->>MoMo: 400 — tu choi
     end
@@ -413,6 +413,35 @@ Thanh toan lai ("Pay now" o trang don hang): `POST /payments/momo/retry
 `order_payment_timeout_minutes` (cung moc voi job `expire-unpaid-orders`).
 Payment `pending` cu bi chuyen `canceled` roi tao giao dich moi qua dung code
 `createMomoPayment`. Suite `36-momo-retry` kiem cac nhanh tu choi.
+
+**Ghi ket qua dung chung.** Sau khi xac minh chu ky, ca hai cong goi
+`settleGatewayPayment` (`services/payment.service.js`): cap nhat co dieu kien
+(chi ban ghi chua `paid`) nen callback phat lai khong ghi de, dua don con
+`pending` sang `processing`, khong hoi sinh don da huy, ghi `REFUND_OWED` khi tien
+ve sau khi don bi huy. So tien doi chieu la `Payment.amount_vnd` (so VND da gui
+cong luc tao link); cong tra IPN bang VND, con `amount` luu USD. Truoc day MoMo
+so VND voi USD nen moi IPN that deu bi "Amount mismatch". Ban ghi cu chua co
+`amount_vnd` quy doi lai tu USD (`expectedGatewayVnd`).
+
+**VNPay.** `POST /payments/vnpay {order_group_id}`: so tien tinh tu cac don con
+song, toi thieu 5.000d (`VNPAY_MIN_AMOUNT_VND`), checkout da `paid` thi 400; luu
+Payment `pending` voi `txn_ref` (unique, gui lam `vnp_TxnRef`) va `amount_vnd`.
+Xac minh callback o `confirmVnpayCallback` theo thu tu VNPay quy dinh: chu ky
+HMAC-SHA512 (thu vien `vnpay`) -> tim `txn_ref` -> so tien -> trang thai. Thanh
+cong khi `vnp_ResponseCode` va `vnp_TransactionStatus` deu `00`, con lai `failed`.
+
+- `GET /payments/vnpay-ipn` (VNPay goi tu may chu cua ho, public): luon 200 + JSON
+  `{RspCode, Message}`: 97 sai chu ky, 01 khong co giao dich, 04 lech tien, 02 da
+  xac nhan, 00 xac nhan xong, 99 loi khac. URL IPN khai bao trong trang merchant
+  sandbox VNPay, khong gui kem link thanh toan.
+- `GET /payments/vnpay-return` (trang `/payment-result` goi kem nguyen query VNPay
+  tra ve): chu ky dung thi ghi ket qua nhu IPN roi tra trang thai that tu DB;
+  sai chu ky/lech tien 400, khong co giao dich 404. Ghi o day an toan vi chu ky
+  chi VNPay tao duoc, va may dev khong co URL public cho IPN. Trang ket qua hien
+  theo trang thai server tra, khong tin `vnp_ResponseCode` tren URL.
+- Job `expire-unpaid-orders` huy ca don `vnpay` qua han chua tra.
+- "Pay now" voi don VNPay goi lai `POST /payments/vnpay` (tao link moi; link cu
+  van ghi duoc neu khach tra qua no). Suite `66-vnpay`.
 
 ---
 

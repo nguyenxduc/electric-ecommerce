@@ -1,27 +1,40 @@
-import { VNPay, ProductCode } from "vnpay";
+import {
+  ProductCode,
+  IpnSuccess,
+  IpnFailChecksum,
+  IpnOrderNotFound,
+  IpnInvalidAmount,
+  InpOrderAlreadyConfirmed,
+  IpnUnknownError,
+} from "vnpay";
 import { prisma } from "../lib/db.js";
 import { ORDER_STATUS, PAYMENT_STATUS } from "../constants/status.js";
-import {
-  resolveGatewayVndAmount,
-  usdToGatewayVnd,
-} from "../lib/gatewayAmount.js";
+import { resolveGatewayVndAmount } from "../lib/gatewayAmount.js";
 import crypto from "crypto";
-import { writeAuditLog } from "../services/audit.service.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { getSettingNumber } from "../lib/settings.js";
 import { momoCredentials } from "../lib/momo.js";
-
-const requiredEnv = ["VNP_TMN_CODE", "VNP_HASH_SECRET"];
-
-const hasConfig = () =>
-  requiredEnv.every(key => (process.env[key] || "").trim().length > 0);
+import {
+  VNPAY_REQUIRED_ENV,
+  VNPAY_MIN_AMOUNT_VND,
+  hasVnpayConfig,
+  vnpayInstance,
+} from "../lib/vnpay.js";
+import {
+  expectedGatewayVnd,
+  settleGatewayPayment,
+  confirmVnpayCallback,
+  VNPAY_RESULT,
+} from "../services/payment.service.js";
 
 const buildClientIp = req => {
   const forwarded = req.headers["x-forwarded-for"];
   if (forwarded) {
     return forwarded.split(",")[0].trim();
   }
-  return (req.socket?.remoteAddress || "").replace("::ffff:", "") || "127.0.0.1";
+  const ip = (req.socket?.remoteAddress || "").replace("::ffff:", "");
+  // VNPay ghi IP IPv4; localhost IPv6 (::1) doi ve 127.0.0.1
+  return !ip || ip === "::1" ? "127.0.0.1" : ip;
 };
 
 // Helper function to get setting value by key
@@ -54,20 +67,11 @@ const getSettingValue = async (key, defaultValue = null) => {
   }
 };
 
-const vnpayInstance = () =>
-  new VNPay({
-    tmnCode: process.env.VNP_TMN_CODE || "",
-    secureSecret: process.env.VNP_HASH_SECRET || "",
-    vnpayHost: process.env.VNP_HOST || "https://sandbox.vnpayment.vn",
-    testMode: process.env.VNP_TEST_MODE !== "false",
-    hashAlgorithm: process.env.VNP_HASH_ALG || "SHA512",
-  });
-
 export const createVnpayPayment = asyncHandler(async (req, res) => {
-  if (!hasConfig()) {
-    return res.status(500).json({
-      message: "VNPAY config missing",
-      required: requiredEnv,
+  if (!hasVnpayConfig()) {
+    return res.status(503).json({
+      message: "VNPay payment is not configured",
+      required: VNPAY_REQUIRED_ENV,
     });
   }
 
@@ -87,6 +91,14 @@ export const createVnpayPayment = asyncHandler(async (req, res) => {
   }
   if (orderGroup.user_id.toString() !== req.user.id) {
     return res.status(403).json({ message: "Not authorized" });
+  }
+  // Checkout da tra roi thi khong tao link thu tien lan hai
+  const alreadyPaid = await prisma.payment.findFirst({
+    where: { order_group_id: orderGroup.id, status: PAYMENT_STATUS.PAID },
+    select: { id: true },
+  });
+  if (alreadyPaid) {
+    return res.status(400).json({ message: "This checkout is already paid" });
   }
   const activeAgg = await prisma.order.aggregate({
     _sum: { total_amount: true },
@@ -116,7 +128,17 @@ export const createVnpayPayment = asyncHandler(async (req, res) => {
     });
   }
 
-  const orderId = Date.now().toString();
+  if (vndAmount < VNPAY_MIN_AMOUNT_VND) {
+    return res.status(400).json({
+      message: `VNPay requires at least ${VNPAY_MIN_AMOUNT_VND.toLocaleString("vi-VN")}₫. Use COD or add more items.`,
+      code: "VNPAY_MIN_AMOUNT",
+      minVnd: VNPAY_MIN_AMOUNT_VND,
+      amountVnd: vndAmount,
+    });
+  }
+
+  // Ma giao dich duy nhat (cot txn_ref unique), chi chu va so theo quy dinh VNPay
+  const txnRef = `G${orderGroup.id}T${Date.now()}${crypto.randomInt(100, 1000)}`;
   const clientIp = buildClientIp(req);
   const returnUrl =
     process.env.VNP_RETURN_URL ||
@@ -129,16 +151,83 @@ export const createVnpayPayment = asyncHandler(async (req, res) => {
   // broken payment URL for every VNPay checkout.
   const paymentUrl = vnpay.buildPaymentUrl({
     vnp_Amount: vndAmount,
-    vnp_TxnRef: orderId,
+    vnp_TxnRef: txnRef,
     vnp_BankCode: bankCode || undefined,
-    vnp_OrderInfo: orderInfo || `Thanh toan don hang ${orderId}`,
+    vnp_OrderInfo: orderInfo || `Thanh toan don hang ${orderGroup.group_number}`,
     vnp_OrderType: ProductCode.Other,
     vnp_Locale: "vn",
     vnp_ReturnUrl: returnUrl,
     vnp_IpAddr: clientIp,
   });
 
-  res.json({ paymentUrl, orderId });
+  // Luu payment de IPN/return tim theo txn_ref va doi chieu so tien VND
+  await prisma.payment.create({
+    data: {
+      order_group_id: orderGroup.id,
+      provider: "vnpay",
+      amount: numericAmount,
+      currency: "USD",
+      status: PAYMENT_STATUS.PENDING,
+      txn_ref: txnRef,
+      amount_vnd: vndAmount,
+      pay_url: paymentUrl,
+    },
+  });
+
+  res.json({ paymentUrl, txnRef, orderId: txnRef });
+});
+
+// VNPay goi IPN (GET) tu may chu cua ho. Luon tra 200 + JSON { RspCode, Message }
+// dung bang ma cua VNPay; VNPay retry khi khong nhan duoc phan hoi hop le.
+export const vnpayIpnHandler = async (req, res) => {
+  try {
+    const { result } = await confirmVnpayCallback(req.query);
+    const body = {
+      [VNPAY_RESULT.BAD_SIGNATURE]: IpnFailChecksum,
+      [VNPAY_RESULT.NOT_FOUND]: IpnOrderNotFound,
+      [VNPAY_RESULT.BAD_AMOUNT]: IpnInvalidAmount,
+      [VNPAY_RESULT.ALREADY_CONFIRMED]: InpOrderAlreadyConfirmed,
+      [VNPAY_RESULT.CONFIRMED]: IpnSuccess,
+    }[result] ?? IpnUnknownError;
+    if (result === VNPAY_RESULT.BAD_SIGNATURE || result === VNPAY_RESULT.BAD_AMOUNT) {
+      console.warn(`[vnpay-ipn] Tu choi callback: ${result}`, { txnRef: req.query?.vnp_TxnRef });
+    }
+    return res.status(200).json(body);
+  } catch (error) {
+    console.error("[vnpay-ipn]", error);
+    return res.status(200).json(IpnUnknownError);
+  }
+};
+
+// Trang /payment-result goi kem nguyen query VNPay tra ve. Chu ky dung thi ghi ket
+// qua nhu IPN (may dev khong co URL public cho IPN), roi tra trang thai that tu DB
+// - trang ket qua khong tin vnp_ResponseCode tren URL.
+export const vnpayReturnHandler = asyncHandler(async (req, res) => {
+  const { result, payment } = await confirmVnpayCallback(req.query);
+  if (result === VNPAY_RESULT.BAD_SIGNATURE) {
+    return res.status(400).json({ success: false, error: "Invalid signature" });
+  }
+  if (result === VNPAY_RESULT.NOT_FOUND) {
+    return res.status(404).json({ success: false, error: "Payment not found" });
+  }
+  if (result === VNPAY_RESULT.BAD_AMOUNT) {
+    return res.status(400).json({ success: false, error: "Amount mismatch" });
+  }
+  const group = await prisma.orderGroup.findUnique({
+    where: { id: payment.order_group_id },
+    select: { group_number: true },
+  });
+  return res.json({
+    success: true,
+    data: {
+      status: payment.status,
+      order_group_id: payment.order_group_id.toString(),
+      group_number: group?.group_number ?? null,
+      amount: Number(payment.amount),
+      amount_vnd: payment.amount_vnd,
+      response_code: req.query?.vnp_ResponseCode ?? null,
+    },
+  });
 });
 
 export const createMomoPayment = async (req, res) => {
@@ -291,6 +380,8 @@ export const createMomoPayment = async (req, res) => {
         status: PAYMENT_STATUS.PENDING,
         momo_order_id: momoOrderId,
         momo_request_id: requestId,
+        // MoMo tra IPN bang VND: luu dung so da gui de doi chieu
+        amount_vnd: vndAmount,
         pay_url: momoData.payUrl || null,
         deeplink: momoData.deeplink || null,
         qr_code_url: momoData.qrCodeUrl || null,
@@ -461,10 +552,11 @@ export const momoIpnHandler = async (req, res) => {
       return res.status(200).send("success");
     }
 
-    // Chong sua so tien: callback phai khop dung so tien da ghi khi tao giao dich.
+    // Chong sua so tien: callback phai khop dung so tien da gui cong. MoMo gui
+    // VND; truoc day so voi payment.amount (USD) nen moi IPN that deu lech.
     const callbackAmount = Number(data.amount);
     if (isPaid && Number.isFinite(callbackAmount)) {
-      const expectedAmount = Number(payment.amount);
+      const expectedAmount = expectedGatewayVnd(payment);
       if (Number.isFinite(expectedAmount) && callbackAmount !== expectedAmount) {
         console.warn("[momo-ipn] Tu choi callback: so tien khong khop", {
           expected: expectedAmount,
@@ -476,82 +568,18 @@ export const momoIpnHandler = async (req, res) => {
       }
     }
 
-    // Tien thu thua so voi cac don con song cua checkout (USD). Lon hon 0 khi
-    // tien ve sau khi mot phan hay toan bo don da bi huy (vd. het han giu cho,
-    // hoac job huy tung don con mot va IPN chen vao giua).
-    let refundOwedAmount = 0;
-
-    await prisma.$transaction(async tx => {
-      // Cong thanh toan phat lai callback la chuyen binh thuong: gateway tu
-      // retry khi khong nhan duoc 200, va ke tan cong cung co the phat lai
-      // nguyen mot payload hop le. Truoc day ban ghi payment bi ghi de moi
-      // lan, keo theo paid_at, trans_id va raw_response deu bi thay. Don
-      // hang thi da an toan nho guard status PENDING, con payment thi khong.
-      //
-      // Dung cap nhat co dieu kien - cung ky thuat da ap dung cho ton kho va
-      // luot voucher - de chi ban ghi chua o trang thai cuoi moi duoc ghi.
-      const applied = await tx.payment.updateMany({
-        where: { id: payment.id, status: { not: PAYMENT_STATUS.PAID } },
-        data: {
-          status: isPaid ? PAYMENT_STATUS.PAID : PAYMENT_STATUS.FAILED,
-          momo_trans_id: transId ? String(transId) : null,
-          result_code:
-            resultCode != null && resultCode !== "" ? Number(resultCode) : null,
-          message: message || payment.message,
-          paid_at: isPaid ? payment.paid_at ?? new Date() : null,
-          raw_response: data,
-        },
-      });
-
-      // Callback lap lai: lan dau da xu ly xong, khong lam gi them.
-      if (applied.count === 0) return;
-
-      // When paid, move every shop-order of this checkout forward.
-      // (Avoid overriding cancelled/shipped orders.)
-      if (isPaid) {
-        // Khong hoi sinh don da huy (kho da tra); tien da thu nen ghi no hoan tien.
-        const live = await tx.order.aggregate({
-          where: {
-            order_group_id: payment.order_group_id,
-            status: { not: ORDER_STATUS.CANCELLED },
-            deleted_at: null,
-          },
-          _sum: { total_amount: true },
-        });
-        refundOwedAmount =
-          Math.round(
-            (Number(payment.amount) - Number(live._sum.total_amount || 0)) * 100
-          ) / 100;
-        await tx.order.updateMany({
-          where: {
-            order_group_id: payment.order_group_id,
-            status: ORDER_STATUS.PENDING,
-            deleted_at: null,
-          },
-          data: { status: ORDER_STATUS.PROCESSING },
-        });
-      }
+    // Ghi mot lan (callback phat lai thi bo qua), dua don sang processing,
+    // ghi no hoan tien neu don da bi huy truoc khi tien ve.
+    await settleGatewayPayment(payment, {
+      isPaid,
+      fields: {
+        momo_trans_id: transId ? String(transId) : null,
+        result_code:
+          resultCode != null && resultCode !== "" ? Number(resultCode) : null,
+        message: message || payment.message,
+        raw_response: data,
+      },
     });
-
-    if (refundOwedAmount > 0) {
-      const group = await prisma.orderGroup.findUnique({
-        where: { id: payment.order_group_id },
-        select: { user_id: true },
-      });
-      writeAuditLog({
-        userId: group?.user_id,
-        action: "REFUND_OWED",
-        resource: "order_group",
-        resourceId: payment.order_group_id,
-        metadata: {
-          order_group_id: payment.order_group_id.toString(),
-          payment_id: payment.id.toString(),
-          amount: refundOwedAmount.toFixed(2),
-          paid_amount: payment.amount?.toString?.() ?? payment.amount,
-          reason: "payment received after orders cancelled",
-        },
-      });
-    }
 
     return res.status(200).send("success");
   } catch (error) {
