@@ -24,7 +24,7 @@ Sàn TMĐT đa gian hàng. Backend Node/Express + Prisma + PostgreSQL (pgvector)
 - Frontend: gọi API qua service (`src/<area>/services/*Service.ts`) + hook TanStack Query (`src/<area>/hooks/use*.ts`), axios từ `src/lib/axios.ts`.
 - Test backend mới: `backend/tests/NN-<ten>.test.mjs` (số kế tiếp), dùng `req`, `login`, `ACCOUNTS` từ `tests/helpers.mjs`, `node:test` + `node:assert/strict`.
 - Sửa code lõi thì sửa luôn `backend/docs/architecture.md`. Đổi schema thì sinh lại ERD.
-- Comment và tài liệu viết tiếng Việt như code hiện có.
+- **English only in this repo:** code, comments, docs, UI text, log/error messages, test names, script output and commit messages, even when the user writes in another language. Only exception: Vietnamese that is data (place names, seed content, search/AI inputs and their test fixtures).
 
 ## Workflow
 
