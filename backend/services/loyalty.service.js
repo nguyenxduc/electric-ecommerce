@@ -134,18 +134,25 @@ export const grantUpgradeVouchers = async (tx, userIdBigInt, fromTierKey, toTier
 
 export const REDEEM_POINTS_PER_DOLLAR = Number(process.env.LOYALTY_REDEEM_POINTS_PER_DOLLAR || 100);
 
-// Đổi điểm lấy voucher giảm giá
+// Khoa dong user trong giao dich roi doc so diem: hai giao dich cong/tru diem cung
+// mot nguoi chay tuan tu, khong ghi de mat lan cua nhau. Tra ve so diem hien tai,
+// null neu khong co user.
+// Dung FOR NO KEY UPDATE (cung muc khoa voi mot UPDATE thuong), KHONG dung FOR
+// UPDATE: tao don/giao dich diem tro toi users giu khoa KEY SHARE tren dong user
+// toi het giao dich, FOR UPDATE xung dot voi khoa do nen moi checkout va huy don
+// cua cung nguoi phai xep hang, qua 5s thi giao dich bi huy (test 53).
+export const lockUserPoints = async (tx, userIdBigInt) => {
+  const rows = await tx.$queryRaw`SELECT loyalty_points FROM users WHERE id = ${userIdBigInt} FOR NO KEY UPDATE`;
+  return rows.length ? Number(rows[0].loyalty_points || 0) : null;
+};
+
+// Cộng điểm cho từng đơn con, gọi trong giao dịch checkout (lúc đặt đơn)
 export const earnPointsForOrder = async (tx, userIdBigInt, orderIdBigInt, amountDecimal) => {
   const amount = Number(amountDecimal || 0);
   if (amount <= 0 || !UNIT_AMOUNT || !POINTS_PER_UNIT) return;
 
-  const user = await tx.user.findUnique({
-    where: { id: userIdBigInt },
-    select: { loyalty_points: true },
-  });
-  if (!user) return;
-
-  const currentPoints = user.loyalty_points || 0;
+  const currentPoints = await lockUserPoints(tx, userIdBigInt);
+  if (currentPoints === null) return;
   const currentTier = getTierByPoints(currentPoints);
   const basePoints = Math.floor((amount / UNIT_AMOUNT) * POINTS_PER_UNIT);
   const points = Math.floor(basePoints * currentTier.multiplier);
@@ -178,27 +185,26 @@ export const earnPointsForOrder = async (tx, userIdBigInt, orderIdBigInt, amount
 // Idempotent: nếu đơn đã bị thu hồi điểm rồi thì bỏ qua.
 // (Voucher thăng hạng đã tặng thì không thu hồi - chấp nhận được.)
 export const revertPointsForOrder = async (tx, userIdBigInt, orderIdBigInt) => {
-  const [earned, alreadyReverted] = await Promise.all([
-    tx.loyaltyPointTransaction.aggregate({
-      _sum: { points: true },
-      where: { order_id: orderIdBigInt, user_id: userIdBigInt, type: "EARN" },
-    }),
-    tx.loyaltyPointTransaction.findFirst({
-      where: { order_id: orderIdBigInt, user_id: userIdBigInt, type: "ADJUST" },
-    }),
-  ]);
-
-  const earnedPoints = earned._sum.points || 0;
-  if (earnedPoints <= 0 || alreadyReverted) return;
-
-  const user = await tx.user.findUnique({
-    where: { id: userIdBigInt },
-    select: { loyalty_points: true },
+  const earned = await tx.loyaltyPointTransaction.aggregate({
+    _sum: { points: true },
+    where: { order_id: orderIdBigInt, user_id: userIdBigInt, type: "EARN" },
   });
-  if (!user) return;
+  const earnedPoints = earned._sum.points || 0;
+  // Don khong duoc cong diem (vd. tien hang qua nho): khong co gi thu hoi, khong khoa
+  if (earnedPoints <= 0) return;
 
-  const deduct = Math.min(earnedPoints, user.loyalty_points || 0);
-  const nextPoints = (user.loyalty_points || 0) - deduct;
+  // Khoa roi moi kiem "da thu hoi chua": hai lan thu hoi cung mot don chay song
+  // song khong cung lot qua buoc kiem roi tru hai lan
+  const currentPoints = await lockUserPoints(tx, userIdBigInt);
+  if (currentPoints === null) return;
+
+  const alreadyReverted = await tx.loyaltyPointTransaction.findFirst({
+    where: { order_id: orderIdBigInt, user_id: userIdBigInt, type: "ADJUST" },
+  });
+  if (alreadyReverted) return;
+
+  const deduct = Math.min(earnedPoints, currentPoints);
+  const nextPoints = currentPoints - deduct;
 
   await tx.loyaltyPointTransaction.create({
     data: {
