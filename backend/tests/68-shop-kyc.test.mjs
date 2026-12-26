@@ -16,6 +16,20 @@ import {
 import { verifySignature, mapEvent } from '../services/kyc/providers/shufti.js'
 
 const admin = await login(ACCOUNTS.admin)
+
+// The tests below press "Verify identity" on the running server. With
+// KYC_PROVIDER=shufti every press is a real Shufti request that uses up the
+// trial quota, so run them only when the server is in mock mode. Asking for the
+// mode of an active shop does not call the provider.
+const modeRes = await req('/shops/me/verification', { token: await login(ACCOUNTS.seller1) })
+assert.equal(modeRes.status, 200, JSON.stringify(modeRes.json))
+const serverMode = modeRes.json.data.mode
+const mockServer = {
+  skip:
+    serverMode !== 'mock' &&
+    `server runs with KYC mode "${serverMode}": start it with KYC_PROVIDER=mock to run this test`
+}
+
 const RUN = `${Date.now()}`
 const template = await prisma.user.findUnique({ where: { email: ACCOUNTS.applicant } })
 
@@ -60,7 +74,7 @@ test('che do KYC: mac dinh mock, tat gia lap tren production, thieu key Shufti t
   assert.equal(getKycMode({ KYC_PROVIDER: 'shufti', SHUFTI_CLIENT_ID: 'a', SHUFTI_SECRET_KEY: 'b' }), 'shufti')
 })
 
-test('chi chu shop pending moi tao duoc xac minh; bam lai tra cung mot lan', async () => {
+test('chi chu shop pending moi tao duoc xac minh; bam lai tra cung mot lan', mockServer, async () => {
   const buyer = await login(ACCOUNTS.buyer)
   assert.equal((await start(buyer)).status, 404) // chua co shop
   const seller = await login(ACCOUNTS.seller1)
@@ -82,7 +96,7 @@ test('chi chu shop pending moi tao duoc xac minh; bam lai tra cung mot lan', asy
   assert.equal(mine.json.data.verification.reference, v.reference)
 })
 
-test('Dat -> shop tu active, chu shop thanh seller, approved_by null; goi lai khong doi gi', async () => {
+test('Dat -> shop tu active, chu shop thanh seller, approved_by null; goi lai khong doi gi', mockServer, async () => {
   const { token, user, shopId } = await newApplicant()
   const ref = (await start(token)).json.data.verification.reference
 
@@ -105,7 +119,7 @@ test('Dat -> shop tu active, chu shop thanh seller, approved_by null; goi lai kh
   assert.equal((await shopOf(shopId)).status, 'active')
 })
 
-test('nguoi khac khong gui ket qua thay chu shop duoc', async () => {
+test('nguoi khac khong gui ket qua thay chu shop duoc', mockServer, async () => {
   const a = await newApplicant()
   const b = await newApplicant()
   const ref = (await start(a.token)).json.data.verification.reference
@@ -114,7 +128,7 @@ test('nguoi khac khong gui ket qua thay chu shop duoc', async () => {
   assert.equal((await shopOf(a.shopId)).status, 'pending')
 })
 
-test('Khong dat -> rejected kem ly do; nop lai thi xac minh lai duoc', async () => {
+test('Khong dat -> rejected kem ly do; nop lai thi xac minh lai duoc', mockServer, async () => {
   const { token, shopId } = await newApplicant()
   const ref = (await start(token)).json.data.verification.reference
   await complete(token, { reference: ref, outcome: 'declined', reason: 'Document expired' })
@@ -132,7 +146,7 @@ test('Khong dat -> rejected kem ly do; nop lai thi xac minh lai duoc', async () 
   assert.notEqual(again.json.data.verification.reference, ref)
 })
 
-test('Nghi ngo -> giu pending, admin loc duoc "Needs review" va thay cot Identity', async () => {
+test('Nghi ngo -> giu pending, admin loc duoc "Needs review" va thay cot Identity', mockServer, async () => {
   const { token, shopId } = await newApplicant()
   const ref = (await start(token)).json.data.verification.reference
   await complete(token, { reference: ref, outcome: 'review' })
@@ -146,7 +160,7 @@ test('Nghi ngo -> giu pending, admin loc duoc "Needs review" va thay cot Identit
   assert.ok(list.json.data.shops.every(s => s.status === 'pending'))
 })
 
-test('admin da tu choi truoc -> ket qua Dat ve sau khong bat shop len', async () => {
+test('admin da tu choi truoc -> ket qua Dat ve sau khong bat shop len', mockServer, async () => {
   const { token, shopId } = await newApplicant()
   const ref = (await start(token)).json.data.verification.reference
   const rej = await req(`/shops/admin/${shopId}/reject`, {
@@ -163,7 +177,7 @@ test('admin da tu choi truoc -> ket qua Dat ve sau khong bat shop len', async ()
   assert.equal(v.status, 'accepted') // van luu ket qua de admin xem
 })
 
-test('het han sau 30 phut: ket qua tre bi 409, bam lai tao lan moi; toi da 3 lan/24h', async () => {
+test('het han sau 30 phut: ket qua tre bi 409, bam lai tao lan moi; toi da 3 lan/24h', mockServer, async () => {
   const { token, shopId } = await newApplicant()
   const old = (await start(token)).json.data.verification.reference
   await prisma.shopVerification.update({
