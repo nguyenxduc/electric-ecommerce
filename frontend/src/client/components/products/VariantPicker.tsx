@@ -8,11 +8,13 @@ interface Props {
   onSelect: (id: number | null) => void
 }
 
+// Vien manh, khong to nen (dong bo voi nut chon mau o trang san pham); lua chon
+// het hang mo + gach ngang
 const chipCls = (active: boolean, disabled = false) =>
-  `px-3.5 py-2 rounded-xl border text-sm font-medium transition-all ${
+  `px-3 py-2 rounded-lg border text-sm transition-colors ${
     active
-      ? 'border-ink bg-ink text-white shadow-sm'
-      : 'border-gray-200 bg-white text-gray-800 hover:border-ink'
+      ? 'border-ink font-medium text-ink'
+      : 'border-gray-200 text-gray-700 hover:border-gray-400'
   } ${disabled ? 'opacity-40 line-through' : ''}`
 
 const VariantPicker = ({ variants, selectedId, onSelect }: Props) => {
