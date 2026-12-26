@@ -9,6 +9,11 @@ import { SHOP_STATUS } from "../constants/status.js";
 import { countFollowers, isFollowing } from "../services/shopFollow.service.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { applyAddressCodes } from "../services/location.service.js";
+import {
+  approveShop as lifecycleApproveShop,
+  rejectShop as lifecycleRejectShop,
+} from "../services/shopLifecycle.service.js";
+import { latestVerificationByShop } from "../services/kyc/index.js";
 
 export { SHOP_STATUS } from "../constants/status.js";
 
@@ -364,12 +369,17 @@ export const getShopBySlug = asyncHandler(async (req, res) => {
 
 // GET /api/shops/admin/all — moderation queue (any status)
 export const adminListShops = asyncHandler(async (req, res) => {
-  const { status, search, page = 1, limit = 20 } = req.query;
+  const { status, search, kyc, page = 1, limit = 20 } = req.query;
   const { currentPage, perPage, skip } = parsePagination(page, limit);
 
   const where = {
     deleted_at: null,
     ...(status && { status: String(status) }),
+    // kyc=review: don dang cho ma xac minh danh tinh can admin xem tay
+    ...(kyc === "review" && {
+      status: SHOP_STATUS.PENDING,
+      verifications: { some: { status: "review" } },
+    }),
     ...(search && {
       OR: [
         { name: { contains: String(search), mode: "insensitive" } },
@@ -402,10 +412,11 @@ export const adminListShops = asyncHandler(async (req, res) => {
     }),
   ]);
 
+  const kycByShop = await latestVerificationByShop(shops.map((s) => s.id));
   return res.json({
     success: true,
     data: {
-      shops,
+      shops: shops.map((s) => ({ ...s, verification: kycByShop.get(String(s.id)) ?? null })),
       status_counts: Object.fromEntries(
         statusCounts.map((s) => [s.status, s._count._all])
       ),
@@ -421,43 +432,10 @@ export const approveShop = asyncHandler(async (req, res) => {
   if (!shop || shop.deleted_at) {
     return res.status(404).json({ success: false, error: "Shop not found" });
   }
-
-  const updated = await prisma.$transaction(async (tx) => {
-    const s = await tx.shop.update({
-      where: { id: shopId },
-      data: {
-        status: SHOP_STATUS.ACTIVE,
-        rejection_reason: null,
-        approved_at: new Date(),
-        approved_by: BigInt(req.user.id),
-      },
-    });
-    // Promote the owner so seller-dashboard routes open up. Never demote
-    // an admin who happens to own a shop.
-    await tx.user.updateMany({
-      where: { id: shop.owner_id, role: { not: ROLES.ADMIN } },
-      data: { role: ROLES.SELLER },
-    });
-    return s;
+  const updated = await lifecycleApproveShop(shop, {
+    approvedBy: req.user.id,
+    audit: { userId: req.user.id, ip: req.ip, userAgent: req.headers["user-agent"] },
   });
-
-  writeAuditLog({
-    userId: req.user.id,
-    action: "SHOP_APPROVE",
-    resource: "shop",
-    resourceId: shopId,
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
-  });
-
-  notifyUser({
-    userId: shop.owner_id,
-    title: "Shop approved 🎉",
-    message: `Your shop "${shop.name}" has been approved. You can now manage it from the Seller Dashboard.`,
-    type: "SHOP",
-    link: "/profile?tab=seller",
-  });
-
   return res.json({ success: true, data: updated });
 });
 
@@ -469,35 +447,10 @@ export const rejectShop = asyncHandler(async (req, res) => {
   if (!shop || shop.deleted_at) {
     return res.status(404).json({ success: false, error: "Shop not found" });
   }
-
-  const updated = await prisma.shop.update({
-    where: { id: shopId },
-    data: {
-      status: SHOP_STATUS.REJECTED,
-      rejection_reason: reason ? String(reason).trim() : null,
-    },
+  const updated = await lifecycleRejectShop(shop, {
+    reason: reason || null,
+    audit: { userId: req.user.id, ip: req.ip, userAgent: req.headers["user-agent"] },
   });
-
-  writeAuditLog({
-    userId: req.user.id,
-    action: "SHOP_REJECT",
-    resource: "shop",
-    resourceId: shopId,
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
-    metadata: { reason: reason || null },
-  });
-
-  notifyUser({
-    userId: shop.owner_id,
-    title: "Shop application rejected",
-    message: `Your shop application "${shop.name}" was rejected${
-      reason ? `: ${reason}` : "."
-    } You can update your application and resubmit.`,
-    type: "SHOP",
-    link: "/profile?tab=seller",
-  });
-
   return res.json({ success: true, data: updated });
 });
 

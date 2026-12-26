@@ -143,3 +143,39 @@ export const getFollowedShops = async (params?: { page?: number; limit?: number 
   const res = await axiosClient.get('/shops/following/mine', { params })
   return res.data.data.shops
 }
+
+// ---- Xac minh danh tinh chu shop (KYC) ----
+export type KycMode = 'mock' | 'shufti' | 'off'
+export type KycStatus = 'pending' | 'accepted' | 'declined' | 'review' | 'expired'
+export type ShopVerification = {
+  reference: string
+  status: KycStatus
+  decision_reason: string | null
+  verification_url: string | null
+  created_at: string
+  completed_at: string | null
+}
+export type MyShopVerification = {
+  mode: KycMode
+  shop_status: Shop['status']
+  verification: ShopVerification | null
+}
+
+export const getMyShopVerification = async (): Promise<MyShopVerification> => {
+  const res = await axiosClient.get('/shops/me/verification')
+  return res.data?.data
+}
+
+export const startShopVerification = async (): Promise<{ mode: KycMode; verification: ShopVerification }> => {
+  const res = await axiosClient.post('/shops/me/verification')
+  return res.data?.data
+}
+
+export const completeMockVerification = async (payload: {
+  reference: string
+  outcome: 'accepted' | 'declined' | 'review'
+  reason?: string
+}) => {
+  const res = await axiosClient.post('/kyc/mock/complete', payload)
+  return res.data?.data as { applied: boolean; status: KycStatus }
+}

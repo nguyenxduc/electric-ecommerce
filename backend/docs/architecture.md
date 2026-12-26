@@ -630,8 +630,8 @@ San pham co 3 cot `flash_discount`, `flash_starts_at`, `flash_ends_at`. Khi `now
 ```mermaid
 stateDiagram-v2
   [*] --> pending: nguoi dung nop don mo shop
-  pending --> active: admin duyet
-  pending --> rejected: admin tu choi kem ly do
+  pending --> active: admin duyet / KYC Dat (tu duyet)
+  pending --> rejected: admin tu choi kem ly do / KYC Khong dat
   rejected --> pending: nop lai sau khi sua
   active --> suspended: admin dinh chi
   suspended --> active: admin go dinh chi
@@ -676,6 +676,48 @@ Ho so mo shop (`POST /shops/apply`) gom thong tin shop, dia chi lay hang
 `shop.controller.js` bat buoc doanh nghiep co MST o ca ba duong: nop ho so,
 chu shop sua (`PATCH /shops/me`) va admin sua (`PATCH /shops/:id/tax`).
 Admin xem toan bo ho so truoc khi duyet; trang shop cong khai chi lo quan/tinh.
+
+### Xac minh danh tinh chu shop (KYC) va tu duyet
+
+Duyet / tu choi nam o `services/shopLifecycle.service.js` (`approveShopTx`,
+`rejectShopTx` + audit/thong bao), dung chung cho admin bam tay va KYC.
+
+`services/kyc/index.js` + `providers/{mock,shufti}.js`, chon bang `KYC_PROVIDER`
+(`getKycMode`: mac dinh `mock`; `mock` tren production -> `off` tru khi
+`KYC_MOCK_ALLOWED=1`; `shufti` thieu key -> `off`, **khong** lui ve gia lap vi gia
+lap cho nguoi dung tu chon Dat). Bang `shop_verifications` (provider, reference
+unique, status `pending|accepted|declined|review|expired`, ly do, `raw_response`
+da bo `proofs`/`verification_data`). Server khong luu anh giay to.
+
+- `POST /shops/me/verification`: chi shop `pending`; khoa dong shop
+  (`FOR NO KEY UPDATE`); lan dang mo -> tra lai; toi da 3 lan / shop / 24h (429).
+  Tao ban ghi truoc, goi dich vu sau; dich vu loi -> xoa ban ghi (khong tinh luot),
+  503 `details.code = KYC_UNAVAILABLE`, shop van cho admin.
+- `GET /shops/me/verification`: `{ mode, shop_status, verification }`. Shufti dang
+  cho -> hoi `POST https://api.shuftipro.com/status` (du phong mat callback,
+  localhost khong co URL public).
+- `applyVerificationResult` (mot cho cho ca hai provider): `updateMany` co dieu
+  kien `pending -> ket qua` (phat lai = khong doi gi); chi khi shop **con
+  `pending`** moi doi shop: Dat -> active, `approved_by = null`, audit
+  `SHOP_AUTO_APPROVE`; Khong dat -> rejected "Identity verification failed: ...",
+  `SHOP_AUTO_REJECT`; Nghi ngo -> giu pending, `SHOP_KYC_REVIEW`. Admin da quyet
+  truoc -> chi luu ket qua. Het han 30 phut (+10 phut nhan ket qua tre -> 409).
+- Gia lap: trang `/kyc/mock/:reference` (anh chi xem truoc trong trinh duyet) ->
+  `POST /kyc/mock/complete { reference, outcome }`, chi chu shop, chi khi `mock`.
+- Shufti: trang chup mo o tab moi (`redirect_url` chi gui khi dat
+  `SHUFTI_REDIRECT_URL`, domain phai khai bao trong Backoffice). Tai khoan trial dat
+  `SHUFTI_SANDBOX=1` (gui `sandbox: true`, mac dinh Dat) hoac `SHUFTI_SANDBOX_JOURNEY_ID`:
+  Shufti khong xu ly anh, tra ket qua cai san. `POST /kyc/shufti/callback` cong khai; `server.js` giu body tho
+  (`req.rawBody`) cho duong nay; header `Signature` =
+  `sha256(body + sha256(secret))` (tai khoan cu: `sha256(body + secret)`), so
+  sanh hang so thoi gian. Su kien: `verification.accepted|declined` -> Dat/Khong dat;
+  `verification.cancelled`, `request.timeout` -> het han (thu lai); `review.pending`,
+  `request.invalid|unauthorized|deleted` -> Nghi ngo.
+- Admin: `GET /shops/admin/all` tra `verification` (lan moi nhat) moi shop,
+  `?kyc=review` loc don can xem tay. Admin van duyet/tu choi tay bat cu luc nao.
+
+Test: `tests/68-shop-kyc` (Shufti chay trong tien trinh, `fetch` gia lap), e2e
+`30-seller-kyc`.
 
 ### Khoi "To-do" tren dashboard
 

@@ -15,8 +15,33 @@ const STATUS_TABS = [
   { key: 'pending', label: 'Pending' },
   { key: 'active', label: 'Active' },
   { key: 'rejected', label: 'Rejected' },
-  { key: 'suspended', label: 'Suspended' }
+  { key: 'suspended', label: 'Suspended' },
+  // Don cho ma xac minh danh tinh khong tu ket luan duoc
+  { key: 'kyc-review', label: 'Needs review' }
 ] as const
+
+const IDENTITY: Record<string, { label: string; cls: string }> = {
+  accepted: { label: 'Verified', cls: 'bg-green-100 text-green-700' },
+  declined: { label: 'Failed', cls: 'bg-red-100 text-red-700' },
+  review: { label: 'Needs review', cls: 'bg-amber-100 text-amber-800' },
+  pending: { label: 'Pending', cls: 'bg-blue-50 text-blue-700' },
+  expired: { label: 'Expired', cls: 'bg-gray-100 text-gray-600' }
+}
+
+const IdentityBadge = ({ shop }: { shop: AdminShop }) => {
+  const v = shop.verification
+  if (!v) return <span className="text-gray-400">—</span>
+  const meta = IDENTITY[v.status] ?? IDENTITY.expired
+  return (
+    <span
+      className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${meta.cls}`}
+      title={v.decision_reason ?? undefined}
+    >
+      {meta.label}
+      {v.status === 'declined' && v.decision_reason ? `: ${v.decision_reason}` : ''}
+    </span>
+  )
+}
 
 const STATUS_BADGE: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-800',
@@ -63,7 +88,8 @@ export default function AdminShopsList() {
       adminShopService.list({
         page,
         limit,
-        status: statusTab || undefined,
+        status: statusTab && statusTab !== 'kyc-review' ? statusTab : undefined,
+        kyc: statusTab === 'kyc-review' ? 'review' : undefined,
         search: query || undefined
       })
   })
@@ -227,7 +253,7 @@ export default function AdminShopsList() {
 
       <div className="bg-white rounded border">
         {isLoading ? (
-          <SkeletonTable rows={5} cols={7} />
+          <SkeletonTable rows={5} cols={8} />
         ) : (
           <>
             {/* Mobile: moi shop la 1 the, hanh dong luon hien */}
@@ -250,6 +276,11 @@ export default function AdminShopsList() {
                       {shop.status}
                     </span>
                   </div>
+                  {shop.verification && (
+                    <div className="text-xs">
+                      Identity: <IdentityBadge shop={shop} />
+                    </div>
+                  )}
                   <div className="text-xs text-gray-500">
                     {shop._count?.products ?? 0} products · {shop._count?.orders ?? 0} orders · {fmtDate(shop.created_at)}
                   </div>
@@ -266,6 +297,7 @@ export default function AdminShopsList() {
                   <th className="text-left p-2">Shop</th>
                   <th className="text-left p-2">Owner</th>
                   <th className="text-left p-2">Status</th>
+                  <th className="text-left p-2">Identity</th>
                   <th className="text-left p-2">Products</th>
                   <th className="text-left p-2">Orders</th>
                   <th className="text-left p-2">Applied</th>
@@ -275,7 +307,7 @@ export default function AdminShopsList() {
               <tbody>
                 {shops.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-gray-500">
+                    <td colSpan={8} className="p-6 text-center text-gray-500">
                       No shops found
                     </td>
                   </tr>
@@ -321,6 +353,9 @@ export default function AdminShopsList() {
                       >
                         {shop.status}
                       </span>
+                    </td>
+                    <td className="p-2">
+                      <IdentityBadge shop={shop} />
                     </td>
                     <td className="p-2">{shop._count?.products ?? 0}</td>
                     <td className="p-2">{shop._count?.orders ?? 0}</td>

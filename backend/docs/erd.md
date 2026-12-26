@@ -3,7 +3,7 @@
 > Sinh tu `prisma/schema.prisma` bang `npm run docs:erd`.
 > **Khong sua tay file nay** — sua schema roi chay lai lenh tren.
 
-Tong cong 47 bang nghiep vu (chua tinh 2 bang ha tang cua
+Tong cong 48 bang nghiep vu (chua tinh 2 bang ha tang cua
 cong cu migration). Chia theo mien de doc duoc; quan he bac cau giua cac
 mien duoc noi trong phan mo ta cua tung muc.
 
@@ -41,6 +41,18 @@ erDiagram
     datetime created_at
     datetime updated_at
     datetime deleted_at
+  }
+  ShopVerification {
+    bigint id "PK"
+    bigint shop_id
+    string provider
+    string reference "UK"
+    string status
+    string decision_reason
+    string verification_url
+    json raw_response
+    datetime created_at
+    datetime completed_at
   }
   Product {
     bigint id "PK"
@@ -173,6 +185,7 @@ erDiagram
     datetime deleted_at
   }
   Shop ||--o{ Product : ""
+  Shop ||--o{ ShopVerification : ""
   Product ||--o{ ProductColor : ""
   Product }|--|| Category : ""
   Product }o--|| SubCategory : ""

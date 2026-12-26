@@ -68,6 +68,7 @@ import auditRoutes from "./routes/audit.route.js";
 import fraudRoutes from "./routes/fraud.route.js";
 import behaviorRoutes from "./routes/behavior.route.js";
 import shopRoutes from "./routes/shop.route.js";
+import kycRoutes from "./routes/kyc.route.js";
 import returnRoutes from "./routes/return.route.js";
 import shipmentRoutes, { shippingRouter } from "./routes/shipment.route.js";
 import healthRoutes from "./routes/health.route.js";
@@ -145,7 +146,15 @@ app.use(
 );
 
 // Chặn payload quá lớn (ảnh upload đi qua multer riêng, không qua đây).
-app.use(express.json({ limit: "1mb" }));
+app.use(
+  express.json({
+    limit: "1mb",
+    // Callback KYC can body tho de kiem chu ky Shufti (sha256 tren dung chuoi da gui)
+    verify: (req, _res, buf) => {
+      if (req.originalUrl.startsWith("/api/kyc/shufti/")) req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 // email/ma coupon/ma reset phai la chuoi, khong de Prisma hieu thanh bo loc
 app.use(requireScalarBody);
@@ -184,6 +193,7 @@ app.use("/api/audit-logs", auditRoutes);
 app.use("/api/fraud", fraudRoutes);
 app.use("/api/behavior", behaviorRoutes);
 app.use("/api/shops", shopRoutes);
+app.use("/api/kyc", kycRoutes);
 app.use("/api/returns", returnRoutes);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/shipments", shipmentRoutes);
