@@ -51,5 +51,8 @@
     "glob": {
       "minimatch": "^11.0.4"
     }
+  },
+  "allowScripts": {
+    "esbuild": true
   }
 }

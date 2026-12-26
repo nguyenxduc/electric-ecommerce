@@ -619,6 +619,11 @@ model Payment {
   momo_order_id   String? // orderId returned by MoMo
   momo_request_id String?   @unique // requestId used when creating payment
   momo_trans_id   String? // transId returned after payment
+  // Ma giao dich gui cong (VNPay vnp_TxnRef); IPN/return tim payment theo ma nay
+  txn_ref         String?   @unique
+  // So tien VND da gui cong luc tao link. IPN tra ve VND nen doi chieu voi cot
+  // nay, khong voi amount (USD)
+  amount_vnd      Int?
   pay_url         String?
   deeplink        String?
   qr_code_url     String?

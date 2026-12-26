@@ -15,6 +15,8 @@ import { listProvinces, listWards } from "../services/location.service.js";
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
   await prisma.couponClaim.deleteMany();
+  // notifications khong co khoa ngoai toi users: xoa user khong keo theo, phai xoa rieng
+  await prisma.notification.deleteMany();
   await prisma.userAddress.deleteMany();
   await prisma.aiMessage.deleteMany();
   await prisma.aiChat.deleteMany();

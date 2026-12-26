@@ -342,6 +342,13 @@ const main = async () => {
     `| Do tre trung vi (p50) | ${ms(rag.p50)} |`,
     `| Do tre p95 | ${ms(rag.p95)} |`,
     "",
+    // Voi it mau, p95 chinh la cau cham nhat: mot lan Gemini 503/treo day ca chi so
+    `Cach doc do tre: bo nay chi co ${rag.total} cau nen p95 chinh la cau cham nhat`,
+    "(mot lan Gemini tra 503 / treo la keo ca chi so). Do tre la thoi gian toi khi",
+    "co TOAN BO cau tra loi, gom ca cac vong goi cong cu. Toc do nguoi dung cam",
+    "nhan (TTFT, chu dau tien hien ra) do rieng tren 30 cau o `docs/rag-evaluation.md`",
+    "(`npm run eval:rag`).",
+    "",
     "<details><summary>Chi tiet tung cau hoi</summary>",
     "",
     "| Cau hoi | Trich dan | Dung nhom | Do tre |",
