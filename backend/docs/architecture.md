@@ -399,6 +399,27 @@ Day la diem mau chot voi du lieu thuong mai dien tu: gia va ton kho doi lien
 tuc, trong khi vector nhung chi duoc sinh lai theo chu ky. Neu de mo hinh doc
 gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
 
+### Products named in the text go first
+
+`putNamedFirst` (`lib/productSearch.js`) reorders the fused list for the search box and the
+assistant: a product whose whole name is in the text comes first (longest name wins), then names
+that hold every word of the text, then the RRF order. Without it "iphone 17" listed iPhone 17 Pro
+first, because a longer spec sheet repeats the same words more often.
+
+### What one chat turn reads (`ai/turnContext.js`)
+
+`resolveTurn` picks the products for the context and decides whether earlier messages still matter.
+
+| Question | Products in the context | Earlier messages |
+|---|---|---|
+| Names two or more products ("iPhone 16 or Galaxy S25 Edge?") | best match of each name first (`findComparedProducts`) | dropped when it shares few words with the last question |
+| Names its own subject: product type, brand or model | search result of this question | same as above |
+| Names none ("Máy đầu tiên còn mấy cái?", "Chơi game, tầm 30 triệu") | products linked in the last answer, numbered as the customer saw them, plus up to 3 new results searched together with the last question that had a subject | kept |
+| Names one and points back ("So với MacBook Air thì sao?") | both of the above | kept |
+
+The products of the last answer are read from its `/product/...-p<id>` links, then loaded again so
+price and stock are current.
+
 ### Khi Gemini treo hoac qua tai
 
 Goi mien phi cua Gemini hong theo hai kieu, **deu tra HTTP 200**:

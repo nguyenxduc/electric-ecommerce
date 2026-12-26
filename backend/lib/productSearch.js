@@ -70,6 +70,32 @@ export const fuseByRRF = (rankings, { k = RRF_K } = {}) => {
 export const tokenize = (text) =>
   tokenizeText(text, 1).filter((t) => t.length >= 2 || /^[0-9]$/.test(t));
 
+/**
+ * Put the products a text names ahead of the ones that only share its words.
+ * RRF alone lists "iPhone 17 Pro" above "iPhone 17" for "iphone 17", because a
+ * longer spec sheet repeats the same words more often.
+ *
+ * Order: the text holds the whole product name (longest name first), then the
+ * name holds every word of the text, then the rest. Ties keep the RRF order.
+ *
+ * @param {Set<string>} opts.ignore words that say nothing about the product ("gia", "bao")
+ */
+export const putNamedFirst = (fused, text, rows, { ignore = new Set() } = {}) => {
+  const words = tokenize(text);
+  const typed = new Set(words);
+  const wanted = words.filter((w) => !ignore.has(w));
+  const names = new Map(rows.map((r) => [String(r.id), tokenize(r.name)]));
+  const order = (entry) => {
+    const name = names.get(entry.id) ?? [];
+    if (name.length > 0 && name.every((w) => typed.has(w))) return -name.length;
+    return wanted.length > 0 && wanted.every((w) => name.includes(w)) ? 1 : 2;
+  };
+  return fused
+    .map((entry) => ({ entry, order: order(entry) }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ entry }) => entry);
+};
+
 const SELECT_COLUMNS = `p.id, p.name, p.price, p.discount,
     p.flash_discount, p.flash_starts_at, p.flash_ends_at, p.quantity, p.img,
     s.name AS shop_name, COALESCE(pe.content, '') AS content`;
@@ -253,9 +279,10 @@ export const findSearchCandidateIds = async (
     }),
   ]);
 
-  return fuseByRRF([
+  const fused = fuseByRRF([
     { key: "fulltext", rows: fts, weight: 1 },
     { key: "trigram", rows: trgm, weight: 0.5 },
     { key: "substring", rows: sub, weight: 0.5 },
-  ]).map((entry) => BigInt(entry.id));
+  ]);
+  return putNamedFirst(fused, query, [...fts, ...trgm, ...sub]).map((entry) => BigInt(entry.id));
 };

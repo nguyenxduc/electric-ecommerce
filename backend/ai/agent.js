@@ -14,12 +14,8 @@ import {
   hasGeminiApiKey,
   incrementAiCallCounter,
 } from "./geminiConfig.js";
-import { pickConfidentSubset, retrieveHybrid } from "./retrieval.js";
-import {
-  normalizeText,
-  slugifyText,
-  tokenizeText,
-} from "../lib/vietnamese.js";
+import { resolveTurn } from "./turnContext.js";
+import { normalizeText, slugifyText } from "../lib/vietnamese.js";
 import { calculateProductPrices } from "../lib/productQuery.js";
 import { createShoppingTools, MAX_TOOL_ROUNDS } from "./tools.js";
 import { formatVnd } from "../lib/gatewayAmount.js";
@@ -76,8 +72,6 @@ const logDebugError = (label, err, extra = {}) => {
   });
 };
 
-const normalizeTokens = (text) => tokenizeText(text, 3);
-
 // Gemini dung lai "can nhac" co goi cong cu hay khong moi khi tools duoc bind,
 // day la phan lon do tre toi ky tu dau tien (do thuc te: 1.4s khong bind vs
 // 4.0s co bind). Khoi ngu canh da co san gia/ton kho cho tung san pham, nen
@@ -92,36 +86,6 @@ export const needsTools = (question, retrieved) => {
   if (!retrieved || retrieved.length === 0) return true;
   const normalized = normalizeText(question);
   return TOOL_CUES.some((cue) => normalized.includes(cue));
-};
-
-const hasFollowUpCue = (text) => {
-  const normalized = normalizeText(text);
-
-  const staticCues = [
-    "cai nay", "san pham nay", "san pham do", "san pham kia", "mau nay",
-    "mau do", "con nay", "con do", "no", "them", "loai do", "cai do",
-    "cai kia", "vay", "nua",
-  ];
-  if (staticCues.some((cue) => normalized.includes(cue))) return true;
-
-  return /\b(?:san pham|mau|con|may anh|laptop|dien thoai|tai nghe|dong ho)\s+(?:do|nay|kia)\b/.test(
-    normalized
-  );
-};
-
-const detectTopicShiftHeuristic = (currentText, previousUserText) => {
-  if (!currentText || !previousUserText) return false;
-  if (hasFollowUpCue(currentText)) return false;
-
-  const currentTokens = [...new Set(normalizeTokens(currentText))];
-  const previousTokens = [...new Set(normalizeTokens(previousUserText))];
-  if (currentTokens.length < 2 || previousTokens.length < 2) return false;
-
-  const overlap = currentTokens.filter((t) => previousTokens.includes(t)).length;
-  const ratio =
-    overlap / Math.max(1, Math.min(currentTokens.length, previousTokens.length));
-
-  return ratio < 0.2;
 };
 
 const parseJsonObjectFromText = (text) => {
@@ -192,8 +156,11 @@ const classifyConversationMode = async ({ latestUserText, recentMessages }) => {
  * tin: đi qua neutralizeUntrustedText để gỡ mọi câu lệnh giấu trong đó, rồi
  * bọc trong khối có nonce. Nonce làm người bán không đoán được chuỗi đóng
  * khối, nên không thể "thoát" ra ngoài để giả làm chỉ dẫn hệ thống.
+ *
+ * `shownIds`: products of the previous answer in the order the customer saw
+ * them; numbered here so the model can tell which one "máy đầu tiên" is.
  */
-const buildContextBlock = (rows, nonce) => {
+const buildContextBlock = (rows, nonce, shownIds = []) => {
   if (!rows || rows.length === 0) {
     return { block: "", removedInstructions: 0 };
   }
@@ -208,8 +175,10 @@ const buildContextBlock = (rows, nonce) => {
     const link = `${PRODUCT_BASE_URL}/product/${slugify(
       `${r.name}-p${r.id}`
     )}`;
+    const shownAt = shownIds.indexOf(String(r.id)) + 1;
     return [
       `${idx + 1}. product_id=${r.id}`,
+      ...(shownAt > 0 ? [`Vị trí trong câu trả lời trước: ${shownAt}`] : []),
       `Tên: ${cleanedName.text}`,
       `Gian hàng: ${r.shop_name ?? ""}`,
       `Giá hiện tại: ${formatVnd(priced.final_price)}` +
@@ -353,10 +322,6 @@ export const runAgent = async (prisma, chatId, { onToken = null, onReset } = {})
       };
     }
 
-    const previousUserMessage = [...history]
-      .slice(0, -1)
-      .reverse()
-      .find((m) => m.role === "user");
     const recentForClassifier = [...history]
       .slice(0, -1)
       .slice(-4)
@@ -372,48 +337,37 @@ export const runAgent = async (prisma, chatId, { onToken = null, onReset } = {})
     // Mặc định dùng heuristic; đặt AI_LLM_TOPIC_CLASSIFIER=1 để bật lại bản
     // gọi model khi cần so sánh chất lượng.
     const useLlmClassifier = process.env.AI_LLM_TOPIC_CLASSIFIER === "1";
-    const [modeDecision, retrieved] = await Promise.all([
+    const [modeDecision, turn] = await Promise.all([
       useLlmClassifier
         ? classifyConversationMode({
             latestUserText: lastUser,
             recentMessages: recentForClassifier,
           })
         : Promise.resolve(null),
-      lastUser
-        ? retrieveHybrid(prisma, lastUser, {
-            topK,
-            embedQuery: embeddings
-              ? (text) => {
-                  incrementAiCallCounter();
-                  return embeddings.embedQuery(text);
-                }
-              : null,
-            onError: (branch, err) =>
-              logDebugError(`retrieveHybrid ${branch} error:`, err),
-          })
-        : Promise.resolve([]),
+      resolveTurn(prisma, history, {
+        topK,
+        embedQuery: embeddings
+          ? (text) => {
+              incrementAiCallCounter();
+              return embeddings.embedQuery(text);
+            }
+          : null,
+        onError: (branch, err) =>
+          logDebugError(`retrieveHybrid ${branch} error:`, err),
+      }),
     ]);
+    const retrieved = turn.rows;
 
-    const aiSaysNewTopic =
-      modeDecision?.mode === "new_topic" && modeDecision?.confidence >= 0.65;
-    const fallbackTopicShift = modeDecision
-      ? false
-      : detectTopicShiftHeuristic(lastUser, previousUserMessage?.content || "");
-    const isTopicShift = aiSaysNewTopic || fallbackTopicShift;
+    const isTopicShift = modeDecision
+      ? modeDecision.mode === "new_topic" && modeDecision.confidence >= 0.65
+      : turn.topicShift;
     const effectiveHistory =
       isTopicShift && history.length > 0
         ? [history[history.length - 1]]
         : history;
 
     const nonce = createContextNonce();
-    // Cau hoi neu dich danh mot san pham (diem RRF vuot troi) thi chi can 1-2
-    // ung vien trong ngu canh thay vi ca 5 - giam nhieu tu cac ung vien khong
-    // lien quan, nang Context Relevance ma khong doi Recall@5 (do do tren
-    // chinh retrieveHybrid, khong qua buoc nay).
-    const { block, removedInstructions } = buildContextBlock(
-      pickConfidentSubset(retrieved),
-      nonce
-    );
+    const { block, removedInstructions } = buildContextBlock(retrieved, nonce, turn.shownIds);
 
     const systemText = [
       SYSTEM_PROMPT,
@@ -421,6 +375,9 @@ export const runAgent = async (prisma, chatId, { onToken = null, onReset } = {})
       block
         ? "\nỨng viên sản phẩm tìm được cho câu hỏi này (dùng product_id bên dưới để gọi công cụ lấy giá và tồn kho):\n" +
           block
+        : "",
+      turn.shownIds.length > 0
+        ? "\nSản phẩm có ghi 'Vị trí trong câu trả lời trước' là các máy vừa nói tới. Khách nói 'máy này', 'nó', 'máy đầu tiên', 'cái thứ hai' là chỉ các máy đó, đúng theo số vị trí."
         : "",
     ].join(" ");
 
