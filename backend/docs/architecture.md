@@ -110,6 +110,10 @@ Ngoai huong phu thuoc, con hai cho bi dat sai cho ma chi lo ra khi doc lai ca ca
   tra san pham (tai dung `findSearchCandidateIds` + `buyerVisibilityWhere`), danh muc,
   gian hang dang hoat dong. `q` rong tra `trending` (2 tu dau ten san pham ban chay +
   danh muc, cache trong bo nho 60s); `q` > 100 ky tu tra 400.
+- **Goi y ca nhan hoa** (`npm run reco:compute`, chay nen moi ngay). `computeProductSimilarity`
+  dem cap san pham mua chung mot gio; `computeUserRecommendations` lay 6 mon khach vua xem hoac
+  them gio, tim hang hay mua kem, **bo hang khach da mua** (tru don da huy) roi bu bang hang ban
+  chay cho du 24 mon. Trang chu chi doc ket qua tinh san, chua co thi tra hang ban chay.
 - **Xu ly loi lap 147 lan.** `asyncHandler` va `AppError` da duoc viet san trong
   `middleware/error.middleware.js` nhung khong noi nao dung, con moi handler thi tu
   viet mot khoi `try/catch` chi de log roi tra 500. Ha tang co san ma khong ai dung
@@ -326,6 +330,21 @@ danh muc, moi token deu phai xuat hien. Nho no ma go do "lap" ra laptop, "xiao"
 ra Xiaomi - full-text chi khop tron tu, trigram can token >= 4 ky tu. Chatbot
 khong dung nhanh nay.
 
+Hai chi tiet chi lo ra khi catalog lon (seed ~300 san pham, nhieu doi may cung
+ten):
+
+- `tokenize` bo token 1 ky tu nhung **giu so don**. Truoc day "Apple Watch Series 9"
+  mat chu "9" nen xep ngang Series 12 / SE 3 / Ultra 4.
+- Nhanh trigram xep theo **tong** `word_similarity` cua cac token, khong phai max:
+  moi ten chua "apple" deu dat max 1.0, `LIMIT` cat ngau nhien va ten khop du ca
+  cau co the rot khoi danh sach, mat diem RRF cua nhanh nay.
+
+Du lieu seed: `seed/data/catalog.json` sinh mot lan tu catalog cong khai cua
+CellphoneS (`scripts/build-seed-catalog.mjs`, anh dung link CDN, khong tai ve).
+`seed/marketplaceCatalog.js` chia san pham cho 10 shop, tu viet mo ta tieng Anh tu
+thong so va them mot dong "Loai san pham" tieng Viet (cum danh tu, khong hu tu)
+de khach hoi "chuot khong day", "sac du phong" khop duoc ca full-text lan vector.
+
 Phan cong vai tro giua hai tang:
 
 | Tang | Nhiem vu | Khong lam gi |
@@ -337,14 +356,41 @@ Day la diem mau chot voi du lieu thuong mai dien tu: gia va ton kho doi lien
 tuc, trong khi vector nhung chi duoc sinh lai theo chu ky. Neu de mo hinh doc
 gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
 
-### Het gio cho chunk dau
+### Khi Gemini treo hoac qua tai
 
-Gemini doi khi treo rat lau truoc chunk dau ma khong bao loi (2026-11-28: mot
-luot 97 s). `runModelTurn` trong `ai/agent.js` (duong stream) huy request bang
-`AbortController` neu chua co chunk nao sau `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh
-8000) va goi lai dung mot lan; chi goi lai khi chua phat token nao nen khong lap
-chu. Lan hai cung het gio thi nem loi, agent tra loi du phong nhu moi loi model
-khac. Xem `tests/59-first-chunk-timeout` (model gia, khong goi Gemini).
+Goi mien phi cua Gemini hong theo hai kieu, **deu tra HTTP 200**:
+
+- Treo: khong gui gi (2026-11-28 co luot 97 s, 2026-12-22 co cau hoi cho hon 2 phut).
+- Dut giua luong: gui vai mau chu roi chen mot cuc JSON loi 503 vao luong (2026-12-22).
+
+Hai ban flash-lite thay nhau qua tai theo gio, nen luot goi lai dung model khac:
+`GEMINI_FALLBACK_MODEL` (de trong = ban flash-lite con lai).
+
+| Tinh nang | Cach xu ly |
+|---|---|
+| Nhung cau hoi (chatbot) | `retrieveHybrid` (`ai/retrieval.js`): qua 3 giay hoac loi thi bo nhanh vector, tra loi bang hai nhanh tu khoa; khong cache thu hang thieu do |
+| Chatbot (`/messages/stream` va `/messages`) | `runModelTurn` (`ai/agent.js`): im lang qua `AI_FIRST_CHUNK_TIMEOUT_MS` (mac dinh 8000) hoac luong dut thi goi lai bang model du phong, van hong thi quay lai model chinh mot lan nua (toi da 3 luot). Da hien chu roi moi dut thi gui su kien `replace` rong de web xoa phan do truoc khi tra loi lai |
+| So sanh AI | Cung `runModelTurn`; chua co gi hien ra nen dut luc nao cung lam lai duoc |
+| Tim bang anh | Khong stream: huy theo tong thoi gian `IMAGE_SEARCH_TIMEOUT_MS` (mac dinh 15000) roi sang `IMAGE_SEARCH_FALLBACK_MODEL` |
+| Kiem duyet danh gia | Model chinh bao loi thi hoi model du phong, tong cong toi da `REVIEW_MODERATION_TIMEOUT_MS` (6000); qua han thi cho qua va danh dau `skipped` |
+
+Hong het cac luot thi nem loi nhu truoc. Thu vien `@google/generative-ai` doc luong thanh hai
+nhanh va LangChain bo quen nhanh `response`: luong dut thi nhanh do nem loi khong ai bat, Node dung
+ca server. `createGeminiChatModel` bat san loi nay, nen **luon tao model qua ham do**.
+
+Xem `tests/59-first-chunk-timeout` (model gia, khong goi Gemini). `npm run ai:check` do hai model
+ngay luc chay, goi theo luong vi goi thuong khong thay kieu hong thu hai.
+
+### Doc cau tra loi cua Gemini
+
+`content` cua LangChain khong phai luc nao cung la chuoi: Gemini 3.5 co luc tach cau
+tra loi thanh mang `[{ type: "text", text }]`. Moi noi doc `content` phai di qua
+`contentToText` (`ai/geminiConfig.js`); ghep mang bang `join()` ra "[object Object]",
+JSON hong, lam so sanh AI tra 502 va kiem duyet an nham danh gia sach. Cho nao can
+JSON dai (so sanh) thi them `json: true` khi tao model de Gemini bao dam dung cu phap.
+So sanh gui gia cho model bang VND sau giam (`final_price_vnd`), cung con so nguoi mua thay; cac
+dong gia, sao, da ban, giam gia, mau do trang tu ve tu DB nen dong trung cua AI bi bo. Ca hai model
+deu hong thi tra 502 `AI_COMPARISON_FAILED`. Xem `tests/71-ai-data-format`.
 
 ### Ba lop phong thu tiem lenh
 
@@ -361,6 +407,14 @@ nguoi mua khac**. Vi vay phong thu khong the chi loc dau vao.
 Lop 1 dang gia nhat ve mat chi phi: chan tai cho, khong ton luot goi model nao.
 Moi lan chan deu ghi `AI_GUARD_BLOCK` vao nhat ky thao tac, vua de quan tri vien
 xem duoc, vua la nguon so lieu cho chi tieu ti le chan tan cong.
+
+Lop 2 ap cho **moi** cho dua chu cua nguoi ban vao model, khong rieng chatbot. So
+sanh san pham (`ai/productComparison.js`) cung nhan ten, mo ta, mau va thong so do
+nguoi ban nhap, va ket qua hien cho moi nguoi mua: `buildComparisonCatalog` go cau
+lenh giau, khoi du lieu boc trong nonce, va system prompt dan rang chu cua mot san
+pham chi noi ve chinh no (khong duoc che may khac bi thu hoi hay loi). Truoc khi co
+lop nay, mot cau giau trong mo ta lam bang so sanh ghi "cac may khac bi thu hoi vi
+no pin". Xem `tests/70-compare-ai-guard`.
 
 Danh doi cua streaming: lop 3 chi chay duoc khi da co tron cau tra loi, luc do
 nguoi dung da doc duoc vai dong. Vi vay endpoint SSE phat them su kien

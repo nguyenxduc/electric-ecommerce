@@ -18,6 +18,7 @@ export const useRedeemPoints = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['loyalty', 'summary'] })
       qc.invalidateQueries({ queryKey: ['coupons', 'my'] })
+      qc.invalidateQueries({ queryKey: ['me'] }) // so diem tren thanh dieu huong
     }
   })
 }

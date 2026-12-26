@@ -13,7 +13,7 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { prisma } from "../lib/db.js";
 import { deaccent } from "../lib/vietnamese.js";
-import { createGeminiChatModel, hasGeminiApiKey } from "../ai/geminiConfig.js";
+import { contentToText, createGeminiChatModel, hasGeminiApiKey } from "../ai/geminiConfig.js";
 
 export const SHIPPER_FLAG = "SHIPPER_SUSPECT";
 
@@ -221,7 +221,7 @@ export const aiTriage = async ({ carrier, status, cod_amount_vnd, reasons, facts
         timer = setTimeout(() => rej(new Error("AI_TIMEOUT")), AI_TIMEOUT_MS);
       }),
     ]);
-    const text = Array.isArray(res?.content) ? res.content.map((c) => c?.text ?? c).join("") : String(res?.content ?? "");
+    const text = contentToText(res?.content);
     const parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? "null");
     if (!parsed) return null;
     return {

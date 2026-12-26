@@ -26,23 +26,28 @@ const placeOrder = (token, items, extra = {}) =>
     }
   })
 
-/** Dat ton kho ve dung mot con so, tra lai ham khoi phuc trang thai cu. */
-const forceStock = async (productId, qty) => {
+/**
+ * Dat ton kho ve dung mot con so, tra lai ham khoi phuc trang thai cu.
+ * colorName: mau se dat hang. Khong truyen thi lay mau dau tien - nhung thu tu mau
+ * trong DB va trong API khong co dinh, nen test dat hang theo mau phai truyen vao.
+ */
+const forceStock = async (productId, qty, colorName = null) => {
   const before = await prisma.product.findUnique({
     where: { id: BigInt(productId) },
-    select: { quantity: true, product_colors: { select: { id: true, quantity: true } } }
+    select: { quantity: true, product_colors: { select: { id: true, name: true, quantity: true } } }
   })
   await prisma.product.update({
     where: { id: BigInt(productId) },
     data: { quantity: qty }
   })
-  const firstColor = before.product_colors[0]
-  if (firstColor) {
+  const target =
+    before.product_colors.find(c => colorName && c.name === colorName) ?? before.product_colors[0]
+  if (target) {
     await prisma.productColor.update({
-      where: { id: firstColor.id },
+      where: { id: target.id },
       data: { quantity: qty }
     })
-    for (const c of before.product_colors.slice(1)) {
+    for (const c of before.product_colors.filter(c => c.id !== target.id)) {
       await prisma.productColor.update({ where: { id: c.id }, data: { quantity: 0 } })
     }
   }
@@ -64,10 +69,10 @@ test('hai nguoi mua cung luc mon hang con dung 1 cai: chi mot don di lot', async
     .sort((a, b) => (b.quantity ?? 0) - (a.quantity ?? 0))[0]
   assert.ok(candidate, 'khong tim duoc san pham de thu nghiem')
 
-  const restore = await forceStock(candidate.id, 1)
+  const detail = await req(`/products/${candidate.id}`)
+  const colors = (detail.json?.data ?? detail.json)?.available_colors ?? []
+  const restore = await forceStock(candidate.id, 1, colors[0]?.name)
   try {
-    const detail = await req(`/products/${candidate.id}`)
-    const colors = (detail.json?.data ?? detail.json)?.available_colors ?? []
     const item = {
       product_id: candidate.id,
       quantity: 1,

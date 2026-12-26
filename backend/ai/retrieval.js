@@ -88,6 +88,20 @@ export {
   tokenize,
 } from "../lib/productSearch.js";
 
+// Nhung cau hoi thuong mat ~0.5 s. Google treo hoac mat mang thi thu vien cho / thu lai ca phut,
+// trong khi hai nhanh tu khoa da co ket qua: qua moc nay thi tra loi bang hai nhanh do.
+const EMBED_TIMEOUT_MS = 3000;
+
+const withDeadline = (promise, ms) => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`nhung cau hoi qua ${ms} ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+
 /**
  * Chạy cả ba nhánh rồi hợp nhất.
  *
@@ -101,7 +115,13 @@ export {
 export const retrieveHybrid = async (
   prisma,
   question,
-  { topK = 5, embedQuery = null, candidateLimit = 30, onError = null } = {}
+  {
+    topK = 5,
+    embedQuery = null,
+    embedTimeoutMs = EMBED_TIMEOUT_MS,
+    candidateLimit = 30,
+    onError = null,
+  } = {}
 ) => {
   let branchFailed = false;
   const report = (branch, err) => {
@@ -149,7 +169,7 @@ export const retrieveHybrid = async (
     let vecRows = [];
     if (embedQuery && !vectorSkipped) {
       vecRows = await Promise.resolve()
-        .then(() => embedQuery(question))
+        .then(() => withDeadline(embedQuery(question), embedTimeoutMs))
         .then((v) => searchVector(prisma, v, candidateLimit))
         .catch((e) => {
           report("vector", e);

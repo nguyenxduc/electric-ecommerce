@@ -101,7 +101,8 @@ test('suspending a shop hides its products everywhere buyers look', async () => 
     })
     assert.equal(cmp.status, 404, 'comparison rejects it')
     // admin still sees it (moderation needs eyes on hidden goods)
-    const adminList = (await req('/products?limit=100', { token: admin })).json?.products || []
+    // tim theo ten: catalog seed co hon 300 san pham, 100 dong dau chua chac co no
+    const adminList = (await req(`/products?limit=100&search=${encodeURIComponent(ghProduct.name)}`, { token: admin })).json?.products || []
     assert.ok(adminList.some(p => p.id === ghProduct.id), 'admin still sees it')
   } finally {
     await req(`/shops/admin/${gh.id}/approve`, { method: 'PATCH', token: admin })

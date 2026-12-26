@@ -28,6 +28,7 @@ import {
   cancelMyOrder,
   createOrder,
   quoteShipping,
+  type CreateOrderResponse,
   type ShippingQuote
 } from '../services/orderService'
 import PhoneVerification from '../components/profile/PhoneVerification'
@@ -141,10 +142,7 @@ const Checkout = () => {
   const [momoOrderMeta, setMomoOrderMeta] = useState<{
     orderNumber: string
     orderDbId: number
-    amount: number
-    voucherDiscount: number
-    subtotal: number
-    tierDiscount: number
+    money: string
   } | null>(null)
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
@@ -441,6 +439,15 @@ const Checkout = () => {
     Math.max(0, amountAfterTierDiscount - (couponResult?.discount ?? 0)) +
       totals.shipmentCost
   )
+  // So tien cho trang ket qua: lay so server tra ve, cong lai dung bang so phai tra
+  const resultMoney = (r: CreateOrderResponse) =>
+    new URLSearchParams({
+      amount: String(r.finalAmount ?? displayTotal),
+      subtotal: String(r.subtotal ?? totals.merchandiseTotal),
+      tierDiscount: String(r.tierDiscount ?? tierDiscountAmount),
+      voucherDiscount: String(r.discount ?? 0),
+      shipping: String(r.shippingFee ?? totals.shipmentCost)
+    }).toString()
 
   const handlePay = async () => {
     if (isSubmittingRef.current) return
@@ -483,7 +490,7 @@ const Checkout = () => {
         navigate(
           `/payment-result?method=cod&order=${result.order_group.group_number}&orders=${encodeURIComponent(
             result.orders.map(o => o.order_number).join(',')
-          )}&amount=${result.finalAmount ?? displayTotal}&subtotal=${result.subtotal ?? totals.grandTotal}&tierDiscount=${result.tierDiscount ?? tierDiscountAmount}&voucherDiscount=${result.discount ?? 0}`
+          )}&${resultMoney(result)}`
         )
       } catch (err) {
         handleOrderError(err, 'Failed to create order')
@@ -544,16 +551,11 @@ const Checkout = () => {
         orderNumber: orderResult.order_group.group_number
       })
       pendingOrderIds = []
-      // Luu so tien/giam gia truoc khi xoa gio: xoa gio doi quoteKey va xoa
-      // couponResult, trang ket qua se hien 0 neu doc lai tu state.
+      // Chup so tien truoc khi xoa gio: xoa gio la `items` va voucher doi theo
       setMomoOrderMeta({
         orderNumber: orderResult.order_group.group_number,
         orderDbId: orderResult.order_group.id,
-        amount: serverPayAmount,
-        voucherDiscount: couponResult?.discount ?? 0,
-        // Chup lai truoc khi go dong khoi gio: sau do `items` doi sang dong con lai
-        subtotal: totals.grandTotal,
-        tierDiscount: tierDiscountAmount
+        money: resultMoney(orderResult)
       })
       // Chi xoa gio sau khi tao thanh toan thanh cong de loi thi gio van con
       await clearCartAfterOrder()
@@ -624,9 +626,7 @@ const Checkout = () => {
         navigate(
           `/payment-result?method=momo&order=${encodeURIComponent(
             momoOrderMeta.orderNumber
-          )}&amount=${momoOrderMeta.amount}&subtotal=${momoOrderMeta.subtotal}&tierDiscount=${momoOrderMeta.tierDiscount}&voucherDiscount=${
-            momoOrderMeta.voucherDiscount
-          }`
+          )}&${momoOrderMeta.money}`
         )
         return
       }
@@ -637,7 +637,7 @@ const Checkout = () => {
       navigate(
         `/payment-result?method=momo&order=${result.order_group.group_number}&orders=${encodeURIComponent(
           result.orders.map(o => o.order_number).join(',')
-        )}&amount=${result.finalAmount ?? displayTotal}&subtotal=${result.subtotal ?? totals.grandTotal}&tierDiscount=${result.tierDiscount ?? tierDiscountAmount}&voucherDiscount=${result.discount ?? 0}`
+        )}&${resultMoney(result)}`
       )
     } catch (err) {
       handleOrderError(err, 'Failed to create order')
@@ -1157,7 +1157,7 @@ const Checkout = () => {
               </button>
             </div>
             {appliedCoupon && (
-              <div className="text-sm text-green-700 flex items-center gap-2">
+              <div className="text-sm text-green-700 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <CheckCircle className="w-4 h-4" />
                 Applied: <span className="font-medium">{appliedCoupon}</span>
                 {couponResult && (

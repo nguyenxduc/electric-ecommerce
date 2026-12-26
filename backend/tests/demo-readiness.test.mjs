@@ -98,6 +98,20 @@ test('endpoint so sanh AI dang phuc vu', async () => {
   assert.ok(res.status < 500, `loi may chu ${res.status}`)
 })
 
+// Thieu thi bang so sanh ghi N/A giua buoi demo (2026-12-22: iPhone 16 mat camera sau)
+test('hai may dem so sanh co du thong so chinh', async () => {
+  const phones = await prisma.product.findMany({
+    where: { name: { in: ['iPhone 16', 'Samsung Galaxy S25 Edge'] } },
+    select: { name: true, specs_detail: true }
+  })
+  assert.equal(phones.length, 2, 'thieu san pham de so sanh')
+  for (const p of phones) {
+    const labels = p.specs_detail.flatMap(group => group.items.map(item => item.label))
+    for (const label of ['Rear camera', 'Battery', 'Chipset', 'Refresh rate', 'Water resistance'])
+      assert.ok(labels.includes(label), `${p.name} thieu ${label}`)
+  }
+})
+
 test('goi y trang chu tra ve san pham', async () => {
   const res = await req('/recommendations/home?limit=4')
   assert.equal(res.status, 200)
@@ -106,6 +120,19 @@ test('goi y trang chu tra ve san pham', async () => {
     'khong co goi y nao - kiem tra job goi y da chay chua'
   )
   assert.ok(res.json?.data?.strategy, 'thieu ten chien luoc goi y')
+})
+
+// Trang chu chi doc ket qua reco:compute tinh san. Thieu thi "Recommended for you" cua john
+// chi la hang ban chay, trong khi goi y ca nhan hoa la muc bat buoc phai demo
+test('john co goi y ca nhan hoa tinh san', async () => {
+  const token = await login(ACCOUNTS.buyer2)
+  const res = await req('/recommendations/home?limit=8', { token })
+  assert.equal(res.status, 200)
+  assert.match(
+    res.json?.data?.strategy ?? '',
+    /personalized|hybrid/,
+    'chua co goi y rieng cho john: chay `npm run demo:reset` (co buoc reco:compute)'
+  )
 })
 
 test('san pham tuong tu co du lieu (dung cho khoi Similar Products)', async () => {
@@ -239,6 +266,16 @@ test('admin mo duoc dashboard tong va danh sach don', async () => {
 
 // ------------------------------------------------------------ tuy chon: AI that
 
+// Trang admin mo dau man 4: so lieu trong thi hoi dong hoi "sao bang 0?"
+test('dashboard admin co lich su: tuan truoc co don, phieu chuyen doi khac 0', async () => {
+  const admin = await login(ACCOUNTS.admin)
+  const stats = await req('/dashboard/stats', { token: admin })
+  assert.ok(stats.json.data.orders.previous > 0, 'tuan truoc khong co don nao')
+  const { data } = (await req('/dashboard/behavior', { token: admin })).json
+  assert.ok(data.returningRate > 0, 'ty le khach quay lai bang 0')
+  assert.ok(data.funnel.viewToCartRate > 0 && data.funnel.cartToOrderRate > 0, 'phieu chuyen doi bang 0')
+})
+
 test('chatbot RAG tra loi that va truy hoi dung san pham tren san', async t => {
   if (!CHECK_AI) {
     return t.skip('dat DEMO_CHECK_AI=1 de goi Gemini that (ton mot luot quota)')
@@ -251,6 +288,8 @@ test('chatbot RAG tra loi that va truy hoi dung san pham tren san', async t => {
   })
   const chatId = chat.json?.data?.id
   assert.ok(chatId, 'khong tao duoc phien chat AI')
+  // Khong de lai chat rac trong tai khoan dem di demo
+  t.after(() => req(`/ai-assistant/${chatId}`, { method: 'DELETE', token: buyer }))
 
   const reply = await req(`/ai-assistant/${chatId}/messages`, {
     method: 'POST',

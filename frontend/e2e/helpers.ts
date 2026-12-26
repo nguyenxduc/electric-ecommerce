@@ -5,6 +5,12 @@ import { expect, type Locator, type Page } from '@playwright/test'
 export const API = process.env.E2E_API_URL || 'http://localhost:3000/api'
 export const PASSWORD = 'password123'
 const STATE_FILE = path.join(process.cwd(), 'e2e', '.state.json')
+const SHOTS = process.env.E2E_SHOTS_DIR
+
+// Anh de xem bang mat, chi chup khi dat E2E_SHOTS_DIR=<thu muc>
+export const shot = async (page: Page, name: string, fullPage = true) => {
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage })
+}
 
 // Don hang tao o test 1 duoc cac spec sau dung lai
 export const saveState = (s: Record<string, unknown>) =>

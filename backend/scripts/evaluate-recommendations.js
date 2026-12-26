@@ -1,8 +1,8 @@
 // T8: do nDCG@5 cho goi y ca nhan hoa (KPI de cuong: > 0.60).
 //
-// Du lieu seed that khong co tin hieu dong mua y nghia (cac don seed la
-// don 1-san-pham) va khong seed san user_behavior, nen khong the do nDCG
-// tren du lieu seed nhu hien trang. Script nay dung mot tap gia lap CO LAP,
+// Gio hang va hanh vi trong du lieu seed deu do script sinh ra, khong cho biet
+// mon nao la goi y dung, nen khong the do nDCG tren chinh no. Script nay dung
+// mot tap gia lap CO LAP,
 // chay qua dung thuat toan CF that (getCfProductsFromBehavior +
 // computeProductSimilarity.js), do xong roi DON DEP sach va tinh lai
 // product_similarity tu du lieu that con lai - khong de lai du lieu gia

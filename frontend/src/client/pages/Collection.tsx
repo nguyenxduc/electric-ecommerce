@@ -779,6 +779,7 @@ const Collection = () => {
                   >
                     {item.img?.[0] && (
                       <ProductImage
+                        card
                         src={item.img[0]}
                         alt=""
                         className="h-5 w-5 rounded-full bg-white object-contain p-0.5"

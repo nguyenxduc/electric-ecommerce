@@ -11,6 +11,13 @@ import {
   resolveCatalogProduct,
 } from "./productsCatalog.js";
 import { listProvinces, listWards } from "../services/location.service.js";
+import {
+  EXTRA_SELLERS,
+  EXTRA_SHOPS,
+  EXTRA_SHOP_COUPONS,
+  buildMarketplaceProducts,
+  filterValueFor,
+} from "./marketplaceCatalog.js";
 
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
@@ -18,6 +25,11 @@ async function clearDatabase() {
   // notifications khong co khoa ngoai toi users: xoa user khong keo theo, phai xoa rieng
   await prisma.notification.deleteMany();
   await prisma.userAddress.deleteMany();
+  // Hanh vi va diem cham AI cu tro toi tai khoan, san pham, cuoc chat sap bi xoa: giu lai
+  // thi trang admin hien dong "#null" va phieu chuyen doi tinh ca khach khong con ton tai.
+  await prisma.userBehavior.deleteMany();
+  await prisma.userBehaviorDaily.deleteMany();
+  await prisma.aiFeedback.deleteMany();
   await prisma.aiMessage.deleteMany();
   await prisma.aiChat.deleteMany();
   await prisma.message.deleteMany();
@@ -49,6 +61,7 @@ async function clearDatabase() {
   await prisma.subCategory.deleteMany();
   await prisma.category.deleteMany();
   await prisma.coupon.deleteMany();
+  await prisma.loyaltyPointTransaction.deleteMany();
   await prisma.user.deleteMany();
   await prisma.setting.deleteMany();
 }
@@ -133,6 +146,9 @@ async function seedUsers() {
       phone: "0444555666",
       address: "321 Ocean Drive, Nha Trang",
       email_verified: true,
+      // Hang Silver, du diem de demo doi diem lay voucher (toi thieu 100 diem)
+      loyalty_points: 620,
+      segment: "SILVER",
     },
     {
       name: "Charlie Brown",
@@ -188,6 +204,13 @@ async function seedUsers() {
       address: "56 Bach Dang, Da Nang",
       email_verified: true,
     },
+    // Nguoi ban cua 8 shop catalog lon (seed/marketplaceCatalog.js)
+    ...EXTRA_SELLERS.map((s) => ({
+      ...s,
+      password_digest: password,
+      role: "seller",
+      email_verified: true,
+    })),
   ];
 
   const createdUsers = [];
@@ -198,6 +221,16 @@ async function seedUsers() {
       data: { ...users[i], created_at: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
     });
     createdUsers.push(created);
+    if (created.loyalty_points > 0) {
+      await prisma.loyaltyPointTransaction.create({
+        data: {
+          user_id: created.id,
+          points: created.loyalty_points,
+          type: "ADJUST",
+          description: "Opening balance (demo data)",
+        },
+      });
+    }
   }
 
   return {
@@ -281,7 +314,38 @@ async function seedShops({ sellers, pendingSeller }) {
     },
   });
 
-  return { techWorld, gadgetHub, pendingShop, shops: [techWorld, gadgetHub] };
+  // 8 shop catalog lon, moi shop mot nguoi ban rieng (seller4..seller11)
+  const extraShops = {};
+  for (const def of EXTRA_SHOPS) {
+    const owner = sellers.find((u) => u.email === def.owner);
+    const [provinceCode, ward, street] = def.pickup;
+    extraShops[def.slug] = await prisma.shop.create({
+      data: {
+        owner_id: owner.id,
+        name: def.name,
+        slug: def.slug,
+        description: def.description,
+        status: "active",
+        contact_email: owner.email,
+        contact_phone: owner.phone,
+        address: owner.address,
+        ...pickupFromCatalogue(provinceCode, ward, street),
+        ...(def.shipping_fee_override != null && {
+          shipping_fee_override: def.shipping_fee_override,
+          free_shipping_threshold_override: def.free_shipping_threshold_override,
+        }),
+        approved_at: new Date(),
+      },
+    });
+  }
+
+  return {
+    techWorld,
+    gadgetHub,
+    pendingShop,
+    extraShops,
+    shops: [techWorld, gadgetHub, ...Object.values(extraShops)],
+  };
 }
 
 async function seedCategories() {
@@ -785,8 +849,9 @@ async function seedProducts(categories, subCategories, shops) {
   );
 
   const createdProducts = [];
-  // Flash sale demo: 4 san pham (khong bien the) dang chay, bat dau 1 gio truoc, het sau 3/5/8/12 gio
-  const FLASH_END_HOURS = [3, 5, 8, 12];
+  // Flash sale demo: 4 san pham (khong bien the) dang chay, bat dau 1 gio truoc, het sau 6/12/24/48 gio
+  // (seed tu toi hom truoc thi sang hom sau trang chu van con flash sale)
+  const FLASH_END_HOURS = [6, 12, 24, 48];
   let flashCount = 0;
   for (const [index, product] of products.entries()) {
     const data = enrichProduct(product);
@@ -826,6 +891,28 @@ async function seedProducts(categories, subCategories, shops) {
         }),
       },
     });
+    createdProducts.push(created);
+  }
+
+  // Catalog lon: ~250 mau may lay tu seed/data/catalog.json, chia cho 10 shop
+  const shopBySlug = {
+    "tech-world": shops.techWorld,
+    "gadget-hub": shops.gadgetHub,
+    ...shops.extraShops,
+  };
+  for (const data of buildMarketplaceProducts(categories, subCategories)) {
+    const { shopSlug, variants, ...fields } = data;
+    const created = await prisma.product.create({
+      data: {
+        ...fields,
+        shop_id: shopBySlug[shopSlug].id,
+        product_colors: {
+          create: parseColorsWithQuantities(fields.color, fields.quantity),
+        },
+        ...(variants && { variants: { create: variants } }),
+      },
+    });
+    created.isMarketplace = true;
     createdProducts.push(created);
   }
 
@@ -1007,6 +1094,48 @@ async function seedProductFilterValues(products, filterOptions, filterKeys) {
     }
   }
 
+  // San pham catalog lon co nhieu hang/chip/RAM moi: tao option con thieu roi gan.
+  const DYNAMIC_KEYS = {
+    brand: "brand",
+    ram: "ram",
+    processor: "processor",
+    storage: "storage",
+    "screen size": "screen_size",
+    "gpu brand": "gpu_brand",
+  };
+  const already = new Set(
+    productFilterValues.map((v) => `${v.product_id}:${v.filter_key_id}`),
+  );
+  // Option moi gan theo danh muc (API /filters tra option cua danh muc + option chung)
+  const scoped = {};
+  for (const product of products.filter((p) => p.isMarketplace)) {
+    for (const spec of Array.isArray(product.specs) ? product.specs : []) {
+      const key = keyMap[DYNAMIC_KEYS[spec.label?.toLowerCase()]];
+      const value = filterValueFor(spec.label, spec.value);
+      if (!key || !value || already.has(`${product.id}:${key.id}`)) continue;
+      const scopeKey = `${key.id}|${product.category_id}|${value}`;
+      let option = optionMap[key.id]?.[value] ?? scoped[scopeKey];
+      if (!option) {
+        option = await prisma.filterOption.create({
+          data: {
+            filter_key_id: key.id,
+            value,
+            display_value: key.key === "screen_size" ? `${value} inch` : value,
+            category_id: product.category_id,
+            order: 100,
+          },
+        });
+        scoped[scopeKey] = option;
+      }
+      already.add(`${product.id}:${key.id}`);
+      productFilterValues.push({
+        product_id: product.id,
+        filter_key_id: key.id,
+        option_id: option.id,
+      });
+    }
+  }
+
   if (productFilterValues.length > 0) {
     await prisma.productFilterValue.createMany({
       data: productFilterValues,
@@ -1125,6 +1254,21 @@ async function seedCoupons(shops) {
     },
   ];
 
+  for (const [slug, c] of Object.entries(EXTRA_SHOP_COUPONS)) {
+    const shop = shops.extraShops[slug];
+    coupons.push({
+      code: c.code,
+      description: `Shop voucher: ${c.percent}% off at ${shop.name}`,
+      discount_type: "percent",
+      discount_value: c.percent,
+      min_order: c.min,
+      usage_limit: 200,
+      used_count: 0,
+      shop_id: shop.id,
+      expires_at: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+    });
+  }
+
   const createdCoupons = await Promise.all(
     coupons.map((coupon) => prisma.coupon.create({ data: coupon }))
   );
@@ -1132,12 +1276,84 @@ async function seedCoupons(shops) {
   return createdCoupons;
 }
 
-async function seedOrders(users, products) {
-  const orders = [];
+const DAY_MS = 24 * 60 * 60 * 1000;
+// `n` lam lech gio trong ngay de cac don cung ngay khong trung mot thoi diem
+const daysAgo = (days, n = 0) => new Date(Date.now() - days * DAY_MS - (n % 9) * 60 * 60 * 1000);
 
-  for (let i = 0; i < 15; i++) {
-    const user = users[Math.floor(Math.random() * users.length)];
-    const product = products[Math.floor(Math.random() * products.length)];
+// Hang hay mua kem theo tung danh muc, de don mau co cap "mua chung" hop ly cho goi y ca nhan hoa
+const COMPANION_CATEGORIES = {
+  Smartphones: ["Accessories", "Headphones", "Smartwatches"],
+  Laptops: ["Accessories", "Headphones", "Gaming"],
+  Tablets: ["Accessories", "Headphones"],
+  Headphones: ["Smartphones", "Accessories"],
+  Smartwatches: ["Smartphones", "Headphones"],
+  Accessories: ["Smartphones", "Laptops", "Tablets"],
+  Cameras: ["Accessories", "Laptops"],
+  Gaming: ["Headphones", "Accessories"],
+};
+
+async function seedOrders(users, products, categories) {
+  const orders = [];
+  const pickRandom = (list) => list[Math.floor(Math.random() * list.length)];
+  const categoryName = new Map(categories.map((c) => [c.id.toString(), c.name]));
+  // Hang ban chay cua moi danh muc: khach mua tap trung vao day nen cac gio hang co mon trung
+  // nhau. Boc deu ca 300 san pham thi hau nhu khong mon nao duoc hai khach cung mua.
+  const popular = new Map();
+  for (const p of [...products].sort((a, b) => b.sold - a.sold)) {
+    const name = categoryName.get(p.category_id?.toString());
+    if (!popular.has(name)) popular.set(name, []);
+    if (popular.get(name).length < 4) popular.get(name).push(p);
+  }
+  const popularProducts = [...popular.values()].flat();
+
+  // 15 don dau tren 20 san pham goc nhu truoc (test dua vao: Tech World / Gadget Hub
+  // luon co don cho xac nhan). Sau do moi shop catalog lon them 3 don do khach dat,
+  // de shop nao mo Seller Center cung co don de demo.
+  const base = products.filter((p) => !p.isMarketplace);
+  const buyers = users.filter((u) => u.role === "user");
+  const plan = Array.from({ length: 15 }, () => ({
+    user: users[Math.floor(Math.random() * users.length)],
+    product: base[Math.floor(Math.random() * base.length)],
+  }));
+  const marketShops = [
+    ...new Set(products.filter((p) => p.isMarketplace).map((p) => p.shop_id.toString())),
+  ];
+  for (const shopId of marketShops) {
+    const items = products.filter((p) => p.isMarketplace && p.shop_id.toString() === shopId);
+    for (let k = 0; k < 3; k++) {
+      plan.push({
+        user: buyers[(plan.length + k) % buyers.length],
+        product: items[Math.floor(Math.random() * items.length)],
+      });
+    }
+  }
+
+  // jane luon co mot don da giao (i % 4 === 3 la "delivered") de demo viet danh gia / tra hang
+  const jane = users.find((u) => u.email === "jane@example.com");
+  if (jane && plan[3]) plan[3].user = jane;
+
+  // Don cu trong 30 ngay, deu da giao. Thieu phan nay thi moi don deu ghi hom nay: dashboard
+  // bao "No data for the previous 7 days" va ty le quay lai, ty le dat don deu bang 0.
+  for (let k = 0; k < 60; k++) {
+    plan.push({
+      user: buyers[k % buyers.length],
+      product: pickRandom(popularProducts),
+      status: "delivered",
+      createdAt: daysAgo(6 + Math.floor(k * 0.4), k),
+    });
+  }
+
+  for (const [i, planned] of plan.entries()) {
+    const { user, product } = planned;
+    // Chi dung trang thai co that trong may trang thai cua ung dung.
+    // Truoc day seed sinh ca "confirmed" - mot trang thai khong co trong
+    // ORDER_STATUS_FLOW, khien don do bi ket vinh vien: seller khong
+    // chuyen tiep duoc ma cung khong huy duoc.
+    const status = planned.status ?? ["pending", "processing", "shipped", "delivered"][i % 4];
+    // Don cho xac nhan phai moi: don MoMo qua 30 phut chua tra tien bi job tu huy
+    const createdAt =
+      planned.createdAt ??
+      daysAgo({ pending: 0, processing: 1, shipped: 2 + (i % 5), delivered: 8 + (i % 6) }[status], status === "pending" ? 0 : i);
     const quantity = Math.floor(Math.random() * 3) + 1;
     const unitPrice = Number(product.price) - Number(product.discount || 0);
     const totalPrice = unitPrice * quantity;
@@ -1187,6 +1403,7 @@ async function seedOrders(users, products) {
         shipping_address: shippingAddress,
         receiver_name: user.name || "Customer",
         receiver_phone: user.phone || "0000000000",
+        created_at: createdAt,
       },
     });
 
@@ -1197,11 +1414,8 @@ async function seedOrders(users, products) {
         order_group_id: orderGroup.id,
         order_number: `ORD-${Date.now()}-${i}`,
         total_amount: totalPrice,
-        // Chi dung trang thai co that trong may trang thai cua ung dung.
-        // Truoc day seed sinh ca "confirmed" - mot trang thai khong co trong
-        // ORDER_STATUS_FLOW, khien don do bi ket vinh vien: seller khong
-        // chuyen tiep duoc ma cung khong huy duoc.
-        status: ["pending", "processing", "shipped", "delivered"][i % 4],
+        status,
+        created_at: createdAt,
         payment_method: paymentMethod,
         shipping_address: shippingAddress,
         receiver_name: user.name || "Customer",
@@ -1228,12 +1442,11 @@ async function seedOrders(users, products) {
     // CHUNG mot gio. Neu moi gio chi co dung mot mon thi khong ton tai cap nao,
     // ma tran dong mua rong, va goi y luon roi ve cold-start (ban chay + hang
     // moi) — tinh nang goi y ca nhan hoa coi nhu khong demo duoc.
-    const otherShopProducts = products.filter(
-      (p) => p.shop_id?.toString() !== product.shop_id?.toString()
-    );
-    if (otherShopProducts.length > 0) {
-      const companion =
-        otherShopProducts[Math.floor(Math.random() * otherShopProducts.length)];
+    const companions = (COMPANION_CATEGORIES[categoryName.get(product.category_id?.toString())] ?? [])
+      .flatMap((name) => popular.get(name) ?? [])
+      .filter((p) => p.shop_id?.toString() !== product.shop_id?.toString());
+    if (companions.length > 0) {
+      const companion = pickRandom(companions);
       const companionQty = Math.floor(Math.random() * 2) + 1;
       const companionUnit =
         Number(companion.price) - Number(companion.discount || 0);
@@ -1245,7 +1458,8 @@ async function seedOrders(users, products) {
           order_group_id: orderGroup.id,
           order_number: `ORD-${Date.now()}-${i}-b`,
           total_amount: companionUnit * companionQty,
-          status: ["pending", "processing", "shipped", "delivered"][i % 4],
+          status,
+          created_at: createdAt,
           payment_method: paymentMethod,
           shipping_address: shippingAddress,
           receiver_name: user.name || "Customer",
@@ -1270,12 +1484,27 @@ async function seedOrders(users, products) {
 
 async function seedReviews(users, products) {
   const reviews = [];
-  const customers = users.filter((u) => u.email !== "admin@example.com");
+  const allCustomers = users.filter((u) => u.email !== "admin@example.com");
+  const buyersOnly = users.filter((u) => u.role === "user");
   const usedPairs = new Set();
   const ratingPool = [5, 5, 5, 4, 4, 4, 4, 3];
 
+  // Chua san cho jane: khong tu sinh danh gia cua jane cho mon jane da nhan, de
+  // demo viet danh gia (va kiem duyet danh gia doc hai) luon co san pham de viet.
+  const jane = users.find((u) => u.email === "jane@example.com");
+  if (jane) {
+    const received = await prisma.orderItem.findMany({
+      where: { order: { user_id: jane.id, status: "delivered" } },
+      select: { product_id: true },
+    });
+    for (const it of received) usedPairs.add(`${jane.id}-${it.product_id}`);
+  }
+
   for (const product of products) {
-    const reviewCount = 5 + (Number(product.id) % 3);
+    const customers = product.isMarketplace ? buyersOnly : allCustomers;
+    const reviewCount = product.isMarketplace
+      ? 2 + (Number(product.id) % 4)
+      : 5 + (Number(product.id) % 3);
 
     for (let i = 0; i < reviewCount; i++) {
       let user = customers[i % customers.length];
@@ -1302,6 +1531,7 @@ async function seedReviews(users, products) {
           // Kem ten san pham: cung mot cau tren nhieu san pham cua mot shop la dau
           // hieu review gia, job fraud-review-scan se gan co ca bo du lieu demo.
           comment: `${REVIEW_COMMENTS[commentIndex]} (${product.name})`,
+          created_at: daysAgo(1 + ((Number(product.id) * 7 + i * 13) % 60), i),
         },
       });
       reviews.push(review);
@@ -1309,6 +1539,62 @@ async function seedReviews(users, products) {
   }
 
   return reviews;
+}
+
+// Hanh vi 30 ngay qua, da gom theo ngay, cho phieu chuyen doi o trang admin (bang nay chi
+// tinh den het hom qua nen khong the doi du lieu that trong ngay demo). Ai dat don thi ngay
+// do co xem va them gio, nen ty le khop voi chinh cac don da seed.
+// Kem hanh vi tho cua chinh nhung khach do (user_behavior): reco:compute tinh goi y ca nhan tu
+// bang nay, de trong thi ai cung chi thay hang ban chay.
+async function seedBehavior(users, products) {
+  const rows = new Map();
+  const add = (visitor_key, product_id, event_type, at) => {
+    const day = new Date(at.toISOString().slice(0, 10));
+    rows.set([visitor_key, product_id, event_type, +day].join("|"), {
+      visitor_key,
+      product_id,
+      event_type,
+      day,
+      event_count: 1,
+    });
+  };
+
+  const items = await prisma.orderItem.findMany({
+    select: { product_id: true, order: { select: { user_id: true, created_at: true } } },
+  });
+  await prisma.userBehavior.createMany({
+    data: items.flatMap(({ product_id, order }) =>
+      ["view", "add_to_cart"].map((event_type) => ({
+        user_id: order.user_id,
+        product_id,
+        event_type,
+        event_time: order.created_at,
+      }))
+    ),
+  });
+  for (const { product_id, order } of items) {
+    if (order.created_at > daysAgo(1)) continue;
+    add(`user:${order.user_id}`, product_id, "view", order.created_at);
+    add(`user:${order.user_id}`, product_id, "add_to_cart", order.created_at);
+  }
+
+  const pick = (n) => products[(n * 17) % products.length].id;
+  // Tai khoan nguoi ban cung di xem va them gio, phan lon khong dat
+  for (const [n, u] of users.filter((x) => x.role === "seller").entries()) {
+    add(`user:${u.id}`, pick(n), "view", daysAgo(2 + n));
+    add(`user:${u.id}`, pick(n), "add_to_cart", daysAgo(2 + n));
+  }
+  // Khach vang lai: 1/4 quay lai ngay khac, 1/6 them vao gio
+  for (let n = 0; n < 160; n++) {
+    const key = `sess:seed-${n}`;
+    const first = 2 + (n % 27);
+    for (let v = 0; v <= n % 3; v++) add(key, pick(n + v), "view", daysAgo(first));
+    if (n % 4 === 0) add(key, pick(n + 5), "view", daysAgo(first - 1));
+    if (n % 6 === 0) add(key, pick(n), "add_to_cart", daysAgo(first));
+  }
+
+  await prisma.userBehaviorDaily.createMany({ data: [...rows.values()] });
+  return rows.size;
 }
 
 async function seedCarts(users, products) {
@@ -1602,11 +1888,13 @@ async function main() {
     `✓ Created ${coupons.length} coupons (incl. 2 shop vouchers)`
   );
 
-  const orders = await seedOrders(users, products);
+  const orders = await seedOrders(users, products, categories);
   console.log(`✓ Created ${orders.length} orders`);
 
   const reviews = await seedReviews(users, products);
   console.log(`✓ Created ${reviews.length} reviews`);
+
+  console.log(`✓ Created ${await seedBehavior(users, products)} daily behavior rows`);
 
   const carts = await seedCarts(users, products);
   console.log(`✓ Created ${carts.length} carts`);

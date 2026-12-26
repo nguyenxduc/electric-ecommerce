@@ -12,6 +12,8 @@ type Props = {
   messages: Message[]
   isLoading: boolean
   isSending: boolean
+  title: string
+  buyerId?: string // chu cuoc tro chuyen
   onPreview: (preview: SupportMessagePreview) => void
 }
 
@@ -27,6 +29,8 @@ export default function SupportChatMessageList({
   messages,
   isLoading,
   isSending,
+  title,
+  buyerId,
   onPreview
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -53,21 +57,22 @@ export default function SupportChatMessageList({
       ) : messages.length === 0 ? (
         <div className="py-6">
           <MessageCircle className="mb-2 h-8 w-8 text-gray-300" />
-          <p className="text-sm font-medium text-gray-800">
-            Customer Support
-          </p>
+          <p className="text-sm font-medium text-gray-800">{title}</p>
           <p className="mt-0.5 text-xs text-gray-500">
             Ask about orders, shipping, or products.
           </p>
         </div>
       ) : (
         messages.map(msg => {
-          const isSupport = msg.sender?.role === 'admin'
+          // Moi tin khong phai cua nguoi mua la cua ben kia (san hoac shop). So nguoi gui,
+          // khong so vai tro: nguoi ban cung co the di mua o shop khac.
+          const isSupport = String(msg.sender_id) !== String(buyerId)
           const canExpand = msg.content.length > LONG_MESSAGE_CHARS
 
           return (
             <div
               key={msg.id}
+              data-from={isSupport ? 'other' : 'me'}
               className={`flex gap-1.5 ${isSupport ? 'justify-start' : 'justify-end'}`}
             >
               {isSupport && (

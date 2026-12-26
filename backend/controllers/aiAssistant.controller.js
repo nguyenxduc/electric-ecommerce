@@ -226,6 +226,7 @@ export const deleteAiChat = asyncHandler(async (req, res) => {
  *   token   - một mẩu chữ của câu trả lời
  *   replace - lớp kiểm tra đầu ra đã chặn, client phải thay toàn bộ nội dung
  *             đã hiện bằng nội dung trong sự kiện này
+ *             (cũng dùng với nội dung rỗng khi luồng đứt và model trả lời lại)
  *   done    - kết thúc, kèm bản ghi tin nhắn đã lưu
  *
  * Vì sao có sự kiện replace: kiểm tra đầu ra chỉ chạy được khi đã có trọn câu
@@ -286,6 +287,9 @@ export const streamAiChatMessage = async (req, res) => {
         if (closed) return;
         if (firstTokenAt === null) firstTokenAt = Date.now();
         send("token", { text: piece });
+      },
+      onReset: () => {
+        if (!closed) send("replace", { text: "", stage: "retry" });
       },
     });
 

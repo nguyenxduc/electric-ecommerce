@@ -422,6 +422,7 @@ export default function Loyalty() {
           </p>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {/* Diem luu co dau (ADJUST co the cong hoac tru): xet dau, khong xet loai */}
             {transactions.map((tx, i) => (
               <div
                 key={tx.id ?? i}
@@ -430,12 +431,12 @@ export default function Loyalty() {
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
-                      tx.type === 'EARN'
+                      tx.points > 0
                         ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100'
                         : 'bg-red-50 text-red-600 ring-1 ring-red-100'
                     }`}
                   >
-                    {tx.type === 'EARN' ? '+' : '−'}
+                    {tx.points > 0 ? '+' : '−'}
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm text-gray-800 truncate">
@@ -453,10 +454,10 @@ export default function Loyalty() {
                 </div>
                 <span
                   className={`text-sm font-semibold shrink-0 ${
-                    tx.type === 'EARN' ? 'text-emerald-600' : 'text-red-500'
+                    tx.points > 0 ? 'text-emerald-600' : 'text-red-500'
                   }`}
                 >
-                  {tx.type === 'EARN' ? '+' : ''}
+                  {tx.points > 0 ? '+' : ''}
                   {tx.points.toLocaleString()} pts
                 </span>
               </div>

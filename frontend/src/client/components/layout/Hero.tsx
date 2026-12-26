@@ -95,6 +95,7 @@ const Hero = () => {
                 >
                   <div className="relative aspect-square">
                     <ProductImage
+                      card
                       src={p.img[0]}
                       alt={p.name}
                       className="absolute inset-0 h-full w-full object-contain p-6"

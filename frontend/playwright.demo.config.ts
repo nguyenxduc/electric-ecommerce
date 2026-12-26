@@ -19,7 +19,10 @@ export default defineConfig({
     launchOptions: { slowMo: Number(process.env.DEMO_SLOWMO ?? 250) }
   },
   webServer: {
-    command: 'npm run dev',
+    // Ban build that: chuyen trang nhanh, khong chop man hinh trang nhu ban dev
+    command: 'npm run build && npm run preview -- --port 5173 --strictPort',
+    // Frontend goi dung backend ma tour dung (mac dinh theo frontend/.env)
+    env: process.env.E2E_API_URL ? { VITE_API_BASE_URL: process.env.E2E_API_URL } : {},
     url: 'http://localhost:5173',
     reuseExistingServer: true,
     timeout: 120_000

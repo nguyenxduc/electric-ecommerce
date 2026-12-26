@@ -127,6 +127,8 @@ function Modal({
   const { data, isFetching, isError } = useSearchSuggest(
     searchTerm.trim() ? debouncedTerm : ''
   )
+  // Con cho go xong (debounce) thi coi nhu dang tai, khong bao "No matches" som
+  const suggestLoading = isFetching || searchTerm.trim() !== debouncedTerm.trim()
   const [recent, setRecent] = useState<string[]>(readRecent)
   const inputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -675,7 +677,7 @@ function Modal({
 
               {term && (
                 <>
-                  {isFetching && items.length === 0 && (
+                  {suggestLoading && items.length === 0 && (
                     <div className="space-y-2">
                       {[...Array(3)].map((_, idx) => (
                         <div
@@ -693,7 +695,7 @@ function Modal({
                       Unable to search products. Please try again.
                     </p>
                   )}
-                  {!isFetching && !isError && items.length === 0 && (
+                  {!suggestLoading && !isError && items.length === 0 && (
                     <p className="py-6 text-center text-sm text-gray-500">
                       No matches for “{term}”. Try another keyword or search by
                       image.

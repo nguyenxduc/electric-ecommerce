@@ -94,6 +94,7 @@ export type CreateOrderResponse = {
   tierDiscount?: number
   tierDiscountRate?: number
   discount?: number
+  shippingFee?: number
   finalAmount?: number
 }
 

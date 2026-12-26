@@ -15,6 +15,10 @@ const EMBED_MODEL =
   process.env.GEMINI_EMBED_MODEL || "gemini-embedding-001";
 const EMBED_API_KEY = GEMINI_API_KEY;
 const BATCH_SIZE = 25;
+// Ban mien phi gioi han 100 lan nhung/phut (moi san pham tinh 1 lan): 25 san pham
+// moi 16 s ~ 94/phut. Gui don dap thi bi chan lien tuc va lan thu lai con cham hon.
+// Key tra phi: EMBED_BATCH_DELAY_MS=0.
+const BATCH_DELAY_MS = Number(process.env.EMBED_BATCH_DELAY_MS ?? 16000);
 const AI_PROXY_URL =
   process.env.AI_HTTP_PROXY ||
   process.env.HTTPS_PROXY ||
@@ -40,6 +44,30 @@ export const buildContent = (product) => {
     .join(" | ");
   const price = product.price ? product.price.toString() : "";
   return `Name: ${product.name} | Price: ${price} | Specs: ${specsText}`;
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Gemini tu choi mot phan lo (vd. vuot gioi han luot goi) thi LangChain KHONG nem
+// loi ma tra vector rong cho phan tu do. Ghi vector rong vao pgvector se vo ca lo
+// ("vector must have at least 1 dimension"), nen goi lai phan thieu, cho tang dan.
+const embedWithRetry = async (embedder, contents, { attempts = 4, waitMs = 15000 } = {}) => {
+  const vectors = await embedder.embedDocuments(contents);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const missing = vectors
+      .map((v, i) => (Array.isArray(v) && v.length ? -1 : i))
+      .filter((i) => i >= 0);
+    if (missing.length === 0) break;
+    console.warn(
+      `${missing.length} embedding rong (co the bi gioi han luot goi), thu lai sau ${(attempt * waitMs) / 1000}s`
+    );
+    await sleep(attempt * waitMs);
+    const retry = await embedder.embedDocuments(missing.map((i) => contents[i]));
+    missing.forEach((idx, k) => {
+      vectors[idx] = retry[k];
+    });
+  }
+  return vectors;
 };
 
 export async function embedProducts({ force = false } = {}) {
@@ -80,31 +108,42 @@ export async function embedProducts({ force = false } = {}) {
     `Found ${productsToEmbed.length}/${products.length} products to embed`
   );
 
+  const skipped = [];
   for (let i = 0; i < productsToEmbed.length; i += BATCH_SIZE) {
+    if (i > 0 && BATCH_DELAY_MS > 0) await sleep(BATCH_DELAY_MS);
     const batch = productsToEmbed.slice(i, i + BATCH_SIZE);
     const contents = batch.map(buildContent);
-    const embeddings = await embedder.embedDocuments(contents);
+    const embeddings = await embedWithRetry(embedder, contents);
 
-    const upserts = batch.map((product, index) => {
+    const upserts = batch.flatMap((product, index) => {
       const embedding = embeddings[index];
+      if (!Array.isArray(embedding) || embedding.length === 0) {
+        skipped.push(product.name);
+        return [];
+      }
       const vector = Prisma.raw(`'[${embedding.join(",")}]'::vector`);
       const content = contents[index];
-      return prisma.$executeRaw`
+      return [prisma.$executeRaw`
         INSERT INTO product_embeddings (product_id, content, embedding, updated_at)
         VALUES (${BigInt(product.id)}, ${content}, ${vector}, NOW())
         ON CONFLICT (product_id)
         DO UPDATE SET content = EXCLUDED.content, embedding = EXCLUDED.embedding, updated_at = NOW();
-      `;
+      `];
     });
 
     await Promise.all(upserts);
     console.log(
-      `Upserted ${batch.length} products (${i + batch.length}/${
+      `Upserted ${upserts.length}/${batch.length} products (${i + batch.length}/${
         productsToEmbed.length
       })`
     );
   }
 
+  if (skipped.length) {
+    console.warn(
+      `Bo qua ${skipped.length} san pham van khong co embedding sau khi thu lai (chay lai lenh sau it phut): ${skipped.slice(0, 10).join(", ")}`
+    );
+  }
   console.log("Done embedding products");
 }
 

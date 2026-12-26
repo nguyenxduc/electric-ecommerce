@@ -6,6 +6,7 @@ import { Star, ShoppingBag } from 'lucide-react'
 import { useProductById } from '../../hooks/useProducts'
 import { parseProductIdFromSlug } from '../../utils/productSlug'
 import { formatPrice } from '../../utils/formatMoney'
+import { apiErrorResponse } from '../../../lib/apiError'
 
 type Props = {
   text: string
@@ -112,7 +113,8 @@ const extractStandaloneImageUrls = (raw: string, productEntries: ProductEntry[])
 const MEDIA_LABEL_RE =
   /^\s*[-*\u2022]?\s*\**\s*(\u1ea3nh|anh|h\u00ecnh(?:\s+\u1ea3nh)?|hinh(?:\s+anh)?|image|img|link(?:\s+s\u1ea3n\s+ph\u1ea9m)?|trang\s+s\u1ea3n\s+ph\u1ea9m|xem\s+(?:th\u00eam|t\u1ea1i)|product\s+link|url)\s*:?\**\s*:/i
 
-const URL_ONLY_LINE_RE = /^\s*[-*\u2022]?\s*\**\s*https?:\/\/\S+\s*\**\s*$/i
+// Ke ca link dang hien do khi chu dang chay ("http", "http://")
+const URL_ONLY_LINE_RE = /^\s*[-*\u2022]?\s*\**\s*https?(?::\S*)?\s*\**\s*$/i
 
 const stripRawMediaLines = (raw: string) =>
   mergeWrappedLines(raw)
@@ -169,7 +171,7 @@ function FallbackImage({
 function ProductPreviewCard({ entry, isUser }: { entry: ProductEntry; isUser: boolean }) {
   const slug = getProductSlugFromUrl(entry.link)
   const productId = parseProductIdFromSlug(slug)
-  const { data: product, isLoading } = useProductById(productId || 0)
+  const { data: product, error } = useProductById(productId || 0)
   if (!slug) return null
 
   const title = product?.name || prettifyProductName(slug)
@@ -181,6 +183,16 @@ function ProductPreviewCard({ entry, isUser }: { entry: ProductEntry; isUser: bo
   const wrapClass = isUser
     ? 'rounded-lg bg-white/10 ring-1 ring-white/20'
     : 'rounded-lg bg-gray-50/80 ring-1 ring-gray-200/70'
+
+  // San pham da go hoac shop bi dinh chi: tin cu van nhac toi nhung khong con mua duoc
+  if (apiErrorResponse(error).status === 404) {
+    return (
+      <div className={`${wrapClass} p-2 text-xs ${isUser ? 'text-blue-50' : 'text-gray-600'}`}>
+        <p className="line-clamp-2 font-medium leading-snug">{title}</p>
+        <p className="mt-0.5">No longer available</p>
+      </div>
+    )
+  }
 
   return (
     <a
@@ -210,12 +222,14 @@ function ProductPreviewCard({ entry, isUser }: { entry: ProductEntry; isUser: bo
           }`}
         >
           <span className={`font-semibold ${isUser ? 'text-white' : 'text-gray-900'}`}>
-            {isLoading ? '…' : displayPrice}
+            {product ? displayPrice : '…'}
           </span>
-          <span className="inline-flex items-center gap-0.5">
-            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-            {rating.toFixed(1)}
-          </span>
+          {product && (
+            <span className="inline-flex items-center gap-0.5">
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+              {rating.toFixed(1)}
+            </span>
+          )}
         </div>
         <span
           className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${

@@ -51,7 +51,7 @@ function ChatWidgetInner({
 
   // Unread = messages from the other party (admin or seller)
   const unreadCount = messages.filter(
-    m => !m.is_read && m.sender?.role !== 'user'
+    m => !m.is_read && String(m.sender_id) !== String(chat?.user_id)
   ).length
 
   useEffect(() => {
@@ -155,6 +155,8 @@ function ChatWidgetInner({
 
       {isOpen && (
         <SupportChatPanel
+          title={chat?.shop?.name ?? 'Customer Support'}
+          buyerId={chat?.user_id}
           panelHeight={panelHeight}
           onClose={close}
           onResizeStart={startResize}

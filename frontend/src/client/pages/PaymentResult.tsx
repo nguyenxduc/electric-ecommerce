@@ -25,6 +25,7 @@ const PaymentResult = () => {
   const subtotalParam = params.get('subtotal')
   const tierDiscountParam = params.get('tierDiscount')
   const voucherDiscountParam = params.get('voucherDiscount')
+  const shippingParam = params.get('shipping')
 
   const momoResultCode = params.get('resultCode') ?? params.get('errorCode')
   const momoTransId = params.get('transId') ?? params.get('transID')
@@ -149,6 +150,14 @@ const PaymentResult = () => {
               <span>Voucher discount</span>
               <span className="font-semibold">
                 -{formatMoney(voucherDiscountParam)}
+              </span>
+            </div>
+          )}
+          {shippingParam && (
+            <div className="flex justify-between">
+              <span>Shipping fee</span>
+              <span className="font-semibold">
+                {Number(shippingParam) > 0 ? formatMoney(shippingParam) : 'Free'}
               </span>
             </div>
           )}

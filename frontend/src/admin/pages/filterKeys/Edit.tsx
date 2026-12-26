@@ -216,7 +216,7 @@ export default function EditFilterKey() {
             </div>
           </div>
 
-          {filterKey.options_count && filterKey.options_count > 0 && (
+          {(filterKey.options_count ?? 0) > 0 && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
               <p className="text-sm text-blue-800">
                 <strong>Note:</strong> This filter key has{' '}

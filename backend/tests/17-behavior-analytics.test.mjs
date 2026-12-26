@@ -1,10 +1,8 @@
 // GET /api/dashboard/behavior - retention + phieu chuyen doi.
 //
-// "npm run seed" KHONG xoa user_behavior_daily: clearDatabase() trong
-// seed/index.js chi deleteMany() cac bang nghiep vu (order, product, user...),
-// khong he cham vao user_behavior_daily lan user_behavior. Vi vay bang nay co
-// the dang chua du lieu rollup that cua may dev, va cac bai duoi day phai tu
-// don sach cua so thu nghiem roi TRA LAI nguyen trang trong finally.
+// "npm run seed" ghi san 30 ngay hanh vi mau vao user_behavior_daily, va may dev
+// co the da co them du lieu rollup that. Vi vay cac bai duoi day phai tu don sach
+// cua so thu nghiem roi TRA LAI nguyen trang trong finally.
 //
 // Cua so bao cao cua endpoint luon ket thuc o het ngay HOM QUA (rollup chi co
 // den do), nen moi dong thu nghiem o day deu duoc ghi vao ngay hom qua / hom

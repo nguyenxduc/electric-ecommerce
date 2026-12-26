@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "e2e": "playwright test",
+    "eval:page-load": "node scripts/measure-page-load.mjs",
     "demo:record": "playwright test -c playwright.demo.config.ts && node e2e-demo/copy-video.mjs",
     "demo:record:headed": "playwright test -c playwright.demo.config.ts --headed && node e2e-demo/copy-video.mjs"
   },
