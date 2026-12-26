@@ -86,14 +86,27 @@ export const applyShopShipping = (
   return shippingTotal;
 };
 
-/** Uu dai theo hang, ap truoc voucher. */
-export const computeTierDiscount = (totalAmount, tierDiscountRate) => {
-  const base = round2(totalAmount);
-  const tierDiscount = round2(base * tierDiscountRate);
+const sum = (amounts) => amounts.reduce((total, n) => total + n, 0);
+
+const afterTier = (group, tierDiscountRate) =>
+  round2(group.subtotal * (1 - tierDiscountRate));
+
+/**
+ * Member discount, taken off before any voucher. Rounded once per shop, and the
+ * checkout is the sum of its shops: checkout and the voucher preview then start
+ * from exactly the same amounts.
+ *
+ * Writes group.afterTier.
+ */
+export const computeTierDiscount = (shopGroups, tierDiscountRate) => {
+  const groups = [...shopGroups.values()];
+  for (const group of groups) group.afterTier = afterTier(group, tierDiscountRate);
+  const totalAmount = round2(sum(groups.map((g) => g.subtotal)));
+  const amountAfterTierDiscount = round2(sum(groups.map((g) => g.afterTier)));
   return {
-    totalAmount: base,
-    tierDiscount,
-    amountAfterTierDiscount: round2(Math.max(0, base - tierDiscount)),
+    totalAmount,
+    tierDiscount: round2(totalAmount - amountAfterTierDiscount),
+    amountAfterTierDiscount,
   };
 };
 
@@ -151,6 +164,10 @@ const rawCouponDiscount = (coupon, base) => {
  * Day la noi DUY NHAT quyet dinh voucher co dung duoc hay khong: createOrder,
  * /coupons/validate, /coupons/validate-my va /coupons/quote deu goi vao day.
  *
+ * `shopDiscountTotal`: what the shop vouchers of the same checkout already took
+ * off. A platform voucher applies to the rest, but its minimum still looks at
+ * the full amount, so choosing a shop voucher never makes it unusable.
+ *
  * @returns {{ok:true, couponDiscount:number, couponShopKey:string|null}
  *          | {ok:false, code:string, message:string}}
  */
@@ -159,6 +176,7 @@ export const resolveCouponDiscount = ({
   shopGroups,
   tierDiscountRate,
   amountAfterTierDiscount,
+  shopDiscountTotal = 0,
   userId,
   userUses = 0,
   now = new Date(),
@@ -194,7 +212,7 @@ export const resolveCouponDiscount = ({
         }`,
       };
     }
-    const groupAfterTier = round2(targetGroup.subtotal * (1 - tierDiscountRate));
+    const groupAfterTier = afterTier(targetGroup, tierDiscountRate);
     if (coupon.min_order && groupAfterTier < Number(coupon.min_order)) {
       return {
         ok: false,
@@ -221,41 +239,136 @@ export const resolveCouponDiscount = ({
       message: "Order does not meet minimum amount",
     };
   }
-  const raw = rawCouponDiscount(coupon, amountAfterTierDiscount);
+  const base = round2(amountAfterTierDiscount - shopDiscountTotal);
+  const raw = rawCouponDiscount(coupon, base);
   return {
     ok: true,
     couponShopKey: null,
-    couponDiscount: round2(Math.min(raw, amountAfterTierDiscount)),
+    couponDiscount: round2(Math.min(raw, base)),
   };
 };
 
 /**
- * Xem truoc voucher khi chua co don: `amount` la tien hang sau uu dai hang,
- * `shopAmounts` ({shopId: tien hang shop do sau uu dai hang}) cho phep kiem tra
- * voucher shop dung pham vi. Thieu shopAmounts thi coi ca `amount` la hang cua
- * shop so huu voucher (hanh vi cu cua /coupons/validate).
+ * All vouchers of one checkout: at most one platform voucher, plus at most one
+ * voucher per shop. Shop vouchers come off first.
+ *
+ * A voucher that cannot be used is listed in `rejected` and left out of the
+ * sums. Checkout refuses the order then; the preview shows the reason.
+ *
+ * @param {object} cart what resolveCouponDiscount needs, without the voucher
+ * @param {object[]} cart.coupons vouchers to use, with `users` and `shop`
+ * @param {(coupon:object) => number} [cart.usesOf] earlier uses by this buyer
+ * @returns {{applied:Array<{coupon:object, discount:number}>,
+ *   rejected:Array<{coupon:object, code:string, message:string}>,
+ *   shopDiscounts:Map<string,number>, platformDiscount:number, couponDiscount:number}}
  */
-export const previewCouponDiscount = ({
-  coupon,
-  amount,
-  shopAmounts,
-  userId,
-  userUses,
-  now,
-}) => {
-  const shopGroups = new Map();
-  if (shopAmounts && typeof shopAmounts === "object") {
-    for (const [shopId, subtotal] of Object.entries(shopAmounts)) {
-      shopGroups.set(String(shopId), { subtotal: Number(subtotal) || 0 });
+export const resolveCheckoutCoupons = ({ coupons, usesOf = () => 0, ...cart }) => {
+  const applied = [];
+  const rejected = [];
+  const shopDiscounts = new Map();
+  let platformDiscount = null;
+
+  const shopFirst = [
+    ...coupons.filter((c) => c.shop_id),
+    ...coupons.filter((c) => !c.shop_id),
+  ];
+  for (const coupon of shopFirst) {
+    const outcome = resolveCouponDiscount({
+      ...cart,
+      coupon,
+      userUses: usesOf(coupon),
+      shopDiscountTotal: sum([...shopDiscounts.values()]),
+    });
+    const { ok, couponShopKey: shopKey, couponDiscount: discount } = outcome;
+    if (!ok) {
+      rejected.push({ coupon, code: outcome.code, message: outcome.message });
+    } else if (shopKey ? shopDiscounts.has(shopKey) : platformDiscount !== null) {
+      rejected.push({
+        coupon,
+        code: "COUPON_LEVEL_TAKEN",
+        message: shopKey
+          ? `Only one voucher from ${coupon.shop?.name || "the same shop"} can be used per order`
+          : "Only one platform voucher can be used per order",
+      });
+    } else {
+      applied.push({ coupon, discount });
+      if (shopKey) shopDiscounts.set(shopKey, discount);
+      else platformDiscount = discount;
     }
-  } else if (coupon?.shop_id) {
-    shopGroups.set(coupon.shop_id.toString(), { subtotal: Number(amount) || 0 });
   }
+
+  return {
+    applied,
+    rejected,
+    shopDiscounts,
+    platformDiscount: platformDiscount ?? 0,
+    couponDiscount: round2(sum([...shopDiscounts.values()]) + (platformDiscount ?? 0)),
+  };
+};
+
+/**
+ * The vouchers that save the most: the best one of every shop, then the best
+ * platform voucher for what is left. No other combination saves more, because a
+ * bigger shop discount never lowers the platform discount by more than itself.
+ */
+export const pickBestCoupons = ({ coupons, usesOf = () => 0, ...cart }) => {
+  const best = (candidates, shopDiscountTotal = 0) =>
+    candidates.reduce(
+      (top, coupon) => {
+        const r = resolveCouponDiscount({
+          ...cart,
+          coupon,
+          userUses: usesOf(coupon),
+          shopDiscountTotal,
+        });
+        return r.ok && r.couponDiscount > top.discount
+          ? { coupon, discount: r.couponDiscount }
+          : top;
+      },
+      { coupon: null, discount: 0 }
+    );
+
+  const shopIds = [...new Set(coupons.filter((c) => c.shop_id).map((c) => String(c.shop_id)))];
+  const picks = shopIds.map((id) => best(coupons.filter((c) => String(c.shop_id) === id)));
+  picks.push(
+    best(
+      coupons.filter((c) => !c.shop_id),
+      sum(picks.map((p) => p.discount))
+    )
+  );
+  return picks.map((p) => p.coupon).filter(Boolean);
+};
+
+/**
+ * Cart for a voucher preview, before there is an order. `amount` = goods after
+ * the member discount; `shopAmounts` = the same per shop ({shopId: amount}), so a
+ * shop voucher only looks at the goods of its own shop.
+ */
+export const previewCart = ({ amount, shopAmounts }) => ({
+  shopGroups: new Map(
+    Object.entries(shopAmounts).map(([shopId, subtotal]) => [
+      shopId,
+      { subtotal: Number(subtotal) || 0 },
+    ])
+  ),
+  tierDiscountRate: 0,
+  amountAfterTierDiscount: Number(amount) || 0,
+});
+
+/**
+ * Preview of one voucher. Without shopAmounts the whole `amount` counts as goods
+ * of the shop that owns the voucher (what /coupons/validate has always done).
+ */
+export const previewCouponDiscount = ({ coupon, amount, shopAmounts, userId, userUses, now }) => {
+  const amounts =
+    shopAmounts && typeof shopAmounts === "object"
+      ? shopAmounts
+      : coupon?.shop_id
+        ? { [coupon.shop_id]: amount }
+        : {};
   return resolveCouponDiscount({
+    ...previewCart({ amount, shopAmounts: amounts }),
     coupon,
-    shopGroups,
-    tierDiscountRate: 0,
-    amountAfterTierDiscount: Number(amount) || 0,
     userId,
     userUses,
     now,
@@ -263,51 +376,59 @@ export const previewCouponDiscount = ({
 };
 
 /**
- * Phan bo tien hang cho tung don con.
+ * Splits `amount` in proportion to `weights`, in whole cents.
  *
- * Day la cho phai giu BAT BIEN: tong tien cac don con cong lai phai bang dung
- * so tien nguoi mua tra, khong duoc lech mot xu. Neu lech thi doi soat voi cong
- * thanh toan sai, va tien thuc nhan cua nguoi ban cung sai.
+ * Each share is the rounded running total minus what was already given, so the
+ * last one takes exactly what is left. The shares always add up to `amount`, and
+ * none is negative or above its own weight (as long as `amount` is not above the
+ * sum of the weights). Rounding every share on its own guarantees neither.
+ */
+const splitByWeight = (amount, weights) => {
+  const total = sum(weights);
+  let weighed = 0;
+  let given = 0;
+  return weights.map((weight) => {
+    weighed += weight;
+    const upToHere = total > 0 ? round2((amount * weighed) / total) : 0;
+    const share = round2(upToHere - given);
+    given = upToHere;
+    return share;
+  });
+};
+
+/**
+ * Shares the discounts of the checkout between its orders.
  *
- * Quy tac:
- *   - uu dai theo hang chia theo ti le gia tri hang cua tung shop
- *   - voucher cua shop roi tron ven vao chinh shop do
- *   - voucher cua san chia theo ti le
- *   - **don cuoi cung hap thu toan bo sai so lam tron**
+ * THE RULE THAT MUST HOLD: the orders add up to EXACTLY the amount of the
+ * checkout. One cent off means a wrong payment, and wrong income for a seller.
  *
- * Diem cuoi la mau chot: lam tron tung don roi cong lai gan nhu chac chan lech
- * vai xu so voi tong. Thay vi lam tron rieng le roi hy vong khop, don cuoi lay
- * phan con lai dung bang hieu so, nen tong luon khop tuyet doi.
+ *   - the member discount already came off per shop (computeTierDiscount)
+ *   - a shop voucher stays entirely with the order of that shop
+ *   - the platform voucher is shared in proportion to what is left per shop
+ *   - **the last order takes the whole rounding difference** (splitByWeight)
  *
- * Ham GHI vao group.merchTotal va group.finalTotal.
+ * The last point is the key one: rounding every order on its own and adding them
+ * up is almost sure to miss the total by a few cents. Taking exactly what is left
+ * makes the sum match every time.
+ *
+ * Writes group.shopDiscount, group.platformDiscount, group.merchTotal and
+ * group.finalTotal. Call it after computeTierDiscount.
  */
 export const allocateMerchandise = (
   shopGroups,
-  { merchandiseTotal, totalAmount, tierDiscount, couponDiscount, couponShopKey }
+  { shopDiscounts = new Map(), platformDiscount = 0 } = {}
 ) => {
   const groups = [...shopGroups.values()];
-  let allocatedMerch = 0;
-
-  for (let i = 0; i < groups.length; i++) {
-    const group = groups[i];
-    if (i === groups.length - 1) {
-      group.merchTotal = round2(merchandiseTotal - allocatedMerch);
-    } else {
-      const share = totalAmount > 0 ? group.subtotal / totalAmount : 0;
-      const tierShare = tierDiscount * share;
-      const couponShare = couponShopKey
-        ? group.shopId.toString() === couponShopKey
-          ? couponDiscount
-          : 0
-        : couponDiscount * share;
-      group.merchTotal = round2(
-        Math.max(0, group.subtotal - tierShare - couponShare)
-      );
-      allocatedMerch += group.merchTotal;
-    }
-    group.finalTotal = round2(group.merchTotal + group.shipping);
+  for (const group of groups) {
+    group.shopDiscount = shopDiscounts.get(group.shopId.toString()) ?? 0;
   }
-
+  const left = groups.map((g) => round2(g.afterTier - g.shopDiscount));
+  const platformShares = splitByWeight(platformDiscount, left);
+  groups.forEach((group, i) => {
+    group.platformDiscount = platformShares[i];
+    group.merchTotal = round2(left[i] - platformShares[i]);
+    group.finalTotal = round2(group.merchTotal + group.shipping);
+  });
   return groups;
 };
 
@@ -318,4 +439,4 @@ export const allocateMerchandise = (
 export const merchandiseTotalAfterDiscounts = (
   amountAfterTierDiscount,
   couponDiscount
-) => Math.max(0, Number(amountAfterTierDiscount) - couponDiscount);
+) => Math.max(0, round2(Number(amountAfterTierDiscount) - couponDiscount));

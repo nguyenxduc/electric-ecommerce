@@ -51,7 +51,10 @@ export type AdminOrder = {
   status: OrderStatus
   shipping_address?: ShippingAddress | null
   payment_method?: string | null
-  coupon_id?: number | null
+  // Voucher of this order's shop; the platform voucher is on order_group
+  coupon?: { code: string } | null
+  shop_discount?: number | string
+  platform_discount?: number | string
   created_at?: string
   updated_at?: string
   order_items: AdminOrderItem[]
@@ -62,7 +65,12 @@ export type AdminOrder = {
   shop_id?: number
   shipping_fee?: number | string
   // Chi tiet don: biet don online da tra tien chua
-  order_group?: { id: number; group_number?: string; payments?: { status: string }[] } | null
+  order_group?: {
+    id: number
+    group_number?: string
+    payments?: { status: string }[]
+    coupon?: { code: string } | null
+  } | null
 }
 
 export type OrderResponse = AdminOrder

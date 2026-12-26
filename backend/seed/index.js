@@ -10,6 +10,7 @@ import {
   PRODUCTS_CATALOG,
   resolveCatalogProduct,
 } from "./productsCatalog.js";
+import { platformFee } from "../services/finance.service.js";
 import { listProvinces, listWards } from "../services/location.service.js";
 import {
   EXTRA_SELLERS,
@@ -18,6 +19,8 @@ import {
   buildMarketplaceProducts,
   filterValueFor,
 } from "./marketplaceCatalog.js";
+
+const SEED_COMMISSION_RATE = Number(process.env.PLATFORM_COMMISSION_RATE || "0.05");
 
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
@@ -1415,6 +1418,7 @@ async function seedOrders(users, products, categories) {
         order_group_id: orderGroup.id,
         order_number: `ORD-${Date.now()}-${i}`,
         total_amount: totalPrice,
+        platform_fee: platformFee(totalPrice, SEED_COMMISSION_RATE),
         status,
         created_at: createdAt,
         payment_method: paymentMethod,
@@ -1459,6 +1463,7 @@ async function seedOrders(users, products, categories) {
           order_group_id: orderGroup.id,
           order_number: `ORD-${Date.now()}-${i}-b`,
           total_amount: companionUnit * companionQty,
+          platform_fee: platformFee(companionUnit * companionQty, SEED_COMMISSION_RATE),
           status,
           created_at: createdAt,
           payment_method: paymentMethod,
@@ -1718,7 +1723,7 @@ async function seedSettings() {
     },
     {
       key: "platform_commission_rate",
-      value: process.env.PLATFORM_COMMISSION_RATE || "0.05",
+      value: String(SEED_COMMISSION_RATE),
       description: "Platform commission rate charged on seller revenue (0.05 = 5%)",
       category: "payment",
       data_type: "number",

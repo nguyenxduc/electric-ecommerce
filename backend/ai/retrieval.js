@@ -7,6 +7,7 @@
 import {
   fetchRowsByIds,
   fuseByRRF,
+  putNamedFirst,
   searchFullText,
   searchTrigram,
   searchVector,
@@ -159,7 +160,9 @@ export const retrieveHybrid = async (
       // đóng góp ít hơn vào điểm hợp nhất.
       { key: "trigram", rows: trgmRows, weight: 0.5 },
     ];
-    const lexical = fuseByRRF(lexicalBranches);
+    const namedFirst = (entries, rows) =>
+      putNamedFirst(entries, question, rows, { ignore: QUERY_FILLER });
+    const lexical = namedFirst(fuseByRRF(lexicalBranches), [...ftsRows, ...trgmRows]);
 
     const topId = lexical[0]?.id;
     const topName = [...ftsRows, ...trgmRows].find((r) => String(r?.id) === topId)?.name;
@@ -181,11 +184,14 @@ export const retrieveHybrid = async (
       ? lexical.map((e) => ({ ...e, vectorSkipped: true }))
       : vecRows.length === 0
         ? lexical
-        : fuseByRRF([
-            lexicalBranches[0],
-            { key: "vector", rows: vecRows, weight: 1 },
-            lexicalBranches[1],
-          ]);
+        : namedFirst(
+            fuseByRRF([
+              lexicalBranches[0],
+              { key: "vector", rows: vecRows, weight: 1 },
+              lexicalBranches[1],
+            ]),
+            [...ftsRows, ...vecRows, ...trgmRows]
+          );
     // Mot nhanh loi thi thu hang bi thieu: khong cache de lan sau duoc thu lai.
     if (!branchFailed) rankCacheSet(cacheKey, fused);
 
@@ -252,4 +258,47 @@ export const pickConfidentSubset = (retrieved, { maxWhenConfident = 2 } = {}) =>
     return retrieved.slice(0, retrieved[0]._vectorSkipped ? 1 : maxWhenConfident);
   }
   return retrieved;
+};
+
+// "16GB", "512GB", "5G", "15 inch" describe a variant, they do not name a product.
+const UNIT = /^\d+(?:gb|tb|g|k|hz|mah|w|mp|inch|mm|cm|kg)?$/;
+
+/** Does the text name this product: its brand or line, or its model ("s25 ultra")? */
+const namesProduct = (words, name) => {
+  const nameWords = tokenize(name);
+  if (words.includes(nameWords[0])) return true;
+  const hits = words.filter((w) => nameWords.includes(w));
+  return (
+    hits.length >= 2 &&
+    (hits.includes(nameWords[1]) || hits.some((w) => /[a-z]/.test(w) && /\d/.test(w) && !UNIT.test(w)))
+  );
+};
+
+/** Products the text names, best match first. Keyword branches only, no embedding call. */
+export const findNamedProducts = async (prisma, text, limit = 2) => {
+  const words = tokenize(text).filter((w) => !QUERY_FILLER.has(w));
+  if (words.length === 0) return [];
+  const rows = await retrieveHybrid(prisma, text, { topK: 10 });
+  return rows.filter((r) => namesProduct(words, r.name)).slice(0, limit);
+};
+
+const BETWEEN_PRODUCTS = /\b(?:so sanh|so voi|va|voi|hay|hoac|vs)\b/;
+
+/**
+ * Products of a question that names two or more ("iPhone 16 or Galaxy S25 Edge?"),
+ * the best match of each name first; empty when it names fewer.
+ *
+ * Searched as one text, the longer name takes all five places and the assistant
+ * says the other product is not sold here.
+ */
+export const findComparedProducts = async (prisma, question, topK = 5) => {
+  const parts = normalizeText(question.replace(/[,;]/g, " va ")).split(BETWEEN_PRODUCTS);
+  if (parts.length < 2) return [];
+  const named = (await Promise.all(parts.map((p) => findNamedProducts(prisma, p)))).filter(
+    (rows) => rows.length > 0
+  );
+  if (named.length < 2) return [];
+  const best = named.map((rows) => rows[0]);
+  const second = named.flatMap((rows) => rows.slice(1));
+  return [...new Map([...best, ...second].map((r) => [String(r.id), r])).values()].slice(0, topK);
 };

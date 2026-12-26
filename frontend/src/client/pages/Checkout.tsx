@@ -41,7 +41,7 @@ import {
   createVnpayPayment,
   type BankTransferQRResponse
 } from '../services/paymentService'
-import { validateCoupon, type QuotedVoucher } from '../services/couponService'
+import { validateCoupon, type VoucherShop } from '../services/couponService'
 import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
 import CheckoutStepper from '../components/checkout/CheckoutStepper'
@@ -145,11 +145,11 @@ const Checkout = () => {
     money: string
   } | null>(null)
   const [couponInput, setCouponInput] = useState('')
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
-  const [couponResult, setCouponResult] = useState<{
-    discount: number
-    finalAmount: number
-    shopName?: string
+  // Vouchers the buyer chose for one cart, a code per level ('platform' or a
+  // shop id). Null, or made for another cart: the backend picks the best saved ones.
+  const [voucherChoice, setVoucherChoice] = useState<{
+    cart: string
+    codes: Record<string, string>
   } | null>(null)
   const [couponLoading, setCouponLoading] = useState(false)
   const [showVoucherModal, setShowVoucherModal] = useState(false)
@@ -296,6 +296,12 @@ const Checkout = () => {
       void refetchCart()
       return
     }
+    if (data?.coupon_code) {
+      // Someone took the last use, or it was paused meanwhile: drop it and show the new total
+      toast.error(`${data.coupon_code}: ${apiErrorMessage(err, fallback)}`)
+      void voucherQuote.refetch()
+      return
+    }
     toast.error(apiErrorMessage(err, fallback))
   }
 
@@ -337,7 +343,7 @@ const Checkout = () => {
             }
           : undefined,
       payment_method: paymentMethod,
-      coupon_code: appliedCoupon || undefined,
+      coupon_codes: vouchers.map(v => v.code),
       // Tien hang sau giam gia san pham (truoc tier/voucher/ship): server tu choi neu gia tang
       expected_total: totals.merchandiseTotal
     }
@@ -411,33 +417,33 @@ const Checkout = () => {
     }
   }
 
-  // Tier discount applies to merchandise only (matches the backend);
-  // shipping is added on top after all discounts.
-  const tierDiscountAmount = round2(totals.merchandiseTotal * tierDiscountRate)
-  const amountAfterTierDiscount = Math.max(
-    0,
-    totals.merchandiseTotal - tierDiscountAmount
-  )
-  // Gio hang gui len de backend tinh voucher: tien hang sau uu dai hang, va
-  // tung shop de kiem pham vi voucher shop (cung cong thuc voi createOrder).
-  const voucherCart = useMemo(
-    () => ({
-      amount: round2(amountAfterTierDiscount),
-      shopAmounts: Object.fromEntries(
-        shopGroups
-          .filter(g => /^\d+$/.test(g.key))
-          .map(g => [g.key, round2(g.subtotal * (1 - tierDiscountRate))])
-      )
-    }),
-    [amountAfterTierDiscount, shopGroups, tierDiscountRate]
-  )
+  // Tier discount applies to merchandise only, rounded once per shop like the
+  // backend does; shipping is added on top after all discounts. The backend
+  // needs the amount per shop to price the shop vouchers.
+  const voucherCart = useMemo(() => {
+    const perShop = shopGroups.map(
+      g => [g.key, round2(g.subtotal * (1 - tierDiscountRate))] as const
+    )
+    return {
+      amount: round2(perShop.reduce((sum, [, amount]) => sum + amount, 0)),
+      shopAmounts: Object.fromEntries(perShop.filter(([key]) => /^\d+$/.test(key)))
+    }
+  }, [shopGroups, tierDiscountRate])
+  const amountAfterTierDiscount = voucherCart.amount
+  const tierDiscountAmount = round2(totals.merchandiseTotal - amountAfterTierDiscount)
+
+  const chosenVouchers = voucherChoice?.cart === quoteKey ? voucherChoice.codes : null
   const voucherQuote = useVoucherQuote(
     voucherCart,
+    chosenVouchers && Object.values(chosenVouchers),
     !!userData?.user && items.length > 0
   )
+  const vouchers = voucherQuote.data?.selection.items ?? []
+  const voucherDiscount = voucherQuote.data?.selection.discount ?? 0
+  // The new total is on its way: wait for it before placing the order
+  const payDisabled = processing || voucherQuote.isPlaceholderData
   const displayTotal = round2(
-    Math.max(0, amountAfterTierDiscount - (couponResult?.discount ?? 0)) +
-      totals.shipmentCost
+    Math.max(0, amountAfterTierDiscount - voucherDiscount) + totals.shipmentCost
   )
   // So tien cho trang ket qua: lay so server tra ve, cong lai dung bang so phai tra
   const resultMoney = (r: CreateOrderResponse) =>
@@ -445,7 +451,8 @@ const Checkout = () => {
       amount: String(r.finalAmount ?? displayTotal),
       subtotal: String(r.subtotal ?? totals.merchandiseTotal),
       tierDiscount: String(r.tierDiscount ?? tierDiscountAmount),
-      voucherDiscount: String(r.discount ?? 0),
+      shopVoucher: String(r.shopDiscount ?? 0),
+      platformVoucher: String(r.platformDiscount ?? 0),
       shipping: String(r.shippingFee ?? totals.shipmentCost)
     }).toString()
 
@@ -647,45 +654,22 @@ const Checkout = () => {
     }
   }
 
-  // Backend da tinh muc giam theo pham vi shop + tran giam, chi viec hien
-  const setVoucher = (code: string, discount: number, shopName?: string) => {
-    markVoucherTouched()
-    setAppliedCoupon(code)
-    setCouponInput(code)
-    setCouponResult({ discount, finalAmount: 0, shopName })
-  }
-
-  // Gio hang doi thi ban xem truoc giam gia khong con dung
-  useEffect(() => {
-    setAppliedCoupon(null)
-    setCouponResult(null)
-  }, [quoteKey])
-
-  // Tu chon voucher giam nhieu nhat trong kho, mot lan cho moi gio hang; nguoi
-  // dung bo chon thi khong chon lai. Chay sau effect reset o tren.
-  const autoPickedFor = useRef<string | null>(null)
-  // Nguoi dung da tu chon / bo / nhap ma: auto-pick ve sau (quote tra cham) khong duoc de len
-  const markVoucherTouched = () => {
-    autoPickedFor.current = quoteKey
-  }
-  useEffect(() => {
-    if (!voucherQuote.data || autoPickedFor.current === quoteKey) return
-    autoPickedFor.current = quoteKey
-    const best = voucherQuote.data
-      .filter(v => v.claimed && v.applicable && v.discount > 0)
-      .sort((a, b) => b.discount - a.discount)[0]
-    if (!best) return
-    setAppliedCoupon(best.code)
-    setCouponInput(best.code)
-    setCouponResult({
-      discount: best.discount,
-      finalAmount: 0,
-      shopName: best.shop?.name
+  // One voucher per level: a new one replaces the voucher of the same shop, or
+  // the platform voucher. code = null removes it.
+  const levelOf = (shop?: Pick<VoucherShop, 'id'> | null) => (shop ? String(shop.id) : 'platform')
+  const setVoucher = (shop: VoucherShop | null | undefined, code: string | null) =>
+    setVoucherChoice(prev => {
+      // The first change starts from what was picked automatically
+      const codes =
+        prev?.cart === quoteKey
+          ? { ...prev.codes }
+          : Object.fromEntries(vouchers.map(v => [levelOf(v.shop), v.code]))
+      if (code) codes[levelOf(shop)] = code
+      else delete codes[levelOf(shop)]
+      return { cart: quoteKey, codes }
     })
-  }, [voucherQuote.data, quoteKey])
 
   const handleApplyCoupon = () => {
-    markVoucherTouched()
     const code = couponInput.trim()
     if (!code) {
       toast.error('Please enter a voucher code')
@@ -694,21 +678,12 @@ const Checkout = () => {
     setCouponLoading(true)
     validateCoupon(code, voucherCart)
       .then(res => {
-        setVoucher(code, res.discount, res.coupon.shop?.name)
+        setVoucher(res.coupon.shop, code)
+        setCouponInput('')
         toast.success('Voucher applied')
       })
-      .catch(err => {
-        toast.error(apiErrorMessage(err, 'Invalid voucher'))
-        setAppliedCoupon(null)
-        setCouponResult(null)
-      })
+      .catch(err => toast.error(apiErrorMessage(err, 'Invalid voucher')))
       .finally(() => setCouponLoading(false))
-  }
-
-  const handleApplyMyVoucher = (voucher: QuotedVoucher) => {
-    setVoucher(voucher.code, voucher.discount, voucher.shop?.name)
-    setShowVoucherModal(false)
-    toast.success('Voucher applied')
   }
 
   if (isLoading) {
@@ -1061,7 +1036,7 @@ const Checkout = () => {
 
               <button
                 onClick={handlePay}
-                disabled={processing}
+                disabled={payDisabled}
                 className="btn-primary w-full mt-3 py-3.5 text-base"
               >
                 {processing ? (
@@ -1156,27 +1131,27 @@ const Checkout = () => {
                 Vouchers
               </button>
             </div>
-            {appliedCoupon && (
-              <div className="text-sm text-green-700 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <CheckCircle className="w-4 h-4" />
-                Applied: <span className="font-medium">{appliedCoupon}</span>
-                {couponResult && (
-                  <span className="text-xs text-gray-600">
-                    (-{formatPrice(couponResult.discount)})
-                  </span>
-                )}
+            {vouchers.map(v => (
+              <div
+                key={v.code}
+                data-testid={`applied-voucher-${v.code}`}
+                className="text-sm text-green-700 flex items-center gap-2"
+              >
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                <span className="min-w-0 break-words">
+                  {v.shop ? v.shop.name : 'Platform'}:{' '}
+                  <span className="font-medium">{v.code}</span>
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppliedCoupon(null)
-                    setCouponResult(null)
-                  }}
-                  className="text-xs text-red-600 underline"
+                  onClick={() => setVoucher(v.shop, null)}
+                  aria-label={`Remove ${v.code}`}
+                  className="ml-auto shrink-0 text-xs text-red-600 underline"
                 >
                   Remove
                 </button>
               </div>
-            )}
+            ))}
           </div>
           <div className="border-t mt-4 pt-4 space-y-2 text-sm text-gray-600">
             <div className="flex justify-between">
@@ -1197,15 +1172,12 @@ const Checkout = () => {
                 <span>-{formatPrice(tierDiscountAmount)}</span>
               </div>
             )}
-            {couponResult && couponResult.discount > 0 && (
-              <div className="flex justify-between text-green-700">
-                <span>
-                  Voucher
-                  {couponResult.shopName ? ` (${couponResult.shopName})` : ''}
-                </span>
-                <span>-{formatPrice(couponResult.discount)}</span>
+            {vouchers.map(v => (
+              <div key={v.code} className="flex justify-between gap-3 text-green-700">
+                <span>{v.shop ? `Shop voucher (${v.shop.name})` : 'Platform voucher'}</span>
+                <span className="whitespace-nowrap">-{formatPrice(v.discount)}</span>
               </div>
-            )}
+            ))}
             <div className="flex justify-between">
               <span>Shipment</span>
               <span
@@ -1243,7 +1215,7 @@ const Checkout = () => {
         <button
           type="button"
           onClick={handlePay}
-          disabled={processing}
+          disabled={payDisabled}
           className="btn-primary ml-auto h-11 px-6"
         >
           {processing ? (
@@ -1427,16 +1399,12 @@ const Checkout = () => {
       {/* Voucher list modal */}
       {showVoucherModal && (
         <VoucherPicker
-          vouchers={voucherQuote.data ?? []}
+          vouchers={voucherQuote.data?.coupons ?? []}
           loading={voucherQuote.isLoading}
           amount={amountAfterTierDiscount}
-          appliedCode={appliedCoupon}
-          onApply={handleApplyMyVoucher}
-          onRemove={() => {
-            markVoucherTouched()
-            setAppliedCoupon(null)
-            setCouponResult(null)
-          }}
+          applied={vouchers}
+          onApply={v => setVoucher(v.shop, v.code)}
+          onRemove={v => setVoucher(v.shop, null)}
           onClose={() => setShowVoucherModal(false)}
         />
       )}

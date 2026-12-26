@@ -21,6 +21,7 @@ import type {
 } from '../../services/settingService'
 import ConfirmModal from '../../../client/components/common/ConfirmModal'
 import { apiErrorMessage } from '../../../lib/apiError'
+import { fromPercent, toPercent } from '../../utils/rate'
 
 const CATEGORIES = [
   { value: 'bank', label: 'Bank Settings', icon: Building2 },
@@ -545,12 +546,16 @@ function AddSettingModal({
 type OpDef = {
   key: string
   label: string
-  type: 'number' | 'boolean' | 'select' | 'text'
+  // percent: stored as a fraction (0.05), typed as a percentage (5)
+  type: 'number' | 'percent' | 'boolean' | 'select' | 'text'
+  hint?: string
+  max?: number
   options?: string[]
   fallback: string
   category: string
 }
 const OPS: OpDef[] = [
+  { key: 'platform_commission_rate', label: 'Platform fee (%)', type: 'percent', hint: 'Taken from what shops sell. A change only counts for new orders.', max: 50, fallback: '0.05', category: 'payment' },
   { key: 'shipping_provider', label: 'Shipping provider', type: 'select', options: ['mock', 'ghn', 'ghtk'], fallback: 'mock', category: 'shipping' },
   { key: 'shipping_rate_mode', label: 'Shipping rate mode', type: 'select', options: ['flat', 'carrier'], fallback: 'flat', category: 'shipping' },
   { key: 'order_payment_timeout_minutes', label: 'Unpaid order timeout (minutes)', type: 'number', fallback: '30', category: 'general' },
@@ -571,16 +576,26 @@ function OperationsSection() {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const existing = (key: string) => data?.settings.find(s => s.key === key)
 
+  const shown = (def: OpDef) => {
+    if (draft[def.key] !== undefined) return draft[def.key]
+    const stored = existing(def.key)?.value ?? def.fallback
+    return def.type === 'percent' ? String(toPercent(Number(stored))) : stored
+  }
+
   const save = async (def: OpDef) => {
-    const raw = draft[def.key] ?? existing(def.key)?.value ?? def.fallback
+    const raw = shown(def)
+    const numeric = def.type === 'number' || def.type === 'percent'
     if (raw === '') return toast.error('Value is required')
-    if (def.type === 'number' && isNaN(Number(raw))) return toast.error('Invalid number')
+    if (numeric && isNaN(Number(raw))) return toast.error('Invalid number')
+    if (def.max !== undefined && (Number(raw) < 0 || Number(raw) > def.max)) {
+      return toast.error(`${def.label} must be between 0 and ${def.max}`)
+    }
     try {
       await upsert.mutateAsync({
         key: def.key,
-        value: def.type === 'number' ? Number(raw) : def.type === 'boolean' ? raw === 'true' : raw,
+        value: def.type === 'percent' ? fromPercent(Number(raw)) : numeric ? Number(raw) : def.type === 'boolean' ? raw === 'true' : raw,
         category: def.category,
-        data_type: def.type === 'select' || def.type === 'text' ? 'string' : def.type,
+        data_type: numeric ? 'number' : def.type === 'boolean' ? 'boolean' : 'string',
         description: def.label,
         is_public: existing(def.key)?.is_public ?? false
       })
@@ -600,12 +615,13 @@ function OperationsSection() {
       <div className="p-4 border-b font-semibold">Operations</div>
       <div className="divide-y">
         {OPS.map(def => {
-          const value = draft[def.key] ?? existing(def.key)?.value ?? def.fallback
+          const value = shown(def)
           const set = (v: string) => setDraft(d => ({ ...d, [def.key]: v }))
           return (
             <div key={def.key} className="p-4 flex flex-wrap items-center gap-3 sm:gap-4">
               <div className="flex-1 min-w-[12rem]">
                 <div className="text-sm font-medium">{def.label}</div>
+                {def.hint && <div className="text-xs text-gray-500">{def.hint}</div>}
                 <div className="text-xs font-mono text-gray-500">
                   {def.key}
                   {!existing(def.key) && ' (not set)'}
@@ -621,7 +637,8 @@ function OperationsSection() {
                 </select>
               ) : (
                 <input
-                  type={def.type === 'number' ? 'number' : 'text'}
+                  aria-label={def.label}
+                  type={def.type === 'text' ? 'text' : 'number'}
                   step="any"
                   value={value}
                   onChange={e => set(e.target.value)}

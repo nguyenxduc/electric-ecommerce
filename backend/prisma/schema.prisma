@@ -343,9 +343,11 @@ model OrderGroup {
   group_number     String    @unique
   subtotal_amount  Decimal   @db.Decimal(10, 2)
   tier_discount    Decimal   @default(0.0) @db.Decimal(10, 2)
+  // Every voucher of the checkout: the platform one plus those of the shops
   coupon_discount  Decimal   @default(0.0) @db.Decimal(10, 2)
   shipping_fee     Decimal   @default(0.0) @db.Decimal(10, 2)
   total_amount     Decimal   @db.Decimal(10, 2)
+  // Platform voucher. A shop voucher is on that shop's order (orders.coupon_id)
   coupon_id        BigInt?
   payment_method   String?
   shipping_address Json?
@@ -376,22 +378,28 @@ model OrderGroup {
 // One shop's share of a buyer's checkout. Independently tracked status per
 // shop so sellers can fulfill without depending on each other.
 model Order {
-  id               BigInt    @id @default(autoincrement())
-  user_id          BigInt
-  shop_id          BigInt
-  order_group_id   BigInt
-  order_number     String?   @unique
-  total_amount     Decimal?  @db.Decimal(10, 2)
-  shipping_fee     Decimal   @default(0.0) @db.Decimal(10, 2)
-  status           String?   @default("pending")
-  shipping_address Json?
-  receiver_name    String?
-  receiver_phone   String?
-  payment_method   String?
-  coupon_id        BigInt?
-  created_at       DateTime  @default(now())
-  updated_at       DateTime  @updatedAt
-  deleted_at       DateTime?
+  id                BigInt    @id @default(autoincrement())
+  user_id           BigInt
+  shop_id           BigInt
+  order_group_id    BigInt
+  order_number      String?   @unique
+  total_amount      Decimal?  @db.Decimal(10, 2)
+  shipping_fee      Decimal   @default(0.0) @db.Decimal(10, 2)
+  status            String?   @default("pending")
+  shipping_address  Json?
+  receiver_name     String?
+  receiver_phone    String?
+  payment_method    String?
+  // Voucher of this order's own shop. The platform voucher is on the checkout (order_groups.coupon_id)
+  coupon_id         BigInt?
+  // Already taken off total_amount: by the shop voucher, and this order's share of the platform voucher
+  shop_discount     Decimal   @default(0.0) @db.Decimal(10, 2)
+  platform_discount Decimal   @default(0.0) @db.Decimal(10, 2)
+  // What the platform earns on this order, fixed when it is placed: a later change of the rate leaves it alone
+  platform_fee      Decimal   @default(0.0) @db.Decimal(10, 2)
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  deleted_at        DateTime?
 
   // relations
   user            User            @relation(fields: [user_id], references: [id])
@@ -407,6 +415,8 @@ model Order {
   @@index([shop_id])
   @@index([status, created_at])
   @@index([order_group_id])
+  // Uses of a shop voucher: per-buyer limit and abuse check
+  @@index([coupon_id])
   @@map("orders")
 }
 

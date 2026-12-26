@@ -4,14 +4,19 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '../../../lib/apiError'
 import { formatPrice } from '../../utils/formatMoney'
-import { orderDiscount, orderSubtotal } from '../../utils/orderMoney'
+import {
+  discountLines,
+  orderDiscount,
+  orderSubtotal,
+  type OrderVouchers
+} from '../../utils/orderMoney'
 import {
   fetchShipment,
   openInvoiceHtml,
   reportNotReceived
 } from '../../services/orderService'
 
-interface Order {
+interface Order extends OrderVouchers {
   id: number
   orderNumber?: string
   placedOn: string
@@ -76,7 +81,6 @@ const OrderDetails = ({ order }: OrderDetail) => {
   })
   // Hoa don di kem danh sach don (GET /orders/user/orders), khong goi rieng nua
   const invoice = order.invoice
-  const discount = orderDiscount(order)
   const [note, setNote] = useState('')
   const [reported, setReported] = useState(false)
   const report = useMutation({
@@ -295,12 +299,12 @@ const OrderDetails = ({ order }: OrderDetail) => {
           <dt className="text-gray-500">Shipping</dt>
           <dd>{formatPrice(order.shippingFee ?? 0)}</dd>
         </div>
-        {discount > 0 && (
-          <div className="flex justify-between text-green-600">
-            <dt>Discount (voucher/tier)</dt>
-            <dd>−{formatPrice(discount)}</dd>
+        {discountLines(orderDiscount(order), order).map(line => (
+          <div key={line.label} className="flex justify-between gap-3 text-green-600">
+            <dt>{line.label}</dt>
+            <dd className="whitespace-nowrap">−{formatPrice(line.amount)}</dd>
           </div>
-        )}
+        ))}
         <div className="flex justify-between border-t pt-2 font-semibold">
           <dt>Total</dt>
           <dd>{formatPrice(order.total)}</dd>

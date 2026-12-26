@@ -182,7 +182,7 @@ test('coupon reuse by another account with the same receiver phone is blocked; I
   const base = {
     userId: users.john.id,
     paymentMethod: 'cod',
-    coupon,
+    coupons: [coupon],
     finalAmount: 10,
     shopOwnerIds: []
   }

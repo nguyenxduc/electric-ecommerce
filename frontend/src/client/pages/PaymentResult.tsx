@@ -24,7 +24,8 @@ const PaymentResult = () => {
   const amountParam = params.get('amount')
   const subtotalParam = params.get('subtotal')
   const tierDiscountParam = params.get('tierDiscount')
-  const voucherDiscountParam = params.get('voucherDiscount')
+  const shopVoucherParam = params.get('shopVoucher')
+  const platformVoucherParam = params.get('platformVoucher')
   const shippingParam = params.get('shipping')
 
   const momoResultCode = params.get('resultCode') ?? params.get('errorCode')
@@ -145,13 +146,17 @@ const PaymentResult = () => {
               <span className="font-semibold">-{formatMoney(tierDiscountParam)}</span>
             </div>
           )}
-          {voucherDiscountParam && Number(voucherDiscountParam) > 0 && (
-            <div className="flex justify-between text-green-700">
-              <span>Voucher discount</span>
-              <span className="font-semibold">
-                -{formatMoney(voucherDiscountParam)}
-              </span>
-            </div>
+          {[
+            ['Shop vouchers', shopVoucherParam],
+            ['Platform voucher', platformVoucherParam]
+          ].map(
+            ([label, amount]) =>
+              Number(amount) > 0 && (
+                <div key={label} className="flex justify-between text-green-700">
+                  <span>{label}</span>
+                  <span className="font-semibold">-{formatMoney(amount!)}</span>
+                </div>
+              )
           )}
           {shippingParam && (
             <div className="flex justify-between">

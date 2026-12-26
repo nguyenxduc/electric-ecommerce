@@ -52,9 +52,16 @@ const addressKey = (addr) => {
   return key.length >= 15 ? key : null;
 };
 
-const checkCouponAbuse = async (ctx, reasons) => {
+const checkCouponAbuse = async (ctx, coupon, reasons) => {
+  const usedByOthers = {
+    user_id: { not: BigInt(ctx.userId) },
+    // A shop voucher is recorded on that shop's order, a platform voucher on the checkout
+    ...(coupon.shop_id
+      ? { orders: { some: { coupon_id: coupon.id } } }
+      : { coupon_id: coupon.id }),
+  };
   const prior = await prisma.orderGroup.findMany({
-    where: { coupon_id: ctx.coupon.id, user_id: { not: BigInt(ctx.userId) } },
+    where: usedByOthers,
     select: { receiver_phone: true, device_id: true, client_ip: true, shipping_address: true },
     orderBy: { created_at: "desc" },
     take: 200,
@@ -62,7 +69,7 @@ const checkCouponAbuse = async (ctx, reasons) => {
   // Khop thiet bi chinh xac khong duoc phep bi day ra ngoai cua so 200 dong
   const sameDevice = ctx.deviceId
     ? await prisma.orderGroup.findFirst({
-        where: { coupon_id: ctx.coupon.id, user_id: { not: BigInt(ctx.userId) }, device_id: ctx.deviceId },
+        where: { ...usedByOthers, device_id: ctx.deviceId },
         select: { id: true },
       })
     : null;
@@ -116,9 +123,10 @@ const checkSelfDealing = async (ctx, user, reasons) => {
 
 /**
  * @param {object} ctx { userId, paymentMethod, receiverPhone, address,
- *   coupon, clientIp, deviceId, finalAmount, shopOwnerIds }
+ *   coupons, clientIp, deviceId, finalAmount, shopOwnerIds }
  * @returns {Promise<{block:boolean, couponBlocked:boolean, score:number,
- *   reasons:string[], flag:boolean, code?:string, message?:string}>}
+ *   reasons:string[], flag:boolean, code?:string, message?:string,
+ *   couponCode?:string}>} couponCode = the voucher that was refused
  */
 export const assessCheckoutRisk = async (ctx) => {
   const userId = BigInt(ctx.userId);
@@ -151,6 +159,7 @@ export const assessCheckoutRisk = async (ctx) => {
   const reasons = new Set();
   let score = 0;
 
+  const coupons = ctx.coupons || [];
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
   const [recent, failedCod, abuse, selfScore] = await Promise.all([
     prisma.orderGroup.count({ where: { user_id: userId, created_at: { gte: hourAgo } } }),
@@ -166,7 +175,7 @@ export const assessCheckoutRisk = async (ctx) => {
           },
         })
       : 0,
-    ctx.coupon ? checkCouponAbuse(ctx, reasons) : { blocked: false, ipShared: false },
+    Promise.all(coupons.map((coupon) => checkCouponAbuse(ctx, coupon, reasons))),
     checkSelfDealing(ctx, user, reasons),
   ]);
 
@@ -183,7 +192,7 @@ export const assessCheckoutRisk = async (ctx) => {
     reasons.add("PAST_FAILED_COD");
     score += 30;
   }
-  if (abuse.ipShared) {
+  if (abuse.some((a) => a.ipShared)) {
     reasons.add("COUPON_SHARED_IP");
     score += 10;
   }
@@ -197,9 +206,11 @@ export const assessCheckoutRisk = async (ctx) => {
   result.score = score;
   result.reasons = [...reasons];
   result.flag = score >= cfg.fraud_review_score;
-  if (abuse.blocked) {
+  const abused = coupons.find((_, i) => abuse[i].blocked);
+  if (abused) {
     result.couponBlocked = true;
     result.code = "COUPON_ABUSE";
+    result.couponCode = abused.code;
   }
   if (score >= cfg.fraud_block_score) {
     result.block = true;

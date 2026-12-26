@@ -121,7 +121,8 @@ export const onOrderDelivered = async (tx, order) => {
   });
 
   if (shop.tax_entity_type === "household") {
-    const base = round2(total - shipping);
+    // Tax is on what the shop earned: the platform pays its voucher share back to the shop
+    const base = round2(total + Number(full.platform_discount) - shipping);
     await tx.taxWithholding.create({
       data: {
         order_id: full.id,

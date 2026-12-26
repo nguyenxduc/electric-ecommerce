@@ -26,7 +26,8 @@ export type CreateOrderPayload = {
     email?: string
   }
   payment_method: string
-  coupon_code?: string
+  // One platform voucher and one per shop
+  coupon_codes?: string[]
   expected_total?: number
 }
 
@@ -44,9 +45,14 @@ export type Order = {
     name: string
     slug: string
   }
+  // Already taken off total_amount: by the shop voucher, and this order's share of the platform voucher
+  shop_discount?: number | string
+  platform_discount?: number | string
+  coupon?: { code: string } | null
   order_group?: {
     id: number
     group_number: string
+    coupon?: { code: string } | null
   }
   return_request?: {
     id: number
@@ -94,6 +100,8 @@ export type CreateOrderResponse = {
   tierDiscount?: number
   tierDiscountRate?: number
   discount?: number
+  shopDiscount?: number
+  platformDiscount?: number
   shippingFee?: number
   finalAmount?: number
 }

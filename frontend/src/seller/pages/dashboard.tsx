@@ -184,7 +184,7 @@ export default function SellerDashboard() {
               <>
                 <div className="flex justify-between">
                   <span className="text-gray-500">
-                    Est. platform fee ({stats.commission.ratePercent})
+                    Est. platform fee
                   </span>
                   <span className="font-medium text-red-600">
                     -{stats.commission.formatted.fee}

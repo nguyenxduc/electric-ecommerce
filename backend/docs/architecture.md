@@ -126,41 +126,105 @@ hop le, no tra ve `{ ok: false, code: "COUPON_EXPIRED" }` chu khong tra
 toan bo quy tac tinh tien kiem thu duoc bang ham thuan, khong can dung mot
 request nao — xem `tests/15-pricing.test.mjs`.
 
-### Quy tac voucher (mot cho duy nhat)
+### Voucher rules (one place only)
 
-`resolveCouponDiscount` trong `services/pricing.service.js` la noi DUY NHAT
-quyet dinh voucher co dung duoc khong. `createOrder`, `POST /coupons/validate`,
-`POST /coupons/validate-my` va `POST /coupons/quote` deu goi vao no (ba endpoint
-xem truoc di qua `previewCouponDiscount`, nhan `amount` + `shop_amounts`).
-Thu tu kiem tra:
+`resolveCouponDiscount` in `services/pricing.service.js` is the ONLY place that decides
+whether a voucher can be used. `createOrder`, `POST /coupons/validate`,
+`POST /coupons/validate-my` and `POST /coupons/quote` all call it (the three previews take
+`amount` + `shop_amounts`). It checks in this order:
 
-1. `couponStatus`: `is_active=false` → `COUPON_PAUSED`; `starts_at` o tuong lai →
-   `COUPON_NOT_STARTED`; qua `expires_at` → `COUPON_EXPIRED`; het `usage_limit` →
-   `COUPON_LIMIT_REACHED`; nguoi mua da dung du `per_user_limit` (null = khong
-   gioi han) → `used_by_you` / `COUPON_ALREADY_USED` ("You have already used this
-   voucher"). So lan dung (`userUses`) do `countUserCouponUses` trong
-   `coupon.service.js` dem: dem `order_groups` cua nguoi mua co it nhat mot don chua
-   huy, nen checkout nhieu shop chi tinh mot lan va huy don tra luot. Kho voucher
-   hien `used_by_you` o tab Expired / Used.
-2. Voucher ca nhan (`Coupon.users` khac rong) chi dung cho dung nguoi →
+1. `couponStatus`: `is_active=false` → `COUPON_PAUSED`; `starts_at` in the future →
+   `COUPON_NOT_STARTED`; past `expires_at` → `COUPON_EXPIRED`; `usage_limit` reached →
+   `COUPON_LIMIT_REACHED`; the buyer reached `per_user_limit` (null = no limit) →
+   `used_by_you` / `COUPON_ALREADY_USED` ("You have already used this voucher").
+   `countUserCouponUses` in `coupon.service.js` counts the earlier uses: a platform voucher
+   once per `order_group` that still has a live order (a checkout with several shops counts
+   once), a shop voucher once per live order of that shop. Cancelling gives the use back.
+   The voucher warehouse shows `used_by_you` in the Expired / Used tab.
+2. A personal voucher (`Coupon.users` is not empty) works only for its owner →
    `COUPON_NOT_OWNED` (403).
-3. Pham vi: voucher shop chi tinh tren phan hang cua shop do (`COUPON_SHOP_MISSING`),
-   `min_order` so voi phan hang shop; voucher san so voi ca gio.
-4. Voucher phan tram bi chan boi `max_discount`, va khong bao gio vuot tien hang.
+3. Scope: a shop voucher only looks at the goods of that shop (`COUPON_SHOP_MISSING`) and
+   compares `min_order` with them; a platform voucher looks at the whole cart.
+4. A percent voucher is capped by `max_discount`, and no voucher takes off more than the goods.
 
-Tai `createOrder`, sau khi `updateMany` chiem `used_count` (giu khoa dong voucher)
-trong cung transaction, dem lai luot dung cua nguoi mua; vuot `per_user_limit` thi
-rollback → 400, nen hai checkout song song cua cung nguoi khong lot qua gioi han.
+In `createOrder`, `updateMany` takes the use (`used_count`) and keeps the voucher row locked,
+then the buyer's uses are counted again in the same transaction. Above `per_user_limit` it
+rolls back → 400, so two checkouts of one buyer at the same time cannot pass the limit.
 
-`couponStatus` cung la nguon cho chip trang thai o kho voucher, trang seller va admin.
+`couponStatus` also feeds the status chips of the voucher warehouse and of the seller and
+admin pages.
 
-**Luu voucher.** `services/coupon.service.js`: `POST /coupons/:id/claim` ghi
-`coupon_claims` (unique user+coupon, goi lai van mot ban ghi). Chi voucher cong
-khai (`users` rong), dang bat, chua het han/het luot. Kho voucher (`GET /coupons/my`)
-= voucher ca nhan + voucher da luu, kem `status` va `source`. `GET /coupons/claimable`
-va `GET /coupons/shop/:slug` tra them co `claimed` cho nguoi dang xem. Nhap tay ma
-cong khai o checkout van dung duoc ma khong can luu; luu chi de hien trong kho va
-de checkout tu chon voucher giam nhieu nhat trong kho.
+**Saving a voucher.** `services/coupon.service.js`: `POST /coupons/:id/claim` writes
+`coupon_claims` (unique user + coupon, calling it again keeps one row). Only public vouchers
+(`users` is empty) that are on, not expired and not used up. The warehouse
+(`GET /coupons/my`) = personal vouchers + saved vouchers, with `status` and `source`.
+`GET /coupons/claimable` and `GET /coupons/shop/:slug` add `claimed` for the viewer. A public
+code typed at checkout works without saving it; saving shows it in the warehouse and lets
+checkout pick the best saved voucher of every level by itself.
+
+### Platform and shop vouchers in one checkout
+
+One checkout takes at most **one platform voucher and one voucher per shop**.
+`resolveCheckoutCoupons` (`services/pricing.service.js`) runs every voucher through
+`resolveCouponDiscount` and adds the rules for using them together:
+
+| Rule | Why |
+|---|---|
+| Shop vouchers come off first, the platform voucher is worked out on what they leave | the discounts can never add up to more than the goods |
+| `min_order` of the platform voucher is checked on the amount before the shop vouchers | choosing a shop voucher never makes the platform voucher unusable |
+| A second voucher of the same level is refused with `COUPON_LEVEL_TAKEN` | one per level |
+| One bad voucher refuses the whole order; the answer carries `code` and `coupon_code` | the buyer never pays more than the total on screen |
+
+`POST /orders` takes `coupon_codes: string[]` (`coupon_code` still works for a single one).
+What was used is stored with the order, so nobody has to work it out again:
+
+| Column | Meaning |
+|---|---|
+| `order_groups.coupon_id` | the platform voucher |
+| `order_groups.coupon_discount` | all vouchers of the checkout together |
+| `orders.coupon_id`, `orders.shop_discount` | the voucher of this order's shop and what it took off |
+| `orders.platform_discount` | this order's share of the platform voucher |
+
+What is left of an order's discount is the member discount. The platform pays for its own
+vouchers, see "Who gets the money of an order" below.
+
+Uses are taken by `claimCouponUses` and given back by `releaseCouponUses`, both in id order,
+so two checkouts with the same vouchers cannot deadlock. Cancelling an order gives back its
+shop voucher; the platform voucher comes back with the last order of the checkout.
+`onSuborderCancelled` locks the `order_groups` row first: two orders cancelled at the same
+moment used to each see the other as active, and the use was lost.
+
+`POST /coupons/quote` prices a selection for the checkout page (`codes`; without it the best
+saved voucher of every level) and lists every voucher with what it would save next to that
+selection. The page shows and sends exactly what the quote returned. Tests:
+`15-pricing`, `74-two-level-vouchers`, e2e `34-two-vouchers`.
+
+### Who gets the money of an order
+
+The platform earns a fee on what each shop sells; the shop earns the rest. All the sums are in
+`services/finance.service.js`, nothing else works them out:
+
+| Who | Amount |
+|---|---|
+| Buyer pays | `total_amount` |
+| Shop sold (gross) | `total_amount + platform_discount` |
+| Platform fee | `platform_fee` = gross x rate, rounded once per order |
+| Shop earns | gross - `platform_fee` |
+| Platform profit | `platform_fee - platform_discount`, negative when a voucher costs more than the fee |
+
+- The rate is the setting `platform_commission_rate` (default 0.05), changed under Admin >
+  Settings > Platform fee (%). `settingValueError` (`lib/settings.js`) refuses anything outside
+  0-50% on both write endpoints.
+- `platform_fee` is fixed when the order is placed, so a new rate only counts for new orders.
+- Issuing a platform voucher is not tied to the profit: the admin sees the cost on the dashboard
+  (`GET /dashboard/stats` -> `platform`), nothing blocks it.
+- Income counts delivered orders. A returned order drops out of the fee, the voucher cost and
+  the shop's income together.
+- Tax is withheld on what the shop earned (gross without shipping). The invoice shows what the
+  buyer paid.
+- The member discount still lowers the shop's gross; only vouchers of the platform are paid back.
+
+Tests: `75-platform-income`, `40-seller-tools`, e2e `35-platform-income`.
 
 **Tien te.** DB, API, checkout, voucher, loyalty luu USD `Decimal(10,2)`. Nguoi
 dung chi thay VND, doi o bien theo `USD_TO_VND_RATE` (mac dinh 25000):
@@ -183,49 +247,53 @@ nhung tong tien cac don con phai khop *tuyet doi* voi so tien thanh toan.
 ```mermaid
 sequenceDiagram
   autonumber
-  actor B as Nguoi mua
+  actor B as Buyer
   participant API as POST /api/orders
   participant DB as PostgreSQL
 
-  B->>API: items[] + dia chi + ma voucher
-  API->>DB: doc san pham, ton kho, shop
-  API->>API: kiem ton kho & mau cho tung mon
-  API->>API: gom mon theo shop
-  API->>API: tinh phi ship theo tung shop<br/>(phi rieng cua shop, neu khong co thi lay cua san)
-  API->>API: giam gia hang thanh vien (lam tron 1 lan)
-  API->>API: ap voucher — voucher shop chi giam hang shop do
+  B->>API: items[] + address + voucher codes<br/>(one of the platform, one per shop)
+  API->>DB: read products, stock, shops
+  API->>API: check stock and color of every item
+  API->>API: group the items by shop
+  API->>API: shipping fee per shop<br/>(the shop's own fee, or the platform's)
+  API->>API: member discount (rounded once per shop)
+  API->>API: shop vouchers — only the goods of that shop
+  API->>API: platform voucher on what is left,<br/>shared between the orders
 
   rect rgb(238, 246, 242)
-    note over API,DB: Tat ca trong MOT transaction
-    API->>DB: tao OrderGroup
-    loop moi mon cua ca checkout, sap theo (product_id, variant_id, mau)
-      API->>DB: tru ton kho CO DIEU KIEN (quantity >= can)
-      alt khong du hang
+    note over API,DB: All in ONE transaction
+    API->>DB: create the OrderGroup
+    loop every item of the checkout, sorted by (product_id, variant_id, color)
+      API->>DB: take stock CONDITIONALLY (quantity >= needed)
+      alt not enough stock
         DB-->>API: count = 0
-        API-->>B: 400 — san pham vua het hang
+        API-->>B: 400 — the product just sold out
       end
     end
-    loop moi shop
-      API->>DB: tao Order + OrderItem
-      API->>DB: cong diem thuong (tren tien hang, khong gom ship)
+    loop every shop
+      API->>DB: create Order + OrderItem
+      API->>DB: add reward points (on the goods, without shipping)
     end
-    API->>DB: chiem luot voucher CO DIEU KIEN (used_count < usage_limit)
-    alt voucher da het luot
-      DB-->>API: count = 0
-      API-->>B: 400 — voucher da het luot
+    loop every voucher, sorted by id
+      API->>DB: take one use CONDITIONALLY (used_count < usage_limit)
+      alt voucher used up
+        DB-->>API: count = 0
+        API-->>B: 400 — the voucher has no uses left
+      end
     end
   end
 
-  API-->>B: 201 — 1 ma checkout + N ma don
+  API-->>B: 201 — 1 checkout number + N order numbers
 ```
 
 ### Hai bat bien phai giu
 
-**Tien phai khop.** Khuyen mai duoc chia theo ti le gia tri cua tung shop;
-**don cuoi cung hap thu phan sai so lam tron** de tong cac don con luon bang
-dung tong thanh toan. Ngoai ra moi khoan giam gia deu duoc lam tron *mot lan
-tai diem tinh* — neu lam tron luc luu ma tinh tong tu gia tri chua lam tron
-thi bang chi tiet se lech 1 xu so voi tong.
+**The money must add up.** The platform voucher is shared in proportion to what is left to
+pay for each shop, and **the last order takes the rounding difference**, so the orders always
+add up to exactly the checkout total. Every discount is rounded *once, where it is worked
+out*: rounding on save while the total uses unrounded values would put the breakdown one cent
+off. The member discount is rounded per shop and then added up, so the preview and the real
+order use the same numbers.
 
 **Khong ban vuot kho.** Ca tru ton kho lan chiem luot voucher deu dung *cap
 nhat co dieu kien* thay vi doc-roi-ghi. PostgreSQL danh gia lai menh de `WHERE`
@@ -355,6 +423,27 @@ Phan cong vai tro giua hai tang:
 Day la diem mau chot voi du lieu thuong mai dien tu: gia va ton kho doi lien
 tuc, trong khi vector nhung chi duoc sinh lai theo chu ky. Neu de mo hinh doc
 gia tu noi dung da nhung thi cau tra loi la anh chup cua qua khu.
+
+### Products named in the text go first
+
+`putNamedFirst` (`lib/productSearch.js`) reorders the fused list for the search box and the
+assistant: a product whose whole name is in the text comes first (longest name wins), then names
+that hold every word of the text, then the RRF order. Without it "iphone 17" listed iPhone 17 Pro
+first, because a longer spec sheet repeats the same words more often.
+
+### What one chat turn reads (`ai/turnContext.js`)
+
+`resolveTurn` picks the products for the context and decides whether earlier messages still matter.
+
+| Question | Products in the context | Earlier messages |
+|---|---|---|
+| Names two or more products ("iPhone 16 or Galaxy S25 Edge?") | best match of each name first (`findComparedProducts`) | dropped when it shares few words with the last question |
+| Names its own subject: product type, brand or model | search result of this question | same as above |
+| Names none ("Máy đầu tiên còn mấy cái?", "Chơi game, tầm 30 triệu") | products linked in the last answer, numbered as the customer saw them, plus up to 3 new results searched together with the last question that had a subject | kept |
+| Names one and points back ("So với MacBook Air thì sao?") | both of the above | kept |
+
+The products of the last answer are read from its `/product/...-p<id>` links, then loaded again so
+price and stock are current.
 
 ### Khi Gemini treo hoac qua tai
 
@@ -582,7 +671,7 @@ va diem lay hang cua shop), xem muc 8 "Danh muc tinh/phuong 2 cap".
 |---|---|
 | `POST /orders/shop/bulk-status` `{order_ids[], status:"processing"}` | toi da 100 id; loc `shop_id = req.shop.id` truoc (id shop khac -> skipped "Order not found"), roi goi `transitionOrderStatus` tung don voi `allowedFrom: [pending]` - van giu khoa compare-and-set va chan `UNPAID`. Tra `{updated[], skipped[{id, reason}]}` |
 | `GET /orders/shop/export.csv?status&q&from&to` | cung bo loc `applyOrderListFilters` (`lib/orderFilters.js`, dung chung admin/seller/finance); `lib/csv.js` boc ngoac kep moi o va them `'` truoc o bat dau bang `= + - @` (chong CSV injection); toi da 5000 dong |
-| `GET /dashboard/shop/finance?from&to` | `services/finance.service.js`: released = don `delivered`, pending = `processing`/`shipped`, phi san tren released. Ty le va cong thuc phi (`computeCommission`) dung chung voi "Platform fee / Net payout" cua dashboard seller |
+| `GET /dashboard/shop/finance?from&to` | `services/finance.service.js`: released = `delivered` orders, pending = `processing`/`shipped`. Fee and net are sums of the fee stored with each order, same as "Est. platform fee / net payout" on the seller dashboard |
 
 ### Theo doi shop
 
@@ -787,10 +876,11 @@ Lop thu ba la lop quan trong nhat va cung de quen nhat: no ngan seller A doc
 don hang hay sua san pham cua seller B. Chi kiem tra vai tro thoi thi *chua du*,
 vi ca hai deu co vai tro `seller`.
 
-Truoc ca ba lop, `middleware/scalarBody.middleware.js` bat `email`, `password`,
-`new_password`, `code`, `coupon_code` trong body phai la chuoi. Prisma hieu
-object trong `where` la bo loc, nen `{"email": {"contains": "@"}}` tung dang
-nhap duoc bang mat khau doan ma khong can biet email (tests/29-scalar-inputs).
+Before all three layers, `middleware/scalarBody.middleware.js` requires `email`, `password`,
+`new_password`, `code` and `coupon_code` in the body to be text (`parseCouponCodes` checks the
+list `coupon_codes`). Prisma reads an object inside `where` as a filter, so
+`{"email": {"contains": "@"}}` once allowed signing in with a guessed password and no email
+(tests/29-scalar-inputs).
 
 ### Khoa tai khoan (suspension)
 

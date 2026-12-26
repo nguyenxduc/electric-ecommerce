@@ -3,8 +3,16 @@ import { ORDER_STATUS } from "../constants/status.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { effectiveDiscount } from "../lib/productQuery.js";
 import { getShopTodo, getAdminTodo } from "../services/todo.service.js";
-import { computeCommission, getShopFinance as buildShopFinance } from "../services/finance.service.js";
+import {
+  INCOME_SUM,
+  getCommissionRate,
+  getPlatformIncome,
+  getShopFinance as buildShopFinance,
+  shopGross,
+  shopIncome,
+} from "../services/finance.service.js";
 import { formatVnd } from "../lib/gatewayAmount.js";
+import { round2 } from "../services/pricing.service.js";
 
 // Get dashboard statistics.
 // shopId (optional) scopes orders/products to one shop (seller dashboard).
@@ -68,7 +76,7 @@ const buildDashboardStats = async (res, shopId = null) => {
       }),
       // Sales last 7 days
       prisma.order.aggregate({
-        _sum: { total_amount: true },
+        _sum: INCOME_SUM,
         where: {
           ...whereRevenueOrders,
           created_at: { gte: last7Days },
@@ -76,7 +84,7 @@ const buildDashboardStats = async (res, shopId = null) => {
       }),
       // Sales previous 7 days
       prisma.order.aggregate({
-        _sum: { total_amount: true },
+        _sum: INCOME_SUM,
         where: {
           ...whereRevenueOrders,
           created_at: { gte: previous7DaysStart, lt: previous7DaysEnd },
@@ -138,7 +146,7 @@ const buildDashboardStats = async (res, shopId = null) => {
       }),
       // Total revenue (all time)
       prisma.order.aggregate({
-        _sum: { total_amount: true },
+        _sum: INCOME_SUM,
         where: whereRevenueOrders,
       }),
     ]);
@@ -151,17 +159,20 @@ const buildDashboardStats = async (res, shopId = null) => {
       return `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}%`;
     };
 
-    const totalSales = Number(totalSalesLast7Days._sum.total_amount || 0);
-    const totalSalesPrev = Number(totalSalesPrevious7Days._sum.total_amount || 0);
-    const revenue = Number(totalRevenue._sum.total_amount || 0);
+    // A shop sees what it sold, the admin what the buyers paid. They differ by the platform vouchers.
+    const salesOf = ({ _sum }) => (shopId ? shopGross(_sum) : Number(_sum.total_amount || 0));
+    const totalSales = salesOf(totalSalesLast7Days);
+    const totalSalesPrev = salesOf(totalSalesPrevious7Days);
+    const revenue = salesOf(totalRevenue);
 
     // Seller view: show the platform commission cut and net payout amount.
     let commission = null;
     if (shopId) {
-      const { rate, fee, net } = await computeCommission(revenue);
+      const rate = await getCommissionRate();
+      const { fee, net } = shopIncome(totalRevenue._sum);
       commission = {
         rate,
-        ratePercent: `${(rate * 100).toFixed(0)}%`,
+        ratePercent: `${round2(rate * 100)}%`,
         fee,
         netRevenue: net,
         formatted: {
@@ -170,6 +181,8 @@ const buildDashboardStats = async (res, shopId = null) => {
         },
       };
     }
+
+    const platform = shopId ? null : await getPlatformIncome();
 
     const followers = shopId
       ? await prisma.shopFollow.count({ where: { shop_id: shopId } })
@@ -223,6 +236,7 @@ const buildDashboardStats = async (res, shopId = null) => {
           formatted: formatCurrency(revenue),
         },
         ...(commission && { commission }),
+        ...(platform && { platform }),
         ...(followers !== null && { followers: { total: followers, formatted: formatNumber(followers) } }),
       },
     });

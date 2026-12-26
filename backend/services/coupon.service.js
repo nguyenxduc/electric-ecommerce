@@ -13,7 +13,14 @@
 
 import { prisma } from "../lib/db.js";
 import { ORDER_STATUS, SHOP_STATUS } from "../constants/status.js";
-import { couponStatus } from "./pricing.service.js";
+import {
+  couponStatus,
+  pickBestCoupons,
+  previewCart,
+  resolveCheckoutCoupons,
+  resolveCouponDiscount,
+  round2,
+} from "./pricing.service.js";
 
 const shopSelect = { id: true, name: true, slug: true };
 
@@ -26,26 +33,118 @@ const publicLiveWhere = (now) => ({
 });
 
 /**
- * So lan nguoi mua da dung moi voucher: dem checkout (order_group) con it nhat
- * mot don chua huy, nen checkout nhieu shop chi tinh mot lan va huy don tra luot.
- * `client` la prisma hoac tx (de dem trong cung giao dich khi dat don).
+ * How often the buyer used each voucher. A platform voucher counts once per
+ * checkout that still has a live order; a shop voucher counts once per live
+ * order of that shop. Cancelling therefore gives the use back.
+ * `client` is prisma, or tx to count inside the transaction that places the order.
  *
- * @returns {Promise<Map<string, number>>} couponId -> so lan
+ * @returns {Promise<Map<string, number>>} couponId -> uses
  */
 export const countUserCouponUses = async (client, userId, couponIds) => {
   const uses = new Map();
   if (!couponIds.length) return uses;
-  const rows = await client.orderGroup.groupBy({
-    by: ["coupon_id"],
-    where: {
-      user_id: BigInt(userId),
-      coupon_id: { in: couponIds.map((id) => BigInt(id)) },
-      orders: { some: { status: { not: ORDER_STATUS.CANCELLED } } },
-    },
-    _count: { _all: true },
-  });
+  const mine = {
+    user_id: BigInt(userId),
+    coupon_id: { in: couponIds.map((id) => BigInt(id)) },
+  };
+  const live = { status: { not: ORDER_STATUS.CANCELLED }, deleted_at: null };
+  const perCoupon = { by: ["coupon_id"], _count: { _all: true } };
+  const rows = [
+    ...(await client.orderGroup.groupBy({
+      ...perCoupon,
+      where: { ...mine, orders: { some: live } },
+    })),
+    ...(await client.order.groupBy({ ...perCoupon, where: { ...mine, ...live } })),
+  ];
   for (const r of rows) uses.set(r.coupon_id.toString(), r._count._all);
   return uses;
+};
+
+const MAX_CODES = 50;
+
+/**
+ * Voucher codes sent by the client: a list of texts without duplicates, or null
+ * when it is anything else. Prisma reads an object inside `where` as a filter
+ * ({ not: "" } matches every voucher), so nothing but texts may pass.
+ */
+export const parseCouponCodes = (value) => {
+  if (!Array.isArray(value) || value.length > MAX_CODES) return null;
+  if (value.some((code) => typeof code !== "string")) return null;
+  return [...new Set(value.map((code) => code.trim()).filter(Boolean))];
+};
+
+/**
+ * Loads vouchers by code, in the order given. `unknown` lists the codes that
+ * match no voucher, in the shape of `rejected` in resolveCheckoutCoupons.
+ */
+export const loadCouponsByCode = async (codes) => {
+  const rows = codes.length
+    ? await prisma.coupon.findMany({
+        where: { code: { in: codes }, deleted_at: null },
+        include: { users: { select: { id: true } }, shop: { select: shopSelect } },
+      })
+    : [];
+  const byCode = new Map(rows.map((c) => [c.code, c]));
+  return {
+    coupons: codes.filter((code) => byCode.has(code)).map((code) => byCode.get(code)),
+    unknown: codes
+      .filter((code) => !byCode.has(code))
+      .map((code) => ({
+        coupon: { code },
+        code: "COUPON_NOT_FOUND",
+        message: "Invalid coupon code",
+      })),
+  };
+};
+
+const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Takes one use of every voucher of the checkout, inside the transaction that
+ * places the order.
+ *
+ * usage_limit was checked BEFORE the transaction, so two buyers at the same
+ * moment both read "one left" and both go on. Only this conditional update stops
+ * them: PostgreSQL evaluates WHERE again after the first transaction commits, so
+ * the second one matches nothing and gets count = 0. Stock is taken the same way.
+ *
+ * Vouchers are locked in id order, here and in releaseCouponUses, so checkouts
+ * and cancellations that share vouchers never wait for each other in a circle.
+ *
+ * @throws COUPON_EXHAUSTED:<code> | COUPON_USED_BY_USER:<code>
+ */
+export const claimCouponUses = async (tx, userId, coupons) => {
+  for (const coupon of [...coupons].sort((a, b) => byId(a.id, b.id))) {
+    const claimWhere = { id: coupon.id, deleted_at: null };
+    if (coupon.usage_limit != null) {
+      // used_count may be null in the schema; null means 0
+      claimWhere.OR = [{ used_count: null }, { used_count: { lt: coupon.usage_limit } }];
+    }
+    const claimed = await tx.coupon.updateMany({
+      where: claimWhere,
+      data: { used_count: { increment: 1 } },
+    });
+    if (claimed.count === 0) throw new Error(`COUPON_EXHAUSTED:${coupon.code}`);
+    // The updateMany above keeps the voucher row locked until commit, so two
+    // checkouts of one buyer with the same voucher queue up here. Counting again
+    // (this checkout included) stops them from passing per_user_limit.
+    if (coupon.per_user_limit != null) {
+      const mine = await countUserCouponUses(tx, userId, [coupon.id]);
+      if ((mine.get(coupon.id.toString()) ?? 0) > coupon.per_user_limit) {
+        throw new Error(`COUPON_USED_BY_USER:${coupon.code}`);
+      }
+    }
+  }
+};
+
+/** Gives back one use of each voucher, inside the transaction that cancels the order. */
+export const releaseCouponUses = async (tx, couponIds) => {
+  for (const id of [...couponIds].sort(byId)) {
+    await tx.coupon.updateMany({
+      where: { id, used_count: { gt: 0 } },
+      data: { used_count: { decrement: 1 } },
+    });
+  }
 };
 
 const withStatus = (coupon, now, userUses = 0) => {
@@ -213,3 +312,77 @@ export const listCheckoutCandidates = async ({ userId, shopIds, now = new Date()
     ...claimable.filter((c) => !seen.has(c.id.toString())),
   ];
 };
+
+/**
+ * Vouchers for the checkout page: the list to choose from, and what the chosen
+ * ones save together. Same rules as placing the order, so the numbers match.
+ *
+ * @param {object} cart
+ * @param {number} cart.amount goods after the member discount
+ * @param {Record<string, number>} cart.shopAmounts the same amount per shop
+ * @param {string[]|null} cart.codes chosen vouchers; null = pick the best ones
+ *   from the buyer's warehouse
+ */
+export const quoteCart = async ({ userId, amount, shopAmounts, codes, now = new Date() }) => {
+  const shopIds = Object.keys(shopAmounts).filter((id) => /^\d+$/.test(id));
+  const [listed, chosen] = await Promise.all([
+    listCheckoutCandidates({ userId, shopIds, now }),
+    loadCouponsByCode(codes ?? []),
+  ]);
+  const uses = await countUserCouponUses(
+    prisma,
+    userId,
+    [...listed, ...chosen.coupons].filter((c) => c.per_user_limit != null).map((c) => c.id)
+  );
+  const cart = {
+    ...previewCart({ amount, shopAmounts }),
+    usesOf: (c) => uses.get(c.id.toString()) ?? 0,
+    userId,
+    now,
+  };
+  const used = resolveCheckoutCoupons({
+    ...cart,
+    coupons: codes
+      ? chosen.coupons
+      : pickBestCoupons({ ...cart, coupons: listed.filter((c) => c.claimed) }),
+  });
+  const shopDiscountTotal = round2(used.couponDiscount - used.platformDiscount);
+
+  return {
+    coupons: listed.map((coupon) => {
+      const outcome = resolveCouponDiscount({
+        ...cart,
+        coupon,
+        userUses: cart.usesOf(coupon),
+        shopDiscountTotal,
+      });
+      return {
+        ...coupon,
+        applicable: outcome.ok,
+        discount: outcome.ok ? outcome.couponDiscount : 0,
+        reason: outcome.ok ? null : outcome.message,
+        reason_code: outcome.ok ? null : outcome.code,
+      };
+    }),
+    selection: {
+      codes: used.applied.map(({ coupon }) => coupon.code),
+      items: describeApplied(used.applied),
+      discount: used.couponDiscount,
+      shop_discount: shopDiscountTotal,
+      platform_discount: used.platformDiscount,
+      rejected: [...chosen.unknown, ...used.rejected].map((r) => ({
+        code: r.coupon.code,
+        reason: r.message,
+        reason_code: r.code,
+      })),
+    },
+  };
+};
+
+/** Applied vouchers for the client: code, shop (null = platform) and amount. */
+export const describeApplied = (applied) =>
+  applied.map(({ coupon, discount }) => ({
+    code: coupon.code,
+    shop: coupon.shop ?? null,
+    discount,
+  }));

@@ -2,6 +2,7 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { useDashboardStats, useTopProducts, useBehaviorAnalytics, useAdminTodo } from '../hooks'
 import TodoPanel from '../components/common/TodoPanel'
+import PlatformIncomeCard from '../components/dashboard/PlatformIncomeCard'
 
 export default function AdminDashboard() {
   const { data: statsData, isLoading: statsLoading } = useDashboardStats()
@@ -67,6 +68,8 @@ export default function AdminDashboard() {
           }}
         />
       </div>
+
+      {stats?.platform && <PlatformIncomeCard income={stats.platform} />}
 
       <div className="bg-white rounded border">
         <div className="p-4 border-b">

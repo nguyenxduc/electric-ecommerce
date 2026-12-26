@@ -1,5 +1,6 @@
 import { prisma } from "../lib/db.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
+import { settingValueError } from "../lib/settings.js";
 
 // Get all settings (admin only)
 export const getAllSettings = asyncHandler(async (req, res) => {
@@ -105,6 +106,9 @@ export const upsertSetting = asyncHandler(async (req, res) => {
     });
   }
 
+  const valueError = settingValueError(key, value);
+  if (valueError) return res.status(400).json({ message: valueError });
+
   // Convert value to string for storage
   let stringValue = String(value);
   if (type === "json" && typeof value === "object") {
@@ -152,6 +156,9 @@ export const updateSetting = asyncHandler(async (req, res) => {
   if (!existing) {
     return res.status(404).json({ message: "Setting not found" });
   }
+
+  const valueError = value === undefined ? null : settingValueError(key, value);
+  if (valueError) return res.status(400).json({ message: valueError });
 
   // Convert value to string for storage
   let stringValue = existing.value;
