@@ -12,6 +12,7 @@ import {
   BUYER_CANCELLABLE_STATUSES,
 } from "../constants/status.js";
 import { getSettingNumber } from "../lib/settings.js";
+import { INCOME_SUM, getCommissionRate, platformFee, shopGross } from "../services/finance.service.js";
 import {
   actorFromReq,
   cancelInTx,
@@ -265,9 +266,10 @@ export const createOrder = async (req, res) => {
     const parsedShippingAddress = normalizedAddress.data;
 
     // Phi van chuyen tinh rieng tung gian hang, mac dinh lay tu cau hinh san.
-    const [platformShippingFee, platformFreeThreshold] = await Promise.all([
+    const [platformShippingFee, platformFreeThreshold, commissionRate] = await Promise.all([
       getSettingNumber("shipping_fee", 9.99),
       getSettingNumber("free_shipping_threshold", 199),
+      getCommissionRate(),
     ]);
     // Che do "flat" (mac dinh) giu nguyen applyShopShipping; che do "carrier"
     // bao gia theo can nang + dia chi qua don vi van chuyen.
@@ -445,6 +447,10 @@ export const createOrder = async (req, res) => {
             coupon_id: couponIdOfShop(group.shopId),
             shop_discount: group.shopDiscount,
             platform_discount: group.platformDiscount,
+            platform_fee: platformFee(
+              shopGross({ total_amount: group.finalTotal, platform_discount: group.platformDiscount }),
+              commissionRate
+            ),
             order_items: {
               createMany: { data: group.items.map((it) => it.data) },
             },
@@ -1049,7 +1055,7 @@ export const getShopOrderStats = asyncHandler(async (req, res) => {
       }),
       // Doanh thu khong tinh don da huy/tra hang (cung quy tac voi dashboard)
       prisma.order.aggregate({
-        _sum: { total_amount: true },
+        _sum: INCOME_SUM,
         where: {
           ...whereActive,
           status: { notIn: [ORDER_STATUS.CANCELLED, ORDER_STATUS.RETURNED] },
@@ -1062,6 +1068,6 @@ export const getShopOrderStats = asyncHandler(async (req, res) => {
         include: { user: { select: { id: true, name: true } } },
       }),
     ]);
-  const revenue = Number(revenueRows._sum.total_amount || 0);
+  const revenue = shopGross(revenueRows._sum);
   res.json({ total_orders, pending_orders, revenue, recent_orders });
 });

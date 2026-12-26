@@ -185,10 +185,8 @@ What was used is stored with the order, so nobody has to work it out again:
 | `orders.coupon_id`, `orders.shop_discount` | the voucher of this order's shop and what it took off |
 | `orders.platform_discount` | this order's share of the platform voucher |
 
-What is left of an order's discount is the member discount. The share of the platform
-voucher lowers `orders.total_amount`, and payouts, platform fee and tax are worked out from
-that total, so today the shops pay for platform vouchers. `platform_discount` holds the
-amount to give back if the platform should pay instead.
+What is left of an order's discount is the member discount. The platform pays for its own
+vouchers, see "Who gets the money of an order" below.
 
 Uses are taken by `claimCouponUses` and given back by `releaseCouponUses`, both in id order,
 so two checkouts with the same vouchers cannot deadlock. Cancelling an order gives back its
@@ -200,6 +198,33 @@ moment used to each see the other as active, and the use was lost.
 saved voucher of every level) and lists every voucher with what it would save next to that
 selection. The page shows and sends exactly what the quote returned. Tests:
 `15-pricing`, `74-two-level-vouchers`, e2e `34-two-vouchers`.
+
+### Who gets the money of an order
+
+The platform earns a fee on what each shop sells; the shop earns the rest. All the sums are in
+`services/finance.service.js`, nothing else works them out:
+
+| Who | Amount |
+|---|---|
+| Buyer pays | `total_amount` |
+| Shop sold (gross) | `total_amount + platform_discount` |
+| Platform fee | `platform_fee` = gross x rate, rounded once per order |
+| Shop earns | gross - `platform_fee` |
+| Platform profit | `platform_fee - platform_discount`, negative when a voucher costs more than the fee |
+
+- The rate is the setting `platform_commission_rate` (default 0.05), changed under Admin >
+  Settings > Platform fee (%). `settingValueError` (`lib/settings.js`) refuses anything outside
+  0-50% on both write endpoints.
+- `platform_fee` is fixed when the order is placed, so a new rate only counts for new orders.
+- Issuing a platform voucher is not tied to the profit: the admin sees the cost on the dashboard
+  (`GET /dashboard/stats` -> `platform`), nothing blocks it.
+- Income counts delivered orders. A returned order drops out of the fee, the voucher cost and
+  the shop's income together.
+- Tax is withheld on what the shop earned (gross without shipping). The invoice shows what the
+  buyer paid.
+- The member discount still lowers the shop's gross; only vouchers of the platform are paid back.
+
+Tests: `75-platform-income`, `40-seller-tools`, e2e `35-platform-income`.
 
 **Tien te.** DB, API, checkout, voucher, loyalty luu USD `Decimal(10,2)`. Nguoi
 dung chi thay VND, doi o bien theo `USD_TO_VND_RATE` (mac dinh 25000):
@@ -646,7 +671,7 @@ va diem lay hang cua shop), xem muc 8 "Danh muc tinh/phuong 2 cap".
 |---|---|
 | `POST /orders/shop/bulk-status` `{order_ids[], status:"processing"}` | toi da 100 id; loc `shop_id = req.shop.id` truoc (id shop khac -> skipped "Order not found"), roi goi `transitionOrderStatus` tung don voi `allowedFrom: [pending]` - van giu khoa compare-and-set va chan `UNPAID`. Tra `{updated[], skipped[{id, reason}]}` |
 | `GET /orders/shop/export.csv?status&q&from&to` | cung bo loc `applyOrderListFilters` (`lib/orderFilters.js`, dung chung admin/seller/finance); `lib/csv.js` boc ngoac kep moi o va them `'` truoc o bat dau bang `= + - @` (chong CSV injection); toi da 5000 dong |
-| `GET /dashboard/shop/finance?from&to` | `services/finance.service.js`: released = don `delivered`, pending = `processing`/`shipped`, phi san tren released. Ty le va cong thuc phi (`computeCommission`) dung chung voi "Platform fee / Net payout" cua dashboard seller |
+| `GET /dashboard/shop/finance?from&to` | `services/finance.service.js`: released = `delivered` orders, pending = `processing`/`shipped`. Fee and net are sums of the fee stored with each order, same as "Est. platform fee / net payout" on the seller dashboard |
 
 ### Theo doi shop
 

@@ -124,24 +124,23 @@ test('finance totals equal own delivered orders minus platform fee', async () =>
   assert.equal(res.status, 200, JSON.stringify(res.json))
   const d = res.json.data
 
-  const sumOf = async status =>
-    Number(
-      (
-        await prisma.order.aggregate({
-          _sum: { total_amount: true },
-          where: { shop_id: shopId, deleted_at: null, status }
-        })
-      )._sum.total_amount || 0
-    )
+  const sumOf = async status => {
+    const { _sum } = await prisma.order.aggregate({
+      _sum: { total_amount: true, platform_discount: true, platform_fee: true },
+      where: { shop_id: shopId, deleted_at: null, status }
+    })
+    return { gross: round2(Number(_sum.total_amount) + Number(_sum.platform_discount)), fee: Number(_sum.platform_fee) }
+  }
   const released = await sumOf('delivered')
   const pending = await sumOf({ in: ['processing', 'shipped'] })
-  assert.equal(d.released.amount, released)
-  assert.equal(d.pending.amount, pending)
+  assert.equal(d.released.amount, released.gross)
+  assert.equal(d.pending.amount, pending.gross)
   // Cung ty le phi voi dashboard seller
   const dash = await req('/dashboard/shop/stats', { token: seller1 })
   assert.equal(d.rate, dash.json.data.commission.rate)
-  assert.equal(d.fee, round2(released * d.rate))
-  assert.equal(d.net, round2(released - d.fee))
+  assert.ok(released.fee > 0)
+  assert.equal(d.fee, released.fee)
+  assert.equal(d.net, round2(released.gross - released.fee))
   assert.ok(d.orders.some(o => String(o.id) === id && o.status === 'delivered'))
 
   // Loc ngay: hom nay co don vua giao, ngay xa trong qua khu thi rong

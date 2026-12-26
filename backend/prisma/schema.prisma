@@ -395,6 +395,8 @@ model Order {
   // Already taken off total_amount: by the shop voucher, and this order's share of the platform voucher
   shop_discount     Decimal   @default(0.0) @db.Decimal(10, 2)
   platform_discount Decimal   @default(0.0) @db.Decimal(10, 2)
+  // What the platform earns on this order, fixed when it is placed: a later change of the rate leaves it alone
+  platform_fee      Decimal   @default(0.0) @db.Decimal(10, 2)
   created_at        DateTime  @default(now())
   updated_at        DateTime  @updatedAt
   deleted_at        DateTime?

@@ -1,5 +1,13 @@
 import axiosClient from '../../lib/axios'
 
+type PlatformIncome = {
+  fees: number
+  // Platform vouchers on these orders, paid by the platform
+  vouchers: number
+  profit: number
+  count: number
+}
+
 export type DashboardStats = {
   sales: {
     current: number
@@ -45,6 +53,8 @@ export type DashboardStats = {
     total: number
     formatted: string
   }
+  // Admin stats only: delivered orders, and `pending` for the ones on their way
+  platform?: PlatformIncome & { rate: number; pending: PlatformIncome }
   // Present on the seller (shop-scoped) stats only
   followers?: { total: number; formatted: string }
   commission?: {
@@ -179,7 +189,9 @@ export type ShopFinance = {
     order_number: string | null
     created_at: string
     status: string
+    // Includes platform_voucher: the platform pays that part to the shop
     gross: number
+    platform_voucher: number
     fee: number
     net: number
   }[]

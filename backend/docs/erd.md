@@ -365,6 +365,7 @@ erDiagram
     bigint coupon_id
     decimal shop_discount
     decimal platform_discount
+    decimal platform_fee
     datetime created_at
     datetime updated_at
     datetime deleted_at

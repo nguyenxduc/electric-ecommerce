@@ -15,3 +15,17 @@ export const getSettingNumber = async (key, defaultValue) => {
     return defaultValue;
   }
 };
+
+export const COMMISSION_RATE_KEY = "platform_commission_rate";
+const MAX_COMMISSION_RATE = 0.5;
+
+/** Why a value cannot be saved for this key, or null. Only keys that move money are checked. */
+export const settingValueError = (key, value) => {
+  if (key !== COMMISSION_RATE_KEY) return null;
+  // Number("") is 0, which would switch the fee off by accident
+  const text = String(value).trim();
+  const rate = text === "" ? NaN : Number(text);
+  return rate >= 0 && rate <= MAX_COMMISSION_RATE
+    ? null
+    : `The platform fee must be between 0% and ${MAX_COMMISSION_RATE * 100}%`;
+};

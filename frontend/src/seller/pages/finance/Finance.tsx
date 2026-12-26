@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useShopFinance } from '../../../admin/hooks'
 import { formatPrice } from '../../../client/utils/formatMoney'
+import { ratePercent } from '../../../admin/utils/rate'
 
 const STATUS_CLASS: Record<string, string> = {
   delivered: 'bg-green-100 text-green-700',
@@ -17,12 +18,11 @@ export default function SellerFinance() {
     from: from || undefined,
     to: to || undefined
   })
-  const pct = data ? ` (${(data.rate * 100).toFixed(0)}%)` : ''
 
   const cards = [
     { title: 'Released', value: data?.released.amount, hint: `${data?.released.count ?? 0} delivered orders` },
     { title: 'Pending', value: data?.pending.amount, hint: `${data?.pending.count ?? 0} processing / shipped` },
-    { title: `Platform fee${pct}`, value: data?.fee, hint: 'On released revenue' },
+    { title: 'Platform fee', value: data?.fee, hint: data ? `New orders: ${ratePercent(data.rate)}` : '' },
     { title: 'Net income', value: data?.net, hint: 'Released minus platform fee' }
   ]
 
@@ -148,8 +148,9 @@ export default function SellerFinance() {
               </>
             )}
             <p className="px-3 py-2 border-t text-xs text-gray-500">
-              Showing the latest 50 orders. Pending orders are paid out once delivered; per-order fees
-              are rounded individually.
+              Showing the latest 50 orders. Pending orders are paid out once delivered. Gross includes
+              platform vouchers: the platform pays that part to you. The fee of an order is fixed when
+              it is placed.
             </p>
           </div>
         </>
