@@ -363,7 +363,9 @@ test('IPN tre sau khi chi huy mot don con: REFUND_OWED dung bang so tien don da 
   const payment = await prisma.payment.create({
     data: {
       order_group_id: groupId, provider: 'momo', amount: totalA + totalB, currency: 'USD', status: 'pending',
-      momo_order_id: `EDGE${tag}`, momo_request_id: `EDGER${tag}`
+      momo_order_id: `EDGE${tag}`, momo_request_id: `EDGER${tag}`,
+      // MoMo tra IPN bang VND: so tien da gui cong luc tao link
+      amount_vnd: Math.round((totalA + totalB) * 25000)
     }
   })
   paymentIds.push(payment.id)
@@ -375,7 +377,7 @@ test('IPN tre sau khi chi huy mot don con: REFUND_OWED dung bang so tien don da 
 
   const p = {
     partnerCode: 'MOMO', orderId: payment.momo_order_id, requestId: payment.momo_request_id,
-    amount: String(payment.amount), orderInfo: 'edge', orderType: 'momo_wallet', transId: '9001',
+    amount: String(payment.amount_vnd), orderInfo: 'edge', orderType: 'momo_wallet', transId: '9001',
     resultCode: 0, message: 'Successful.', payType: 'qr', responseTime: '1700000000000', extraData: ''
   }
   p.signature = momoSign(p)

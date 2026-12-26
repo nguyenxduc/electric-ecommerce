@@ -22,6 +22,8 @@ import {
 async function clearDatabase() {
   // Bang moi tham chieu users/coupons: xoa truoc
   await prisma.couponClaim.deleteMany();
+  // notifications khong co khoa ngoai toi users: xoa user khong keo theo, phai xoa rieng
+  await prisma.notification.deleteMany();
   await prisma.userAddress.deleteMany();
   // Hanh vi va diem cham AI cu tro toi tai khoan, san pham, cuoc chat sap bi xoa: giu lai
   // thi trang admin hien dong "#null" va phieu chuyen doi tinh ca khach khong con ton tai.

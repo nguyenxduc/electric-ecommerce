@@ -48,6 +48,7 @@ interface OrderDetail {
 const PAYMENT_LABEL: Record<string, string> = {
   cod: 'Cash on delivery',
   momo: 'MoMo',
+  vnpay: 'VNPay',
   credit_card: 'Card',
   bank_transfer: 'Bank transfer'
 }

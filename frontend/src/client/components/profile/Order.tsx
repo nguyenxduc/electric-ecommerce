@@ -10,7 +10,7 @@ import { ShopChatPanel } from '../chat/ChatWidget'
 import { useUserOrders } from '../../hooks/useUserOrders'
 import { useAddToCart } from '../../hooks/useCart'
 import { cancelMyOrder, requestReturn } from '../../services/orderService'
-import { retryMomoPayment } from '../../services/paymentService'
+import { createVnpayPayment, retryMomoPayment } from '../../services/paymentService'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '../../../lib/apiError'
@@ -217,19 +217,28 @@ const Order = () => {
     }
   }
 
-  // Tao lai link MoMo cho ca checkout roi chuyen sang cong thanh toan
+  // Tao lai link cho ca checkout theo dung cong da chon roi chuyen sang cong thanh toan
   const payNow = useMutation({
-    mutationFn: (groupId: number) => retryMomoPayment(groupId),
-    onSuccess: data => {
-      const target = data.payUrl || data.deeplink
+    mutationFn: async ({ groupId, method }: { groupId: number; method?: string }) => {
+      if (method === 'vnpay') {
+        const { paymentUrl } = await createVnpayPayment({ order_group_id: groupId })
+        return paymentUrl
+      }
+      const data = await retryMomoPayment(groupId)
+      return data.payUrl || data.deeplink
+    },
+    onSuccess: target => {
       if (target) window.location.href = target
       else toast.error('Could not start payment, please try again')
     },
     onError: err => toast.error(apiErrorMessage(err, 'Could not start payment'))
   })
   const payAction = (order: MappedOrder) =>
-    isUnpaidOnline(order) && order.groupId ? () => payNow.mutate(order.groupId!) : undefined
-  const paying = (order: MappedOrder) => payNow.isPending && payNow.variables === order.groupId
+    isUnpaidOnline(order) && order.groupId
+      ? () => payNow.mutate({ groupId: order.groupId!, method: order.paymentType })
+      : undefined
+  const paying = (order: MappedOrder) =>
+    payNow.isPending && payNow.variables?.groupId === order.groupId
 
   const cardActions = (order: MappedOrder) => ({
     onPayNow: payAction(order),

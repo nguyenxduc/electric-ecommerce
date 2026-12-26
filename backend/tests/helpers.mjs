@@ -1,6 +1,10 @@
 // Shared helpers for the API test suites.
 // Requires the backend running (npm run dev / node server.js) against a
 // freshly seeded database (npm run seed).
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 export const API = process.env.API_URL || 'http://localhost:3000/api'
 
 export const req = async (path, { method = 'GET', token, body } = {}) => {
@@ -31,8 +35,38 @@ export const req = async (path, { method = 'GET', token, body } = {}) => {
 
 const tokenCache = new Map()
 
+// Moi file test la mot tien trinh rieng: cache trong bo nho khong giu qua file, nen
+// moi luot `npm test` tung ton ~200 lan POST /auth/login, chay lai trong 15 phut la
+// het luot authLimiter (300) va do hang loat. Luu token ra file tam dung chung, chi
+// dung lai khi GET /auth/me (khong ton luot) xac nhan token con hop le va dung nguoi:
+// sau khi seed lai hay doi/reset mat khau token cu bi tu choi, se dang nhap lai.
+const TOKEN_FILE = path.join(os.tmpdir(), `ngx-test-tokens-${Buffer.from(API).toString('hex').slice(-24)}.json`)
+const readTokenFile = () => {
+  try {
+    return JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+const saveToken = (email, token) => {
+  try {
+    fs.writeFileSync(TOKEN_FILE, JSON.stringify({ ...readTokenFile(), [email]: token }))
+  } catch {
+    // cache chi de tiet kiem luot dang nhap, ghi loi thi bo qua
+  }
+}
+
 export const login = async email => {
   if (tokenCache.has(email)) return tokenCache.get(email)
+  const saved = readTokenFile()[email]
+  if (saved) {
+    const me = await req('/auth/me', { token: saved })
+    const meEmail = me.json?.data?.user?.email ?? me.json?.user?.email ?? me.json?.data?.email
+    if (me.status === 200 && meEmail === email) {
+      tokenCache.set(email, saved)
+      return saved
+    }
+  }
   const res = await req('/auth/login', {
     method: 'POST',
     body: { email, password: 'password123' }
@@ -42,6 +76,7 @@ export const login = async email => {
     throw new Error(`Login failed for ${email}: ${JSON.stringify(res.json)}`)
   }
   tokenCache.set(email, token)
+  saveToken(email, token)
   return token
 }
 

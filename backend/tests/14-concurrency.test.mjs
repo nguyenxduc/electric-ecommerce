@@ -176,7 +176,8 @@ test('IPN hop le phat lai lan hai khong ghi de ban ghi thanh toan', {
     partnerCode: 'MOMO',
     orderId: payment.momo_order_id,
     requestId: payment.momo_request_id,
-    amount: String(payment.amount),
+    // MoMo gui so tien VND da tao link, khong phai USD luu o amount
+    amount: String(payment.amount_vnd),
     orderInfo: 'Test replay',
     orderType: 'momo_wallet',
     transId: '111111',

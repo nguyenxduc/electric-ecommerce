@@ -2,12 +2,14 @@ import { prisma } from "./db.js";
 import { ROLES } from "../constants/roles.js";
 
 // Programmatic notification writer, usable from any controller (shop
-// approval, new order for seller, ...). user_id = null means broadcast.
+// approval, new order for seller, ...). Can userId: thong bao chung cho moi nguoi
+// dung createNotification (tach mot dong rieng cho tung user).
 // Mirrors the shape used by notification.controller.js::createNotification.
 // link: duong dan noi bo (bat dau bang "/", khong phai "//") de bam vao thong bao; sai thi bo qua.
 export async function notifyUser({ userId = null, title, message, type = "SYSTEM", link = null }) {
   try {
-    if (!title || !message) return null;
+    // Khong ghi dong user_id null: khong ai danh dau da doc rieng duoc (badge ket)
+    if (!title || !message || !userId) return null;
     const safeLink =
       typeof link === "string" && link.startsWith("/") && !link.startsWith("//") ? link.slice(0, 500) : null;
     return await prisma.notification.create({

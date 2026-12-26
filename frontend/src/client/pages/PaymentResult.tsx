@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CheckCircle, XCircle, RotateCcw, Loader2 } from 'lucide-react'
 import { formatPrice } from '../utils/formatMoney'
+import { useVnpayReturn } from '../hooks/usePayment'
 
 const USD_TO_VND = Number(import.meta.env.VITE_USD_TO_VND_RATE || 25000)
 
@@ -30,7 +31,14 @@ const PaymentResult = () => {
   const momoTransId = params.get('transId') ?? params.get('transID')
   const momoMessage = params.get('message') ?? params.get('errMsg')
 
+  // VNPay quay ve kem vnp_*: server kiem chu ky, ghi ket qua va tra trang thai that.
+  // Khong tin vnp_ResponseCode tren URL (ai cung sua duoc).
+  const isVnpay = !!txnRef && method !== 'cod' && method !== 'momo' && method !== 'bank_transfer'
+  const vnpay = useVnpayReturn(location.search, isVnpay)
+  const vnpayPending = isVnpay && vnpay.isLoading
+
   const momoPending = method === 'momo' && (momoResultCode == null || momoResultCode === '')
+  const pending = momoPending || vnpayPending
   const momoIsSuccess =
     method === 'momo' && momoResultCode != null
       ? String(momoResultCode) === '0' || String(momoResultCode) === '00'
@@ -41,11 +49,15 @@ const PaymentResult = () => {
       ? true
       : method === 'momo'
         ? momoIsSuccess
-        : responseCode === '00'
+        : isVnpay
+          ? vnpay.data?.status === 'paid'
+          : false
 
   const amountDisplay = amountParam
     ? formatPrice(amountParam)
-    : vnpAmount
+    : vnpay.data
+      ? formatPrice(vnpay.data.amount)
+      : vnpAmount
       ? formatPrice(Number(vnpAmount) / 100 / USD_TO_VND)
       : '-'
 
@@ -57,14 +69,14 @@ const PaymentResult = () => {
       <div className="bg-white shadow-xl rounded-2xl p-8 max-w-lg w-full text-center space-y-4">
         <div
           className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center ${
-            momoPending
+            pending
               ? 'bg-blue-100 text-blue-600'
               : isSuccess
                 ? 'bg-green-100 text-green-600'
                 : 'bg-red-100 text-red-600'
           }`}
         >
-          {momoPending ? (
+          {pending ? (
             <Loader2 className="w-10 h-10 animate-spin" />
           ) : isSuccess ? (
             <CheckCircle className="w-10 h-10" />
@@ -73,15 +85,17 @@ const PaymentResult = () => {
           )}
         </div>
         <h1 className="text-2xl font-semibold">
-          {momoPending
-            ? 'Processing MoMo payment...'
+          {pending
+            ? vnpayPending
+              ? 'Confirming VNPay payment...'
+              : 'Processing MoMo payment...'
             : isSuccess
               ? 'Payment successful'
               : 'Payment failed'}
         </h1>
         <p className="text-gray-600">
-          {momoPending
-            ? 'We are confirming your payment with MoMo. Please wait a moment...'
+          {pending
+            ? `We are confirming your payment with ${vnpayPending ? 'VNPay' : 'MoMo'}. Please wait a moment...`
             : isSuccess
               ? method === 'cod'
                 ? 'Your order will be paid when it is delivered (COD).'
@@ -90,13 +104,15 @@ const PaymentResult = () => {
                   : method === 'momo'
                     ? 'Your order has been created and paid successfully through MoMo.'
                     : 'Thank you for your VNPay payment.'
-              : 'The payment failed. Please try again or choose another payment method.'}
+              : isVnpay && vnpay.isError
+                ? 'We could not verify this VNPay payment. Check your orders before paying again.'
+                : 'The payment failed. Please try again or choose another payment method.'}
         </p>
 
         <div className="bg-gray-50 rounded-xl p-4 text-left text-sm text-gray-700 space-y-2">
           <div className="flex justify-between">
             <span>Transaction ID</span>
-            <span className="font-semibold">{order || txnRef || '-'}</span>
+            <span className="font-semibold">{order || vnpay.data?.group_number || txnRef || '-'}</span>
           </div>
           {orderNumbers.length > 1 && (
             <div>
@@ -172,7 +188,7 @@ const PaymentResult = () => {
           )}
         </div>
 
-        {isSuccess && !momoPending && (
+        {isSuccess && !pending && (
           <div className="text-left text-sm text-gray-600 border border-blue-100 bg-blue-50 rounded-xl p-4">
             <p className="font-medium text-gray-900 mb-1">What happens next</p>
             <ul className="list-disc pl-5 space-y-0.5">
@@ -188,7 +204,7 @@ const PaymentResult = () => {
         )}
 
         <div className="flex flex-wrap justify-center gap-3 pt-2">
-          {isSuccess && !momoPending && (
+          {isSuccess && !pending && (
             <button
               onClick={() => navigate('/profile?tab=orders')}
               className="px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
@@ -199,14 +215,14 @@ const PaymentResult = () => {
           <button
             onClick={() => navigate('/collection/all')}
             className={
-              isSuccess && !momoPending
+              isSuccess && !pending
                 ? 'px-5 py-3 border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-50'
                 : 'px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700'
             }
           >
             Continue shopping
           </button>
-          {momoPending ? (
+          {pending ? (
             <button
               onClick={() => navigate('/profile?tab=orders')}
               className="px-5 py-3 border border-gray-200 rounded-lg text-gray-700 hover:bg-gray-50 flex items-center gap-2"

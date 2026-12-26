@@ -1,17 +1,35 @@
 import axiosClient from '../../lib/axios'
 
-type CreatePaymentPayload = {
-  amount: number
+type CreateVnpayPaymentPayload = {
+  // So tien server tu tinh tu checkout, khong gui tu client
+  order_group_id: number
   orderInfo?: string
   bankCode?: string
 }
 
-export const createVnpayPayment = async (payload: CreatePaymentPayload) => {
-  const { data } = await axiosClient.post<{ paymentUrl: string; orderId: string }>(
+export const createVnpayPayment = async (payload: CreateVnpayPaymentPayload) => {
+  const { data } = await axiosClient.post<{ paymentUrl: string; txnRef: string }>(
     '/payments/vnpay',
     payload
   )
   return data
+}
+
+export type VnpayReturnResult = {
+  status: 'pending' | 'paid' | 'failed' | 'expired' | 'canceled'
+  order_group_id: string
+  group_number: string | null
+  amount: number
+  amount_vnd: number | null
+  response_code: string | null
+}
+
+// Gui nguyen query VNPay tra ve de server kiem chu ky va tra trang thai that
+export const verifyVnpayReturn = async (search: string) => {
+  const { data } = await axiosClient.get<{ success: boolean; data: VnpayReturnResult }>(
+    `/payments/vnpay-return${search.startsWith('?') ? search : `?${search}`}`
+  )
+  return data.data
 }
 
 type CreateBankTransferQRPayload = {

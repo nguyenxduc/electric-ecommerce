@@ -19,9 +19,8 @@ export const selectExpiredUnpaidOrders = async (now = new Date()) => {
     where: {
       status: ORDER_STATUS.PENDING,
       deleted_at: null,
-      // Chi momo: VNPay chua co IPN/return danh dau PAID, huy theo gio se huy
-      // ca don khach da tra tien. Them "vnpay" khi co IPN da xac minh.
-      payment_method: { in: ["momo"] },
+      // Ca hai cong deu co IPN da xac minh chu ky danh dau PAID
+      payment_method: { in: ["momo", "vnpay"] },
       created_at: { lt: cutoff },
       order_group: { payments: { none: { status: PAYMENT_STATUS.PAID } } },
     },
