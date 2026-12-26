@@ -404,9 +404,10 @@ export const createShopCoupon = async (req, res) => {
     if (error.code === "P2002") {
       return res.status(400).json({ message: "Coupon code already exists" });
     }
-    res
-      .status(500)
-      .json({ message: "Failed to create shop voucher", error: error.message });
+    // Never return error.message: the raw Prisma message exposes the query and
+    // the submitted data.
+    console.error("[createShopCoupon]", error);
+    res.status(500).json({ message: "Failed to create shop voucher" });
   }
 };
 

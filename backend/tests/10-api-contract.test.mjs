@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { req, API } from './helpers.mjs'
+import { req, API, login, ACCOUNTS } from './helpers.mjs'
 
 // Hop dong o tang ha tang, dat ra trong dot refactor:
 //   - moi loi tra ve cung mot dinh dang { success: false, error }
@@ -74,4 +74,24 @@ test('route dung slug hoac key khong bi guard chan nham', async () => {
     const res = await req(path)
     assert.equal(res.status, 200, `${path} bi chan nham (${res.status})`)
   }
+})
+
+test('seller voucher 500 does not leak the raw Prisma message', async () => {
+  // description is an object: it passes the controller's validation but Prisma
+  // rejects it, so the catch block answers 500. The body used to carry the raw
+  // error.message ("Invalid `prisma.coupon.create()` invocation ...").
+  const seller = await login(ACCOUNTS.seller1)
+  const res = await req('/coupons/shop', {
+    method: 'POST',
+    token: seller,
+    body: {
+      code: `LEAK${Date.now()}`,
+      discount_type: 'percent',
+      discount_value: 10,
+      description: { nested: 'object' }
+    }
+  })
+  assert.ok(res.status >= 400, `expected an error, got ${res.status}`)
+  const body = JSON.stringify(res.json ?? {})
+  assert.doesNotMatch(body, /prisma|invocation|Argument|stack|at\s+\w+\s+\(/i, body.slice(0, 300))
 })
