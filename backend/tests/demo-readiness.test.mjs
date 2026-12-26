@@ -305,3 +305,10 @@ test('chatbot RAG tra loi that va truy hoi dung san pham tren san', async t => {
     'cau tra loi khong dinh kem link san pham nao -> truy hoi RAG dang hong'
   )
 })
+
+test('admin: the platform income has fees, a voucher cost and a profit to show', async () => {
+  const res = await req('/dashboard/stats', { token: await login(ACCOUNTS.admin) })
+  assert.equal(res.status, 200)
+  const { fees, vouchers, profit } = res.json.data.platform
+  assert.ok(fees > 0 && vouchers > 0 && profit > 0, JSON.stringify({ fees, vouchers, profit }))
+})

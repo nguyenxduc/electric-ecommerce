@@ -11,6 +11,7 @@ import {
   resolveCatalogProduct,
 } from "./productsCatalog.js";
 import { platformFee } from "../services/finance.service.js";
+import { seedPlatformVoucherUses } from "./platformVouchers.js";
 import { listProvinces, listWards } from "../services/location.service.js";
 import {
   EXTRA_SELLERS,
@@ -1896,6 +1897,7 @@ async function main() {
 
   const orders = await seedOrders(users, products, categories);
   console.log(`✓ Created ${orders.length} orders`);
+  console.log(`✓ Used platform vouchers in ${await seedPlatformVoucherUses()} checkouts`);
 
   const reviews = await seedReviews(users, products);
   console.log(`✓ Created ${reviews.length} reviews`);
