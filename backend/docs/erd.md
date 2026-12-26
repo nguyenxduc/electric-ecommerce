@@ -363,6 +363,8 @@ erDiagram
     string receiver_phone
     string payment_method
     bigint coupon_id
+    decimal shop_discount
+    decimal platform_discount
     datetime created_at
     datetime updated_at
     datetime deleted_at

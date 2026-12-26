@@ -6,6 +6,7 @@
 // chep them 2 ban nua thi moi lan sua quy tac phai sua 5 cho.
 
 import { prisma } from "../lib/db.js";
+import { releaseCouponUses } from "./coupon.service.js";
 import { revertPointsForOrder } from "./loyalty.service.js";
 import { writeAuditLog } from "./audit.service.js";
 import { notifyUser } from "../lib/notify.js";
@@ -21,12 +22,17 @@ import { onOrderDelivered } from "./invoice.service.js";
 // Housekeeping after a suborder is cancelled/deleted:
 // 1. Void the checkout's un-paid payments - their amount no longer matches,
 //    so the buyer must re-initiate payment (recomputed from active orders).
-// 2. When EVERY suborder of the checkout is gone, give the voucher use back.
+// 2. Give the use of this order's shop voucher back. The platform voucher belongs
+//    to the whole checkout: its use comes back when EVERY suborder is gone.
 // 3. If the checkout was already PAID, cancelling this suborder means the
 //    buyer is now owed a partial refund. There's no refund ledger in the
 //    schema, so the caller is told to record it (as an audit log) instead of
 //    the paid/owed amounts silently diverging with no trace anywhere.
 export const onSuborderCancelled = async (tx, order) => {
+  // One cancellation per checkout at a time. Two at once would each count the
+  // other order as active, and the platform voucher use would never come back.
+  await tx.$queryRaw`SELECT id FROM order_groups WHERE id = ${order.order_group_id} FOR NO KEY UPDATE`;
+
   await tx.payment.updateMany({
     where: { order_group_id: order.order_group_id, status: PAYMENT_STATUS.PENDING },
     data: {
@@ -46,18 +52,14 @@ export const onSuborderCancelled = async (tx, order) => {
       deleted_at: null,
     },
   });
-  if (activeCount === 0) {
-    const group = await tx.orderGroup.findUnique({
-      where: { id: order.order_group_id },
-      select: { coupon_id: true },
-    });
-    if (group?.coupon_id) {
-      await tx.coupon.updateMany({
-        where: { id: group.coupon_id, used_count: { gt: 0 } },
-        data: { used_count: { decrement: 1 } },
-      });
-    }
-  }
+  const group =
+    activeCount === 0
+      ? await tx.orderGroup.findUnique({
+          where: { id: order.order_group_id },
+          select: { coupon_id: true },
+        })
+      : null;
+  await releaseCouponUses(tx, [order.coupon_id, group?.coupon_id].filter(Boolean));
 
   return paidPayment
     ? {

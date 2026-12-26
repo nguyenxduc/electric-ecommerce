@@ -15,6 +15,7 @@ import { useAdminOrder, useUpdateAdminOrderStatus } from '../../hooks'
 import { fmtDateTime } from '../../utils/date'
 import { apiErrorMessage } from '../../../lib/apiError'
 import { formatPrice } from '../../../client/utils/formatMoney'
+import { discountLines } from '../../../client/utils/orderMoney'
 import { fmtVnd } from '../../services/opsService'
 import Modal from '../../components/common/Modal'
 
@@ -263,11 +264,17 @@ export default function AdminOrderDetail() {
   )
   const shipping = Number(order.shipping_fee || 0)
   const total = Number(order.total_amount || 0)
-  // Giam gia (voucher + hang thanh vien) = phan chenh lech, don khong luu rieng
+  // Vouchers + member discount = the difference between the goods and the total
   const discount = Math.max(
     0,
     Math.round((subtotal + shipping - total) * 100) / 100
   )
+  const discounts = discountLines(discount, {
+    shopDiscount: Number(order.shop_discount || 0),
+    shopVoucher: order.coupon?.code,
+    platformDiscount: Number(order.platform_discount || 0),
+    platformVoucher: order.order_group?.coupon?.code
+  })
 
   const isOnline = !!order.payment_method && order.payment_method !== 'cod'
   const paid = !!order.order_group?.payments?.some(p => p.status === 'paid')
@@ -426,12 +433,12 @@ export default function AdminOrderDetail() {
             <dt className="text-gray-500">Shipping</dt>
             <dd>{formatPrice(shipping)}</dd>
           </div>
-          {discount > 0 && (
-            <div className="flex justify-between">
-              <dt className="text-gray-500">Discounts</dt>
-              <dd className="text-green-700">-{formatPrice(discount)}</dd>
+          {discounts.map(line => (
+            <div key={line.label} className="flex justify-between gap-3">
+              <dt className="text-gray-500">{line.label}</dt>
+              <dd className="whitespace-nowrap text-green-700">-{formatPrice(line.amount)}</dd>
             </div>
-          )}
+          ))}
           <div className="flex justify-between font-semibold border-t pt-1">
             <dt>Total</dt>
             <dd>{formatPrice(total)}</dd>

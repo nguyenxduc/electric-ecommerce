@@ -92,6 +92,10 @@ const Order = () => {
       placedOn: o.created_at ? new Date(o.created_at).toLocaleDateString() : '',
       total: Number(o.total_amount || 0),
       shippingFee: Number(o.shipping_fee || 0),
+      shopDiscount: Number(o.shop_discount || 0),
+      shopVoucher: o.coupon?.code,
+      platformDiscount: Number(o.platform_discount || 0),
+      platformVoucher: o.order_group?.coupon?.code,
       delivered: o.status === 'delivered' ? 'Delivered' : undefined,
       sentTo: o.shipping_address?.name || 'You',
       // So nha + phuong + tinh (don cu chi co address van hien nhu truoc)

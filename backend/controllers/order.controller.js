@@ -32,11 +32,17 @@ import {
   getTierFromPoints,
   groupItemsByShop,
   computeTierDiscount,
-  resolveCouponDiscount,
+  resolveCheckoutCoupons,
   allocateMerchandise,
   merchandiseTotalAfterDiscounts,
 } from "../services/pricing.service.js";
-import { countUserCouponUses } from "../services/coupon.service.js";
+import {
+  claimCouponUses,
+  countUserCouponUses,
+  describeApplied,
+  loadCouponsByCode,
+  parseCouponCodes,
+} from "../services/coupon.service.js";
 import { parsePagination } from "../lib/pagination.js";
 import { applyOrderListFilters } from "../lib/orderFilters.js";
 import { toCsv } from "../lib/csv.js";
@@ -76,6 +82,8 @@ export const createOrder = async (req, res) => {
       items,
       shipping_address,
       payment_method,
+      // One platform voucher and one per shop; coupon_code = a single voucher
+      coupon_codes,
       coupon_code,
       invoice_request,
       expected_total,
@@ -88,6 +96,10 @@ export const createOrder = async (req, res) => {
       expected_total == null || expected_total === "" ? null : Number(expected_total);
     if (expectedTotal !== null && !Number.isFinite(expectedTotal)) {
       return res.status(400).json({ message: "expected_total must be a number" });
+    }
+    const couponCodes = parseCouponCodes(coupon_codes ?? (coupon_code ? [coupon_code] : []));
+    if (!couponCodes) {
+      return res.status(400).json({ message: "coupon_codes must be a list of voucher codes" });
     }
 
     let totalAmount = 0;
@@ -275,47 +287,34 @@ export const createOrder = async (req, res) => {
 
     const userTier = user.segment || getTierFromPoints(user.loyalty_points || 0);
     const tierDiscountRate = TIER_AUTO_DISCOUNT_RATE[userTier] || 0;
-    const tierResult = computeTierDiscount(totalAmount, tierDiscountRate);
+    const tierResult = computeTierDiscount(shopGroups, tierDiscountRate);
     totalAmount = tierResult.totalAmount;
     const tierDiscount = tierResult.tierDiscount;
     const amountAfterTierDiscount = tierResult.amountAfterTierDiscount;
 
     // Voucher: quy tac tinh nam o service, tang nay chi doc DB va anh xa
     // ma loi cua service sang ma trang thai HTTP.
-    let couponId = null;
-    let couponDiscount = 0;
-    let appliedCoupon = null;
-    let couponShopKey = null;
-    if (coupon_code) {
-      const coupon = await prisma.coupon.findFirst({
-        where: { code: coupon_code, deleted_at: null },
-        include: {
-          users: { select: { id: true } },
-          shop: { select: { id: true, name: true } },
-        },
+    const { coupons, unknown } = await loadCouponsByCode(couponCodes);
+    const uses = await countUserCouponUses(prisma, userId, coupons.map((c) => c.id));
+    const used = resolveCheckoutCoupons({
+      coupons,
+      usesOf: (c) => uses.get(c.id.toString()) ?? 0,
+      shopGroups,
+      tierDiscountRate,
+      amountAfterTierDiscount,
+      userId,
+    });
+    const refused = [...unknown, ...used.rejected][0];
+    if (refused) {
+      return res.status(refused.code === "COUPON_NOT_OWNED" ? 403 : 400).json({
+        message: refused.message,
+        code: refused.code,
+        coupon_code: refused.coupon.code,
       });
-
-      const uses = coupon
-        ? await countUserCouponUses(prisma, userId, [coupon.id])
-        : new Map();
-      const outcome = resolveCouponDiscount({
-        coupon,
-        shopGroups,
-        tierDiscountRate,
-        amountAfterTierDiscount,
-        userId,
-        userUses: coupon ? uses.get(coupon.id.toString()) ?? 0 : 0,
-      });
-      if (!outcome.ok) {
-        const status = outcome.code === "COUPON_NOT_OWNED" ? 403 : 400;
-        return res.status(status).json({ message: outcome.message });
-      }
-
-      couponDiscount = outcome.couponDiscount;
-      couponShopKey = outcome.couponShopKey;
-      couponId = coupon.id;
-      appliedCoupon = coupon;
     }
+    const { couponDiscount, platformDiscount } = used;
+    const platformCoupon = coupons.find((c) => !c.shop_id);
+    const couponIdOfShop = (shopId) => coupons.find((c) => c.shop_id === shopId)?.id ?? null;
 
     // Tien hang sau moi khoan giam; phi ship cong o tren cung, khong bi giam.
     const merchandiseTotal = merchandiseTotalAfterDiscounts(
@@ -329,7 +328,7 @@ export const createOrder = async (req, res) => {
       paymentMethod: payment_method ?? null,
       receiverPhone: parsedShippingAddress?.phone || null,
       address: parsedShippingAddress ?? null,
-      coupon: appliedCoupon,
+      coupons,
       clientIp: req.ip || null,
       deviceId: String(req.headers["x-device-id"] || "").slice(0, 100) || null,
       finalAmount,
@@ -344,19 +343,14 @@ export const createOrder = async (req, res) => {
             ? "This voucher cannot be used with this account."
             : "This order cannot be placed. Please contact support."),
         code: risk.code || (risk.couponBlocked ? "COUPON_ABUSE" : "ORDER_BLOCKED"),
+        coupon_code: risk.couponCode,
       });
     }
 
     // Phan bo tien hang cho tung don con. Bat bien: tong cac don con phai
     // bang dung finalAmount. Quy tac va phan hap thu sai so lam tron nam o
     // services/pricing.service.js, kiem thu rieng o tests/15-pricing.
-    const groups = allocateMerchandise(shopGroups, {
-      merchandiseTotal,
-      totalAmount,
-      tierDiscount,
-      couponDiscount,
-      couponShopKey,
-    });
+    const groups = allocateMerchandise(shopGroups, used);
 
     const created = await withTxConflictRetry(() => prisma.$transaction(async (tx) => {
       const orderGroup = await tx.orderGroup.create({
@@ -369,7 +363,7 @@ export const createOrder = async (req, res) => {
           coupon_discount: round2(couponDiscount),
           shipping_fee: round2(shippingTotal),
           total_amount: round2(finalAmount),
-          coupon_id: couponId,
+          coupon_id: platformCoupon?.id ?? null,
           payment_method: payment_method ?? null,
           shipping_address: parsedShippingAddress ?? null,
           receiver_name: parsedShippingAddress?.name || null,
@@ -448,7 +442,9 @@ export const createOrder = async (req, res) => {
             receiver_name: parsedShippingAddress?.name || null,
             receiver_phone: parsedShippingAddress?.phone || null,
             payment_method: payment_method ?? null,
-            coupon_id: couponId,
+            coupon_id: couponIdOfShop(group.shopId),
+            shop_discount: group.shopDiscount,
+            platform_discount: group.platformDiscount,
             order_items: {
               createMany: { data: group.items.map((it) => it.data) },
             },
@@ -470,38 +466,8 @@ export const createOrder = async (req, res) => {
         createdOrders.push(createdOrder);
       }
 
-      // Chiem luot dung voucher - mot lan cho ca checkout, khong phai moi don con.
-      //
-      // Kiem tra usage_limit o phia tren chay TRUOC transaction, nen hai nguoi
-      // mua bam cung luc deu doc thay "con luot" va deu di tiep. Chi cap nhat co
-      // dieu kien ngay tai day moi chan duoc viec dung vuot han muc: PostgreSQL
-      // danh gia lai WHERE sau khi giao dich truoc commit, nen nguoi den sau
-      // khong khop dieu kien va nhan count = 0. Cung ky thuat da dung cho tru
-      // ton kho o tren.
-      if (appliedCoupon?.id) {
-        const limit = appliedCoupon.usage_limit;
-        const claimWhere = { id: appliedCoupon.id, deleted_at: null };
-        if (limit !== null && limit !== undefined) {
-          // used_count cho phep null trong schema; coi null la 0.
-          claimWhere.OR = [{ used_count: null }, { used_count: { lt: limit } }];
-        }
-        const claimed = await tx.coupon.updateMany({
-          where: claimWhere,
-          data: { used_count: { increment: 1 } },
-        });
-        if (claimed.count === 0) {
-          throw new Error(`COUPON_EXHAUSTED:${appliedCoupon.code}`);
-        }
-        // Lenh updateMany tren giu khoa dong voucher den khi commit, nen hai
-        // checkout cung nguoi mua dung chung voucher bi xep hang tai day: dem
-        // lai (da gom checkout hien tai) de chan vuot per_user_limit.
-        if (appliedCoupon.per_user_limit != null) {
-          const mine = await countUserCouponUses(tx, userId, [appliedCoupon.id]);
-          if ((mine.get(appliedCoupon.id.toString()) ?? 0) > appliedCoupon.per_user_limit) {
-            throw new Error(`COUPON_USED_BY_USER:${appliedCoupon.code}`);
-          }
-        }
-      }
+      // After the orders exist: the per-buyer check counts this checkout too
+      await claimCouponUses(tx, userId, coupons);
 
       return { orderGroup, orders: createdOrders };
     }));
@@ -529,6 +495,7 @@ export const createOrder = async (req, res) => {
           userTier,
           tierDiscountRate,
           tierDiscount,
+          couponCodes,
           couponDiscount,
           finalAmount,
         },
@@ -564,6 +531,9 @@ export const createOrder = async (req, res) => {
       tierDiscount,
       tierDiscountRate,
       discount: couponDiscount,
+      shopDiscount: round2(couponDiscount - platformDiscount),
+      platformDiscount,
+      vouchers: describeApplied(used.applied),
       shippingFee: round2(shippingTotal),
       finalAmount,
     });
@@ -579,12 +549,16 @@ export const createOrder = async (req, res) => {
     // Raised by the conditional voucher claim when a concurrent checkout took
     // the last remaining use first.
     if (String(error?.message || "").startsWith("COUPON_USED_BY_USER:")) {
-      return res.status(400).json({ message: "You have already used this voucher" });
+      return res.status(400).json({
+        message: "You have already used this voucher",
+        coupon_code: error.message.slice("COUPON_USED_BY_USER:".length),
+      });
     }
     if (String(error?.message || "").startsWith("COUPON_EXHAUSTED:")) {
       const code = error.message.slice("COUPON_EXHAUSTED:".length);
       return res.status(400).json({
         message: `Voucher "${code}" has reached its usage limit.`,
+        coupon_code: code,
       });
     }
     // Van xung dot sau khi da chay lai: hang khong thieu, chi la qua dong.
@@ -614,11 +588,13 @@ export const getOrderById = asyncHandler(async (req, res) => {
           id: true,
           group_number: true,
           total_amount: true,
+          coupon: { select: { code: true } }, // platform voucher
           // Trang chi tiet seller/admin can biet don online da tra tien chua
           payments: { select: { status: true } },
         },
       },
       shipment: { select: { tracking_code: true } },
+      coupon: { select: { code: true } }, // voucher of this order's shop
       order_items: {
         include: {
           product: { select: { id: true, name: true, img: true } },
@@ -656,7 +632,14 @@ export const getUserOrders = asyncHandler(async (req, res) => {
     orderBy: { created_at: "desc" },
     include: {
       shop: { select: { id: true, name: true, slug: true } },
-      order_group: { select: { id: true, group_number: true } },
+      coupon: { select: { code: true } }, // voucher of this order's shop
+      order_group: {
+        select: {
+          id: true,
+          group_number: true,
+          coupon: { select: { code: true } }, // platform voucher
+        },
+      },
       return_request: {
         select: { id: true, status: true, reason: true, resolution_note: true },
       },

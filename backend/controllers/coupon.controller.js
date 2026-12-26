@@ -7,8 +7,9 @@ import {
   listWarehouse,
   listClaimable,
   listShopPublicCoupons,
-  listCheckoutCandidates,
   countUserCouponUses,
+  parseCouponCodes,
+  quoteCart,
   claimCoupon as claimCouponService,
   unclaimCoupon as unclaimCouponService,
   findWarehouseCouponByCode,
@@ -166,36 +167,21 @@ export const validateMyCoupon = asyncHandler(async (req, res) => {
 
 // POST /api/coupons/quote - voucher cho gio hang hien tai: kho + voucher luu duoc
 // cua san va cac shop trong gio, moi cai kem applicable/discount/reason.
+// `codes` = vouchers the buyer chose (one platform + one per shop); without it the
+// best ones of the warehouse are picked. `selection` says what they save together.
 export const quoteCoupons = asyncHandler(async (req, res) => {
-  const { amount } = req.body;
-  const shopAmounts =
-    req.body.shop_amounts && typeof req.body.shop_amounts === "object"
-      ? req.body.shop_amounts
-      : {};
-  const shopIds = Object.keys(shopAmounts).filter((id) => /^\d+$/.test(id));
-  const candidates = await listCheckoutCandidates({ userId: req.user.id, shopIds });
-  const uses = await countUserCouponUses(
-    prisma,
-    req.user.id,
-    candidates.filter((c) => c.per_user_limit != null).map((c) => c.id)
-  );
-  const coupons = candidates.map((coupon) => {
-    const outcome = previewCouponDiscount({
-      coupon,
-      amount,
-      shopAmounts,
-      userId: req.user.id,
-      userUses: uses.get(coupon.id.toString()) ?? 0,
-    });
-    return {
-      ...coupon,
-      applicable: outcome.ok,
-      discount: outcome.ok ? outcome.couponDiscount : 0,
-      reason: outcome.ok ? null : outcome.message,
-      reason_code: outcome.ok ? null : outcome.code,
-    };
+  const { amount, shop_amounts, codes: rawCodes } = req.body;
+  const codes = rawCodes == null ? null : parseCouponCodes(rawCodes);
+  if (rawCodes != null && !codes) {
+    return res.status(400).json({ message: "codes must be a list of voucher codes" });
+  }
+  const data = await quoteCart({
+    userId: req.user.id,
+    amount,
+    shopAmounts: shop_amounts && typeof shop_amounts === "object" ? shop_amounts : {},
+    codes,
   });
-  res.json({ success: true, data: { coupons } });
+  res.json({ success: true, data });
 });
 
 // GET /api/coupons/claimable?shop_id= - voucher cong khai cua san (+ shop neu co)

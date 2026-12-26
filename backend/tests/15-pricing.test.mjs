@@ -6,6 +6,8 @@ import {
   applyShopShipping,
   computeTierDiscount,
   resolveCouponDiscount,
+  resolveCheckoutCoupons,
+  pickBestCoupons,
   allocateMerchandise,
   merchandiseTotalAfterDiscounts,
   getTierFromPoints
@@ -83,10 +85,20 @@ test('hang thanh vien suy ra dung tu diem', () => {
 })
 
 test('uu dai theo hang tru dung ti le', () => {
-  const r = computeTierDiscount(1000, 0.05)
+  const r = computeTierDiscount(groupItemsByShop([item(shop(1), 1000)]), 0.05)
   assert.equal(r.totalAmount, 1000)
   assert.equal(r.tierDiscount, 50)
   assert.equal(r.amountAfterTierDiscount, 950)
+})
+
+test('member discount: each shop is rounded once and the checkout is the sum of its shops', () => {
+  // 5% off 10.10 is 9.595, half a cent for every shop
+  const groups = groupItemsByShop([1, 2, 3].map(id => item(shop(id), 10.1)))
+  const r = computeTierDiscount(groups, 0.05)
+  const shops = [...groups.values()].map(g => g.afterTier)
+  for (const amount of shops) assert.equal(amount, round2(10.1 * 0.95))
+  assert.equal(r.amountAfterTierDiscount, round2(shops.reduce((sum, n) => sum + n, 0)))
+  assert.equal(r.tierDiscount, round2(r.totalAmount - r.amountAfterTierDiscount))
 })
 
 // --- Voucher ---------------------------------------------------------------
@@ -196,6 +208,87 @@ test('muc giam khong bao gio vuot qua gia tri hang', () => {
   assert.equal(r.couponDiscount, 300, 'giam toi da bang dung tien hang')
 })
 
+// --- One platform voucher plus one voucher per shop ------------------------
+
+const cartOf = (shopGroups, tierDiscountRate = 0) => ({
+  shopGroups,
+  tierDiscountRate,
+  amountAfterTierDiscount: computeTierDiscount(shopGroups, tierDiscountRate).amountAfterTierDiscount,
+  userId: '1'
+})
+const codesOf = list => list.map(x => x.coupon.code)
+
+test('shop vouchers come off first, the platform voucher applies to what is left', () => {
+  const r = resolveCheckoutCoupons({
+    ...cartOf(twoShopCart()),
+    coupons: [
+      coupon({ code: 'PLATFORM', discount_value: 10 }),
+      coupon({ code: 'SHOP1', shop_id: 1n, discount_value: 25 }),
+      coupon({ code: 'SHOP2', shop_id: 2n, discount_type: 'fixed', discount_value: 30 })
+    ]
+  })
+  assert.deepEqual(r.rejected, [])
+  assert.deepEqual(codesOf(r.applied), ['SHOP1', 'SHOP2', 'PLATFORM'])
+  assert.deepEqual([...r.shopDiscounts], [['1', 50], ['2', 30]])
+  assert.equal(r.platformDiscount, 22, '10% of 300 - 50 - 30, not 10% of 300')
+  assert.equal(r.couponDiscount, 102)
+})
+
+test('a shop voucher never pushes the platform voucher below its minimum', () => {
+  const r = resolveCheckoutCoupons({
+    ...cartOf(twoShopCart()),
+    coupons: [
+      coupon({ code: 'MIN300', discount_type: 'fixed', discount_value: 20, min_order: 300 }),
+      coupon({ code: 'SHOP1', shop_id: 1n, discount_value: 25 })
+    ]
+  })
+  assert.deepEqual(r.rejected, [])
+  assert.equal(r.couponDiscount, 70)
+})
+
+test('only one voucher per level: the second platform or same-shop voucher is rejected', () => {
+  const r = resolveCheckoutCoupons({
+    ...cartOf(twoShopCart()),
+    coupons: [
+      coupon({ code: 'P1' }),
+      coupon({ code: 'P2' }),
+      coupon({ code: 'S1', shop_id: 1n, shop: { id: 1n, name: 'Shop 1' } }),
+      coupon({ code: 'S2', shop_id: 1n, shop: { id: 1n, name: 'Shop 1' } })
+    ]
+  })
+  assert.deepEqual(codesOf(r.applied), ['S1', 'P1'])
+  assert.deepEqual(codesOf(r.rejected), ['S2', 'P2'])
+  assert.ok(r.rejected.every(x => x.code === 'COUPON_LEVEL_TAKEN'))
+  assert.match(r.rejected[0].message, /Shop 1/)
+})
+
+test('each voucher is judged on its own rules, a bad one does not remove the others', () => {
+  const r = resolveCheckoutCoupons({
+    ...cartOf(twoShopCart()),
+    usesOf: c => (c.code === 'ONCE' ? 1 : 0),
+    coupons: [
+      coupon({ code: 'ONCE', per_user_limit: 1 }),
+      coupon({ code: 'ELSEWHERE', shop_id: 77n }),
+      coupon({ code: 'SHOP2', shop_id: 2n })
+    ]
+  })
+  assert.deepEqual(codesOf(r.applied), ['SHOP2'])
+  assert.deepEqual(
+    r.rejected.map(x => [x.coupon.code, x.code]),
+    [['ELSEWHERE', 'COUPON_SHOP_MISSING'], ['ONCE', 'COUPON_ALREADY_USED']]
+  )
+})
+
+test('vouchers together never take off more than the goods are worth', () => {
+  const big = { discount_type: 'fixed', discount_value: 9999 }
+  const r = resolveCheckoutCoupons({
+    ...cartOf(twoShopCart(), 0.05),
+    coupons: [coupon({ code: 'P', ...big }), coupon({ code: 'S1', shop_id: 1n, ...big })]
+  })
+  assert.deepEqual([...r.shopDiscounts], [['1', 190]])
+  assert.equal(r.platformDiscount, 95)
+})
+
 // --- Bat bien dong tien ----------------------------------------------------
 //
 // Day la thu quan trong nhat trong ca file. Neu tong cac don con khong bang
@@ -204,6 +297,17 @@ test('muc giam khong bao gio vuot qua gia tri hang', () => {
 
 const rand = (min, max) => Math.random() * (max - min) + min
 const randInt = (min, max) => Math.floor(rand(min, max + 1))
+
+// Percent, percent with a cap, or a fixed amount that is sometimes worth more than the goods
+const randomCoupon = (over = {}) =>
+  coupon({
+    ...[
+      { discount_value: randInt(5, 60) },
+      { discount_value: randInt(5, 60), max_discount: round2(rand(1, 200)) },
+      { discount_type: 'fixed', discount_value: round2(rand(1, 3000)) }
+    ][randInt(0, 2)],
+    ...over
+  })
 
 /** Dung mot gio hang ngau nhien roi chay het duong tinh tien. */
 const runCheckout = () => {
@@ -235,51 +339,19 @@ const runCheckout = () => {
     platformFreeThreshold: 199
   })
 
-  const tierRate = [0, 0.02, 0.05, 0.08][randInt(0, 3)]
-  const tier = computeTierDiscount(totalRaw, tierRate)
-
-  let couponDiscount = 0
-  let couponShopKey = null
-  const mode = randInt(0, 2)
-  if (mode === 1) {
-    const target = shops[randInt(0, shops.length - 1)]
-    const r = resolveCouponDiscount({
-      coupon: coupon({ shop_id: target.id, discount_value: randInt(5, 30) }),
-      shopGroups,
-      tierDiscountRate: tierRate,
-      amountAfterTierDiscount: tier.amountAfterTierDiscount,
-      userId: '1'
-    })
-    if (r.ok) {
-      couponDiscount = r.couponDiscount
-      couponShopKey = r.couponShopKey
-    }
-  } else if (mode === 2) {
-    const r = resolveCouponDiscount({
-      coupon: coupon({ discount_value: randInt(5, 30) }),
-      shopGroups,
-      tierDiscountRate: tierRate,
-      amountAfterTierDiscount: tier.amountAfterTierDiscount,
-      userId: '1'
-    })
-    if (r.ok) couponDiscount = r.couponDiscount
-  }
+  const cart = cartOf(shopGroups, [0, 0.02, 0.05, 0.08][randInt(0, 3)])
+  const vouchers = shops.filter(() => Math.random() < 0.6).map(sh => randomCoupon({ shop_id: sh.id }))
+  if (Math.random() < 0.7) vouchers.push(randomCoupon())
+  const used = resolveCheckoutCoupons({ ...cart, coupons: vouchers })
 
   const merchandiseTotal = merchandiseTotalAfterDiscounts(
-    tier.amountAfterTierDiscount,
-    couponDiscount
+    cart.amountAfterTierDiscount,
+    used.couponDiscount
   )
   const finalAmount = round2(merchandiseTotal + shippingTotal)
+  const groups = allocateMerchandise(shopGroups, used)
 
-  const groups = allocateMerchandise(shopGroups, {
-    merchandiseTotal,
-    totalAmount: tier.totalAmount,
-    tierDiscount: tier.tierDiscount,
-    couponDiscount,
-    couponShopKey
-  })
-
-  return { groups, finalAmount, merchandiseTotal, shippingTotal }
+  return { groups, finalAmount, merchandiseTotal, used }
 }
 
 test('bat bien: tong cac don con bang dung so tien thanh toan, 500 gio hang ngau nhien', () => {
@@ -312,37 +384,67 @@ test('bat bien: khong don con nao am tien', () => {
   }
 })
 
+test('every order explains its own total, and the platform voucher is shared out to the last cent', () => {
+  const sum = (list, key) => round2(list.reduce((total, g) => total + g[key], 0))
+  for (let n = 0; n < 2000; n++) {
+    const { groups, used } = runCheckout()
+    for (const g of groups) {
+      assert.equal(round2(g.merchTotal + g.shopDiscount + g.platformDiscount), g.afterTier, `cart ${n}`)
+      assert.equal(g.shopDiscount, used.shopDiscounts.get(g.shopId.toString()) ?? 0)
+      assert.ok(g.platformDiscount >= 0, `cart ${n}: negative share ${g.platformDiscount}`)
+    }
+    assert.equal(sum(groups, 'platformDiscount'), used.platformDiscount, `cart ${n}`)
+    assert.equal(round2(sum(groups, 'shopDiscount') + used.platformDiscount), used.couponDiscount)
+  }
+})
+
+test('the automatic pick saves as much as the best of all combinations', () => {
+  for (let n = 0; n < 300; n++) {
+    const shops = Array.from({ length: randInt(1, 3) }, (_, i) => shop(i + 1))
+    const cart = cartOf(
+      groupItemsByShop(shops.map(sh => item(sh, round2(rand(5, 800))))),
+      [0, 0.05][randInt(0, 1)]
+    )
+    const some = over =>
+      Array.from({ length: randInt(0, 3) }, () => randomCoupon({ min_order: randInt(0, 600), ...over }))
+    const levels = [...shops.map(sh => some({ shop_id: sh.id })), some()]
+    const saved = coupons => resolveCheckoutCoupons({ ...cart, coupons })
+
+    let best = 0
+    const tryAll = (level, chosen) => {
+      if (level === levels.length) {
+        const r = saved(chosen)
+        if (!r.rejected.length) best = Math.max(best, r.couponDiscount)
+        return
+      }
+      for (const c of [null, ...levels[level]]) tryAll(level + 1, c ? [...chosen, c] : chosen)
+    }
+    tryAll(0, [])
+
+    const picked = saved(pickBestCoupons({ ...cart, coupons: levels.flat() }))
+    assert.deepEqual(picked.rejected, [])
+    assert.equal(picked.couponDiscount, best, `cart ${n}`)
+  }
+})
+
 test('don cuoi hap thu sai so lam tron: to hop tung lam lech nua xu', () => {
-  // 6099.95 x 10% = 609.995. Lam tron tung don roi cong lai se lech.
+  // 610 splits into half cents: rounding every order on its own would miss the total
   const groups = groupItemsByShop([
     item(shop(1), 6099.95),
     item(shop(2), 3050.05)
   ])
   applyShopShipping(groups, { platformShippingFee: 9.99, platformFreeThreshold: 199 })
-  const tier = computeTierDiscount(9150, 0.05)
-  const merchandiseTotal = merchandiseTotalAfterDiscounts(tier.amountAfterTierDiscount, 609.995)
-  const finalAmount = round2(merchandiseTotal + 0)
-  const out = allocateMerchandise(groups, {
-    merchandiseTotal,
-    totalAmount: tier.totalAmount,
-    tierDiscount: tier.tierDiscount,
-    couponDiscount: 609.995,
-    couponShopKey: null
-  })
-  const sum = round2(out.reduce((s, g) => s + g.finalTotal, 0))
-  assert.equal(sum, finalAmount)
+  const tier = computeTierDiscount(groups, 0.05)
+  const finalAmount = merchandiseTotalAfterDiscounts(tier.amountAfterTierDiscount, 610)
+  const out = allocateMerchandise(groups, { platformDiscount: 610 })
+  assert.equal(round2(out.reduce((s, g) => s + g.finalTotal, 0)), finalAmount)
 })
 
 test('gio hang mot shop: don duy nhat nhan tron so tien', () => {
   const groups = groupItemsByShop([item(shop(1), 100)])
   applyShopShipping(groups, { platformShippingFee: 9.99, platformFreeThreshold: 199 })
-  const out = allocateMerchandise(groups, {
-    merchandiseTotal: 100,
-    totalAmount: 100,
-    tierDiscount: 0,
-    couponDiscount: 0,
-    couponShopKey: null
-  })
+  computeTierDiscount(groups, 0)
+  const out = allocateMerchandise(groups)
   assert.equal(out.length, 1)
   assert.equal(out[0].merchTotal, 100)
   assert.equal(out[0].finalTotal, 109.99)

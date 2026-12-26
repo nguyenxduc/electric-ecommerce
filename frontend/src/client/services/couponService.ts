@@ -51,8 +51,17 @@ export type MyVoucher = {
 export type QuotedVoucher = MyVoucher & {
   claimed: boolean
   applicable: boolean
+  // A platform voucher applies to what the chosen shop vouchers leave
   discount: number
   reason: string | null
+}
+
+// A voucher in use; shop = null for a platform voucher
+export type AppliedVoucher = { code: string; shop: VoucherShop | null; discount: number }
+
+export type VoucherQuote = {
+  coupons: QuotedVoucher[]
+  selection: { items: AppliedVoucher[]; discount: number }
 }
 
 // shopAmounts: { shopId: tien hang shop do sau uu dai hang }
@@ -90,12 +99,18 @@ export const getMyCoupons = async (): Promise<{ coupons: MyVoucher[] }> => {
   return data.data
 }
 
-// Kho + voucher luu duoc cho gio hang, moi cai kem applicable/discount/reason
-export const quoteCoupons = async (cart: VoucherCart): Promise<QuotedVoucher[]> => {
-  const { data } = await axiosClient.post<{
-    data: { coupons: QuotedVoucher[] }
-  }>('/coupons/quote', { amount: cart.amount, shop_amounts: cart.shopAmounts })
-  return data.data.coupons
+// Saved vouchers and those that can be saved for this cart, each with applicable/discount/reason.
+// codes: one platform voucher and one per shop; null = the backend picks the best saved ones
+export const quoteCoupons = async (
+  cart: VoucherCart,
+  codes: string[] | null
+): Promise<VoucherQuote> => {
+  const { data } = await axiosClient.post<{ data: VoucherQuote }>('/coupons/quote', {
+    amount: cart.amount,
+    shop_amounts: cart.shopAmounts,
+    codes
+  })
+  return data.data
 }
 
 export const claimCoupon = async (id: number | string): Promise<void> => {
