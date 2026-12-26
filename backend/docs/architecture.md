@@ -902,24 +902,25 @@ cu); object co `province_code`/`ward_code` thi kiem bang `applyAddressCodes` (sa
 Dia chi cu chi co ten giu nguyen, khong them khoa ma. `toParts` tra them
 `province_code`, `ward_code` cho provider. Xem `tests/63-order-address-codes`.
 
-Adapter GHN (`services/shipping/providers/ghn.js`) tra id bang
-`resolveAddress(addr) -> { provinceId, districtId, wardCode }`. Dia chi cu (co
-`district`, khong `ward_code`) di duong v2 nhu truoc (tinh -> quan -> phuong theo
-ten, thieu phuong thi `wardCode` rong). Con lai di danh muc v3: tinh ->
-phuong (`ward/all-by-province-id`, xin 200 dong/lan; offset tang theo so dong
-thuc nhan, gom theo `WardCode`, dung khi trang rong hoac khong them ma moi, chot
-chan 50 trang - chiu duoc GHN gioi han trang nho hon hoac bo qua offset), so ten
-bang `sameAdminName` tren ca `NameExtension` (ung vien trung `WardCode` gop lam
-mot; nhieu ung vien thi tach bang `sameAccentedAdminName`, van mo ho -> loi), lay
-`DistrictID` cua phuong. Thieu phuong, khong thay
-tinh/phuong, phuong khong co `DistrictID` -> `AppError` 502 "GHN: ..." (checkout
-roi ve phi co dinh). Danh muc cache RAM 24h (cache ca promise de from/to song song
-chi goi mot lan). `quote` va `createShipment` gui `to_district_id/to_ward_code`
-va `from_district_id/from_ward_code` cua diem lay hang (`from` mang them
-`pickup_province_code/pickup_ward_code` cua shop). Gia dinh API GHN ghi o dau file,
-CHUA kiem chung: chay `npm run ghn:smoke` voi token sandbox (khong token -> in huong
-dan; chi tao/huy van don thu tren host sandbox tru khi `--allow-production`).
-Xem `tests/64-ghn-adapter`.
+GHN adapter (`services/shipping/providers/ghn.js`): GHN keeps two address schemes and every
+address of a request says which one it uses. `resolveAddress(addr)` picks the scheme:
+
+| Address | Master data | Result | Sent to GHN (`from_`/`to_`) |
+|---|---|---|---|
+| New: province -> ward | v3, rows `{ _id, name, extension_names }` | `{ wardId }` | `ward_id_v2`, `is_new_*_address: true` |
+| Old: has `district`, no `ward_code` | v2, province -> district -> ward | `{ districtId, wardCode }` | `district_id`, `ward_code` |
+
+- Wards are asked for 200 at a time until a page is empty or brings nothing new (50 pages at most).
+- Names are compared with `sameAdminName` on the name and `extension_names`; several hits are told
+  apart by `sameAccentedAdminName`, and a name that stays unclear is an error.
+- A missing ward or a unit GHN does not know is `AppError` 502 "GHN: ...": the checkout falls back
+  to the fixed fee. Master data is cached in memory for 24 hours.
+- Checked on the real sandbox on 2026-12-26 with `npm run ghn:smoke` (without a token it prints how
+  to get one; it only creates and cancels a test order on the sandbox host unless
+  `--allow-production`). 3315 of our 3321 wards are found there; the other 6 are spelled differently
+  or appear twice at GHN.
+
+See `tests/64-ghn-adapter`.
 
 ### Chon tinh/thanh trong form dia chi
 
