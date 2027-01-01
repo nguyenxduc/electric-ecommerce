@@ -37,7 +37,8 @@ version: `./deploy.sh <host> <7-character commit>`. Migrations are not undone.
 |---|---|
 | Logs | `ssh ... 'cd shop && docker compose logs --tail 100 api'` |
 | Change a key | edit `shop/app.env` on the VM, then `docker compose up -d` in `shop/` |
-| Your IP changed, SSH times out | run `./provision.sh <label>` again. It also copies the keys from `backend/.env` again |
+| Your IP changed, SSH times out | run `./provision.sh <label>` again |
+| Copy the keys from `backend/.env` again | `REFRESH_KEYS=1 ./provision.sh <label>`. It replaces `shop/app.env`, changes made on the VM included |
 | Restore a dump | see `docs/ops-infra.md` section 2; dumps are in `shop/backups/` |
 | Stop paying for compute | `az vm deallocate -g ngx-shop -n shop` (disk and IP are still billed) |
 | Start again | `az vm start -g ngx-shop -n shop` |
@@ -48,6 +49,8 @@ version: `./deploy.sh <host> <7-character commit>`. Migrations are not undone.
 - MoMo stays off until `app.env` has `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY` and `MOMO_SECRET_KEY`:
   production mode does not fall back to the shared sandbox keys.
 - VNPay: register `https://<host>/api/payments/vnpay-ipn` as the IPN URL in the merchant portal.
+- An admin can take MoMo or VNPay off the checkout page in Settings ("Offer MoMo at checkout"), for example
+  while the gateway is down.
 - The mock KYC page is off in production. To show it in a demo, set `KYC_PROVIDER=mock` and
   `KYC_MOCK_ALLOWED=1`.
 

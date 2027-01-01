@@ -34,7 +34,7 @@ export const ingestBehaviorEvents = asyncHandler(async (req, res) => {
   if (!Array.isArray(events) || events.length === 0) {
     return res.status(400).json({
       success: false,
-      error: "events phải là mảng không rỗng",
+      error: "events must be a non-empty array",
     });
   }
 
@@ -79,7 +79,7 @@ export const ingestBehaviorEvents = asyncHandler(async (req, res) => {
   if (rows.length === 0) {
     return res.status(400).json({
       success: false,
-      error: "Không có sự kiện hợp lệ",
+      error: "No valid events",
     });
   }
 

@@ -1,6 +1,7 @@
 import { prisma } from "../lib/db.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { settingValueError } from "../lib/settings.js";
+import { ROLES } from "../constants/roles.js";
 
 // Get all settings (admin only)
 export const getAllSettings = asyncHandler(async (req, res) => {
@@ -63,7 +64,8 @@ export const getSettingByKey = asyncHandler(async (req, res) => {
     },
   });
 
-  if (!setting) {
+  // A private setting looks missing to everyone but an admin (fraud limits are in here)
+  if (!setting || (!setting.is_public && req.user?.role !== ROLES.ADMIN)) {
     return res.status(404).json({ message: "Setting not found" });
   }
 

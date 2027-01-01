@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  getPaymentMethods,
   createVnpayPayment,
   createBankTransferQR,
   createMomoPayment,
@@ -12,6 +13,7 @@ import { protectRoute } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
+router.get("/methods", getPaymentMethods);
 router.post("/vnpay", protectRoute, createVnpayPayment);
 router.post("/momo", protectRoute, createMomoPayment);
 router.post("/momo/retry", protectRoute, retryMomoPayment);

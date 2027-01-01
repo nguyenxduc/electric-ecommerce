@@ -110,7 +110,7 @@ export const redeemPoints = asyncHandler(async (req, res) => {
   if (!Number.isInteger(points) || points <= 0) {
     return res.status(400).json({
       success: false,
-      error: "Số điểm phải lớn hơn 0",
+      error: "Points must be greater than 0",
     });
   }
   if (points < MIN_REDEEM_POINTS) {
@@ -138,7 +138,7 @@ export const redeemPoints = asyncHandler(async (req, res) => {
   if (user.loyalty_points < points) {
     return res.status(400).json({
       success: false,
-      error: "Điểm không đủ để đổi quà",
+      error: "Not enough points",
     });
   }
 
@@ -146,7 +146,7 @@ export const redeemPoints = asyncHandler(async (req, res) => {
   if (discountValue <= 0) {
     return res.status(400).json({
       success: false,
-      error: `Cần ít nhất ${REDEEM_POINTS_PER_DOLLAR} điểm để đổi ${formatVnd(1)} giảm giá`,
+      error: `You need at least ${REDEEM_POINTS_PER_DOLLAR} points for ${formatVnd(1)} off`,
     });
   }
 
@@ -165,7 +165,7 @@ export const redeemPoints = asyncHandler(async (req, res) => {
       where: { id: userId, loyalty_points: { gte: points } },
       data: { loyalty_points: { decrement: points } },
     });
-    if (deducted.count === 0) throw new AppError("Điểm không đủ để đổi quà", 400);
+    if (deducted.count === 0) throw new AppError("Not enough points", 400);
 
     const coupon = await tx.coupon.create({
       data: {

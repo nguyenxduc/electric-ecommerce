@@ -24,7 +24,7 @@ export const TIERS = [
     min: 0,
     max: 499,
     multiplier: 1,
-    benefits: ["Tich diem co ban", "Uu dai sinh nhat nhe"],
+    benefits: ["Basic point earning", "Birthday offer"],
   },
   {
     key: "SILVER",
@@ -32,7 +32,7 @@ export const TIERS = [
     min: 500,
     max: 1999,
     multiplier: 1.1,
-    benefits: ["Nhanh diem +10%", "Uu tien CSKH", "Voucher theo mua"],
+    benefits: ["+10% earning rate", "Priority support", "Seasonal vouchers"],
   },
   {
     key: "GOLD",
@@ -40,7 +40,7 @@ export const TIERS = [
     min: 2000,
     max: 4999,
     multiplier: 1.25,
-    benefits: ["Nhanh diem +25%", "Voucher gia tri cao", "Uu tien giao hang"],
+    benefits: ["+25% earning rate", "Higher-value vouchers", "Faster shipping priority"],
   },
   {
     key: "PLATINUM",
@@ -48,7 +48,7 @@ export const TIERS = [
     min: 5000,
     max: Infinity,
     multiplier: 1.5,
-    benefits: ["Nhanh diem +50%", "CSKH uu tien cao nhat", "Qua tang doc quyen"],
+    benefits: ["+50% earning rate", "Highest priority support", "Exclusive gifts"],
   },
 ];
 
@@ -146,13 +146,19 @@ export const lockUserPoints = async (tx, userIdBigInt) => {
   return rows.length ? Number(rows[0].loyalty_points || 0) : null;
 };
 
-// Cộng điểm cho từng đơn con, gọi trong giao dịch checkout (lúc đặt đơn)
+// Adds the points of one suborder when it is delivered. At most once per order: orders placed
+// before 2027-01-02 already got theirs at checkout.
 export const earnPointsForOrder = async (tx, userIdBigInt, orderIdBigInt, amountDecimal) => {
   const amount = Number(amountDecimal || 0);
   if (amount <= 0 || !UNIT_AMOUNT || !POINTS_PER_UNIT) return;
 
   const currentPoints = await lockUserPoints(tx, userIdBigInt);
   if (currentPoints === null) return;
+  const alreadyEarned = await tx.loyaltyPointTransaction.findFirst({
+    where: { order_id: orderIdBigInt, type: "EARN" },
+    select: { id: true },
+  });
+  if (alreadyEarned) return;
   const currentTier = getTierByPoints(currentPoints);
   const basePoints = Math.floor((amount / UNIT_AMOUNT) * POINTS_PER_UNIT);
   const points = Math.floor(basePoints * currentTier.multiplier);

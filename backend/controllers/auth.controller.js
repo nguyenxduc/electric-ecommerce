@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db.js";
 import { ACCESS_TOKEN_SECRET, ACCESS_TOKEN_TTL } from "../lib/jwtSecret.js";
 import cloudinary from "../lib/cloudinary.js";
-import nodemailer from "nodemailer";
 import { promisify } from "util";
 import { writeAuditLog } from "../services/audit.service.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
@@ -11,6 +10,7 @@ import { suspendedMessage } from "../middleware/auth.middleware.js";
 import crypto from "node:crypto";
 import { disconnectUser } from "../lib/io.js";
 import { passwordProblem } from "../lib/password.js";
+import { sendEmail } from "../lib/mailer.js";
 import { normalizeVnPhone, sendSms, exposeDevCode } from "../lib/sms.js";
 import {
   PasswordResetError,
@@ -27,28 +27,7 @@ const generateAccessToken = (userId) => {
 
 // Helpers for OTP/email
 const generateOtp = () =>
-  Math.floor(100000 + Math.random() * 900000).toString();
-
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT || 587),
-  secure: process.env.SMTP_SECURE === "true", // true for 465, false for others
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
-
-const sendEmail = async ({ to, subject, html }) => {
-  const from =
-    process.env.MAIL_FROM || process.env.SMTP_USER || "no-reply@example.com";
-  await transporter.sendMail({
-    from,
-    to,
-    subject,
-    html,
-  });
-};
+  crypto.randomInt(100000, 1000000).toString();
 
 export const signup = asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;

@@ -156,7 +156,7 @@ const parseKeyValueBlock = (text) => {
 
 const fallbackDetection = (text) => {
   const parsed = parseKeyValueBlock(text);
-  const summary = parsed.summary || "AI chưa nhận diện rõ từ ảnh này.";
+  const summary = parsed.summary || "The photo is not clear enough to recognise.";
   const searchQuery =
     parsed.search_query ||
     [parsed.brand, parsed.line_or_model, parsed.product_type]

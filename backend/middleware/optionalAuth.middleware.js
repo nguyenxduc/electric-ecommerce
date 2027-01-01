@@ -26,8 +26,8 @@ export const optionalAuth = async (req, res, next) => {
       where: { id: BigInt(decoded.userId) },
     });
 
-    // Tai khoan bi khoa hoac token da bi thu hoi (doi mat khau): coi nhu khach vang lai
-    if (userRecord && !userRecord.suspended_at && !isTokenRevoked(userRecord, decoded)) {
+    // Deleted or suspended account, or a token revoked by a password change: a guest
+    if (userRecord && !userRecord.deleted_at && !userRecord.suspended_at && !isTokenRevoked(userRecord, decoded)) {
       req.user = {
         id: userRecord.id.toString(),
         name: userRecord.name,

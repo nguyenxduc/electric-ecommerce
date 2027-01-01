@@ -125,7 +125,7 @@ export const quoteShippingForGroups = async (shopGroups, opts) => {
           });
           group.shipping = vndToUsd(feeVnd);
         } catch (err) {
-          console.error(`[shipping] quote ${provider.name} failed, dung phi co dinh:`, err.message);
+          console.error(`[shipping] quote ${provider.name} failed, using the flat fee:`, err.message);
         }
       }
     })

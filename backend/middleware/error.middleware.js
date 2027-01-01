@@ -28,7 +28,7 @@ export const asyncHandler = (handler) => (req, res, next) =>
 export const notFoundHandler = (req, res) => {
   res.status(404).json({
     success: false,
-    error: `Khong tim thay endpoint: ${req.method} ${req.originalUrl}`,
+    error: `Endpoint not found: ${req.method} ${req.originalUrl}`,
   });
 };
 
@@ -36,13 +36,13 @@ export const notFoundHandler = (req, res) => {
 const prismaStatus = (code) => {
   switch (code) {
     case "P2002": // trung rang buoc unique
-      return { status: 409, message: "Du lieu da ton tai" };
+      return { status: 409, message: "This already exists" };
     case "P2025": // khong tim thay ban ghi
-      return { status: 404, message: "Khong tim thay du lieu" };
+      return { status: 404, message: "Not found" };
     case "P2003": // sai khoa ngoai
-      return { status: 400, message: "Du lieu tham chieu khong hop le" };
+      return { status: 400, message: "A referenced record does not exist" };
     case "P1001": // khong ket noi duoc database
-      return { status: 503, message: "Khong ket noi duoc co so du lieu" };
+      return { status: 503, message: "The database is not reachable" };
     default:
       return null;
   }
@@ -76,7 +76,7 @@ export const errorHandler = (err, req, res, next) => {
     error:
       mapped?.message ??
       (exposeDetail ? err?.message : null) ??
-      "Loi may chu noi bo",
+      "Internal server error",
     ...(err?.details ? { details: err.details } : {}),
   });
 };

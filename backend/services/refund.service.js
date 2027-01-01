@@ -4,6 +4,7 @@ import { prisma } from "../lib/db.js";
 import { REFUND_STATUS } from "../constants/status.js";
 import { buildPaginationMeta, parsePagination } from "../lib/pagination.js";
 import { notifyUser } from "../lib/notify.js";
+import { emailBuyer } from "../lib/mailer.js";
 import { formatVnd, expectedGatewayVnd } from "../lib/gatewayAmount.js";
 import { gatewayRefundProblem, sendGatewayRefund } from "../lib/gatewayRefund.js";
 import { AppError } from "../middleware/error.middleware.js";
@@ -76,17 +77,15 @@ const closeRefund = async (id, where, { reference, adminId }) => {
     include: {
       order: { select: { id: true, order_number: true } },
       order_group: { select: { group_number: true } },
+      user: { select: { name: true, email: true } },
     },
   });
-  await notifyUser({
-    userId: refund.user_id,
-    title: "Refund sent",
-    message: `We sent ${formatVnd(refund.amount)} for order ${
-      refund.order?.order_number ?? refund.order_group.group_number
-    }. Transfer reference: ${reference}`,
-    type: "ORDER",
-    link: refund.order ? `/profile?tab=orders&order=${refund.order.id}` : "/profile?tab=orders",
-  });
+  const message = `We sent ${formatVnd(refund.amount)} for order ${
+    refund.order?.order_number ?? refund.order_group.group_number
+  }. Transfer reference: ${reference}`;
+  const link = refund.order ? `/profile?tab=orders&order=${refund.order.id}` : "/profile?tab=orders";
+  await notifyUser({ userId: refund.user_id, title: "Refund sent", message, type: "ORDER", link });
+  emailBuyer({ user: refund.user, subject: "Refund sent", lines: [message], path: link });
   return refund;
 };
 

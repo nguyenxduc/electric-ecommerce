@@ -133,7 +133,7 @@ export default function Loyalty() {
       if (voucher) {
         setRedeemResult({ code: voucher.code, discount_value: voucher.discount_value })
       } else {
-        toast.success(`Đổi ${pts} điểm thành công!`)
+        toast.success(`Redeemed ${pts} points`)
       }
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Failed to redeem points'))
@@ -406,7 +406,7 @@ export default function Loyalty() {
             <span className="font-semibold text-gray-900">
               {points.toLocaleString()} pts
             </span>
-            . Redeem points for discount vouchers — 100 pts = {formatPrice(1)}. Minimum: {minRedeemPoints} pts.
+            . Redeem points for discount vouchers — 100 pts = {formatPrice(1)}. Minimum: {minRedeemPoints} pts. Points from an order are added when it is delivered.
           </p>
         )}
       </div>

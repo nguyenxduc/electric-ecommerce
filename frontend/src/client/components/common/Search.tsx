@@ -589,7 +589,7 @@ function Modal({
                   </span>
                 </SectionTitle>
                 <p className="mb-3 text-xs text-gray-500">
-                  Gợi ý dựa trên ảnh bạn tải lên — không phải khớp chính xác
+                  Suggestions based on your photo, not an exact match
                   100%.
                 </p>
                 {formattedImageResults.length > 0 ? (

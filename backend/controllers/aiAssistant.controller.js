@@ -33,11 +33,11 @@ const ensureChatOwner = async (chatId, userId) => {
   });
 
   if (!chat) {
-    return { error: "Chat không tồn tại" };
+    return { error: "Chat not found" };
   }
 
   if (chat.user_id.toString() !== userId) {
-    return { error: "Không có quyền truy cập" };
+    return { error: "Access denied" };
   }
 
   return { chat };
@@ -101,7 +101,7 @@ export const getAiMessages = asyncHandler(async (req, res) => {
 
   if (ownership.error) {
     return res
-      .status(ownership.error === "Chat không tồn tại" ? 404 : 403)
+      .status(ownership.error === "Chat not found" ? 404 : 403)
       .json({
         success: false,
         error: ownership.error,
@@ -143,14 +143,14 @@ export const sendAiChatMessage = asyncHandler(async (req, res) => {
   if (!content || !content.trim()) {
     return res.status(400).json({
       success: false,
-      error: "Nội dung tin nhắn không được để trống",
+      error: "Message cannot be empty",
     });
   }
 
   const ownership = await ensureChatOwner(chatId, req.user.id);
   if (ownership.error) {
     return res
-      .status(ownership.error === "Chat không tồn tại" ? 404 : 403)
+      .status(ownership.error === "Chat not found" ? 404 : 403)
       .json({
         success: false,
         error: ownership.error,
@@ -200,7 +200,7 @@ export const deleteAiChat = asyncHandler(async (req, res) => {
 
   if (ownership.error) {
     return res
-      .status(ownership.error === "Chat không tồn tại" ? 404 : 403)
+      .status(ownership.error === "Chat not found" ? 404 : 403)
       .json({
         success: false,
         error: ownership.error,
@@ -213,7 +213,7 @@ export const deleteAiChat = asyncHandler(async (req, res) => {
 
   return res.json({
     success: true,
-    message: "Đã xóa hội thoại",
+    message: "Chat deleted",
   });
 });
 
@@ -240,13 +240,13 @@ export const streamAiChatMessage = async (req, res) => {
   if (!content || !content.trim()) {
     return res
       .status(400)
-      .json({ success: false, error: "Nội dung tin nhắn không được để trống" });
+      .json({ success: false, error: "Message cannot be empty" });
   }
 
   const ownership = await ensureChatOwner(chatId, req.user.id);
   if (ownership.error) {
     return res
-      .status(ownership.error === "Chat không tồn tại" ? 404 : 403)
+      .status(ownership.error === "Chat not found" ? 404 : 403)
       .json({ success: false, error: ownership.error });
   }
 
@@ -327,7 +327,7 @@ export const streamAiChatMessage = async (req, res) => {
     });
   } catch (error) {
     console.error("streamAiChatMessage error:", error);
-    send("error", { message: "Không thể gửi tin nhắn" });
+    send("error", { message: "The message could not be sent" });
   } finally {
     res.end();
   }

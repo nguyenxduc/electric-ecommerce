@@ -95,7 +95,7 @@ export const getHomeRecommendations = asyncHandler(async (req, res) => {
   if (req.query.category_id !== undefined && categoryId === null) {
     return res.status(400).json({
       success: false,
-      error: "category_id không hợp lệ",
+      error: "Invalid category_id",
     });
   }
 

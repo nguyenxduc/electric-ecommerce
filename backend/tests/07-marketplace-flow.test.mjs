@@ -18,11 +18,10 @@ const seller1 = await login(ACCOUNTS.seller1) // Tech World
 const seller2 = await login(ACCOUNTS.seller2) // Gadget Hub
 const buyer = await login(ACCOUNTS.buyer)
 
-// expensive tech-world item: guaranteed loyalty points + free-shipping branch;
+// expensive tech-world item: free-shipping branch;
 // cheap gadget-hub item: exercises the paid per-shop shipping branch
 const twP = await firstProductOf('tech-world', 'price-desc')
 const ghP = await firstProductOf('gadget-hub', 'price-asc')
-const pointsBeforeCheckout = await loyaltyPointsOf(buyer)
 
 let orderGroup, orders, twOrder, ghOrder
 
@@ -156,11 +155,6 @@ test('a suborder advances along the legal status flow', async () => {
     })
     assert.equal(res.status, 200, `-> ${status}`)
   }
-})
-
-test('checkout earned loyalty points on merchandise', async () => {
-  const now = await loyaltyPointsOf(buyer)
-  assert.ok(now > pointsBeforeCheckout, `${pointsBeforeCheckout} -> ${now}`)
 })
 
 // ---------- returns ----------

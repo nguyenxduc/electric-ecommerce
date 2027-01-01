@@ -102,7 +102,7 @@ const refreshFromShufti = async (v) => {
     });
     return prisma.shopVerification.findUnique({ where: { id: v.id } });
   } catch (err) {
-    console.warn(`[kyc] hoi trang thai Shufti loi (${v.reference}): ${err.message}`);
+    console.warn(`[kyc] Shufti status check failed (${v.reference}): ${err.message}`);
     return null;
   }
 };
@@ -156,7 +156,7 @@ export const startMyVerification = async (owner) => {
     return { mode, verification: publicView(updated) };
   } catch (err) {
     await prisma.shopVerification.deleteMany({ where: { id: row.id, status: KYC_STATUS.PENDING } });
-    console.warn(`[kyc] tao xac minh loi (${row.reference}): ${err.message}`);
+    console.warn(`[kyc] could not start the verification (${row.reference}): ${err.message}`);
     throw new AppError(
       "Identity verification is temporarily unavailable. Your application stays in review and an admin will check it.",
       503,

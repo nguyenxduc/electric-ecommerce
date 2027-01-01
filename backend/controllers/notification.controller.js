@@ -78,7 +78,7 @@ export const markNotificationsRead = asyncHandler(async (req, res) => {
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({
         success: false,
-        error: "Danh sách thông báo không hợp lệ",
+        error: "Invalid notification list",
       });
     }
     // id khong phai so nguyen thi bo qua, khong de BigInt nem loi 500
@@ -97,7 +97,7 @@ export const markNotificationsRead = asyncHandler(async (req, res) => {
 
   return res.json({
     success: true,
-    message: "Đã đánh dấu thông báo là đã đọc",
+    message: "Notifications marked as read",
     data: {
       updated: result.count,
     },
@@ -111,7 +111,7 @@ export const createNotification = asyncHandler(async (req, res) => {
   if (!title || !message) {
     return res.status(400).json({
       success: false,
-      error: "Title và message là bắt buộc",
+      error: "Title and message are required",
     });
   }
 
@@ -139,7 +139,7 @@ export const createNotification = asyncHandler(async (req, res) => {
   if (!notification) {
     return res.status(500).json({
       success: false,
-      error: "Không thể tạo thông báo",
+      error: "The notification could not be created",
     });
   }
 

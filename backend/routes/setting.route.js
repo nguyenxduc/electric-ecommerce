@@ -8,6 +8,7 @@ import {
   deleteSetting,
 } from "../controllers/setting.controller.js";
 import { protectRoute, adminRoute } from "../middleware/auth.middleware.js";
+import { optionalAuth } from "../middleware/optionalAuth.middleware.js";
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const router = Router();
 router.get("/public", getPublicSettings);
 
 // Get single setting by key (public if is_public=true, otherwise requires auth)
-router.get("/:key", getSettingByKey);
+router.get("/:key", optionalAuth, getSettingByKey);
 
 // Admin routes - require authentication and admin role
 router.get("/", protectRoute, adminRoute, getAllSettings);

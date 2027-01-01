@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { prisma } from "../lib/db.js";
-import { earnPointsForOrder } from "../services/loyalty.service.js";
+import { availablePaymentMethods } from "../services/paymentMethod.service.js";
+import { emailBuyer } from "../lib/mailer.js";
 import { writeAuditLog } from "../services/audit.service.js";
 import { notifyUser } from "../lib/notify.js";
 import { ROLES } from "../constants/roles.js";
@@ -56,7 +57,7 @@ import { asyncHandler } from "../middleware/error.middleware.js";
 import { effectiveDiscount } from "../lib/productQuery.js";
 import { isTxConflict, withTxConflictRetry } from "../lib/transaction.js";
 import { stockLockKey, compareStockLockKey } from "../lib/stockLock.js";
-import { toDisplayVnd } from "../lib/gatewayAmount.js";
+import { formatVnd, toDisplayVnd } from "../lib/gatewayAmount.js";
 
 const HTTP_BY_CODE = { NOT_FOUND: 404, INVALID_TRANSITION: 400, CONFLICT: 409, SHIPMENT_ACTIVE: 409 };
 
@@ -102,6 +103,12 @@ export const createOrder = async (req, res) => {
       return res
         .status(400)
         .json({ message: `payment_method must be one of: ${PAYMENT_METHODS.join(", ")}` });
+    }
+    if (!(await availablePaymentMethods()).includes(payment_method)) {
+      return res.status(400).json({
+        code: "PAYMENT_METHOD_UNAVAILABLE",
+        message: "This payment method is not available right now. Please choose another one.",
+      });
     }
     const expectedTotal =
       expected_total == null || expected_total === "" ? null : Number(expected_total);
@@ -473,14 +480,6 @@ export const createOrder = async (req, res) => {
           },
         });
 
-        // Cộng điểm theo từng đơn con, tính trên tiền hàng (không gồm phí ship)
-        await earnPointsForOrder(
-          tx,
-          BigInt(userId),
-          createdOrder.id,
-          group.merchTotal
-        );
-
         createdOrders.push(createdOrder);
       }
 
@@ -538,6 +537,19 @@ export const createOrder = async (req, res) => {
         type: "ORDER",
         link: `/profile?tab=orders&order=${order.id}`,
       });
+    });
+
+    emailBuyer({
+      user: req.user,
+      subject: `Order placed: ${created.orderGroup.group_number}`,
+      lines: [
+        ...groups.map((group, i) => `Order ${created.orders[i].order_number} from ${group.shopName}: ${formatVnd(group.finalTotal)}`),
+        `Total: ${formatVnd(created.orderGroup.total_amount)}`,
+        payment_method === "cod"
+          ? "Please pay in cash when your order arrives."
+          : "The shops start on your order as soon as your online payment is confirmed.",
+      ],
+      path: "/profile?tab=orders",
     });
 
     res.status(201).json({

@@ -121,3 +121,15 @@ test('buyer: payment result lists shipping so the amounts add up', async ({ page
   expect(await vnd('Amount')).toBe((await vnd('Subtotal')) + (await vnd('Shipping fee')))
   await clearCart(page, token)
 })
+
+test('buyer: checkout only offers the payment methods the server accepts', async ({ page }) => {
+  const token = await loginAs(page, 'john@example.com')
+  await fillCart(page, token, ['MacBook Pro 16'])
+  await page.route('**/api/payments/methods', route => route.fulfill({ json: { success: true, data: { methods: ['cod', 'vnpay'] } } }))
+  await page.goto('/cart')
+  await page.getByRole('button', { name: 'Proceed to checkout (1)' }).click()
+  await expect(page.getByRole('radio', { name: /VNPay/ })).toBeVisible()
+  await expect(page.getByRole('radio', { name: /Pay on delivery/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /MoMo/ })).toHaveCount(0)
+  await clearCart(page, token)
+})

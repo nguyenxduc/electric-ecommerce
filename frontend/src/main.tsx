@@ -5,7 +5,7 @@ import App from './App'
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
-  throw new Error('Khong tim thay phan tu #root trong index.html')
+  throw new Error('index.html has no #root element')
 }
 
 createRoot(rootElement).render(

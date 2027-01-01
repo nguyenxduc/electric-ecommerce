@@ -34,7 +34,7 @@ const build = ({ max, message, skip }) =>
 export const apiLimiter = build({
   max: num("RATE_LIMIT_API_MAX", 5000),
   message:
-    "Bạn gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+    "Too many requests. Please try again in a few minutes.",
 });
 
 // Đăng nhập / đăng ký / quên mật khẩu — chống dò mật khẩu tự động.
@@ -44,17 +44,17 @@ export const authLimiter = build({
   max: num("RATE_LIMIT_AUTH_MAX", 300),
   skip: (req) => req.method === "GET" || req.method === "HEAD",
   message:
-    "Quá nhiều lần thử xác thực từ địa chỉ này. Vui lòng thử lại sau 15 phút.",
+    "Too many sign-in attempts from this address. Please try again in 15 minutes.",
 });
 
 // Endpoint gọi Gemini — mỗi request tốn quota thật, cần siết chặt nhất.
 export const aiLimiter = build({
   max: num("RATE_LIMIT_AI_MAX", 60),
   message:
-    "Bạn đã dùng hết lượt gọi trợ lý AI cho phép. Vui lòng thử lại sau ít phút.",
+    "You have used all your AI requests for now. Please try again in a few minutes.",
 });
 
 export const rateLimitStatus = () =>
   RATE_LIMIT_ENABLED
-    ? `bật (cửa sổ ${Math.round(WINDOW_MS / 60000)} phút)`
-    : "tắt qua RATE_LIMIT_ENABLED";
+    ? `on (${Math.round(WINDOW_MS / 60000)} minute window)`
+    : "off (RATE_LIMIT_ENABLED)";

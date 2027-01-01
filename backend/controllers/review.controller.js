@@ -34,7 +34,7 @@ const validateCommentByAi = async (comment) => {
       moderation,
       message:
         moderation.reason ||
-        "Bình luận không phù hợp. Vui lòng chỉnh sửa và gửi lại.",
+        "This comment breaks our review rules. Please edit it and send it again.",
     };
   }
 

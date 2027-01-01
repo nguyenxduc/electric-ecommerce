@@ -14,6 +14,7 @@ import crypto from "crypto";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { getSettingNumber } from "../lib/settings.js";
 import { momoCredentials } from "../lib/momo.js";
+import { availablePaymentMethods } from "../services/paymentMethod.service.js";
 import {
   VNPAY_REQUIRED_ENV,
   VNPAY_MIN_AMOUNT_VND,
@@ -65,6 +66,10 @@ const getSettingValue = async (key, defaultValue = null) => {
     return defaultValue;
   }
 };
+
+export const getPaymentMethods = asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: { methods: await availablePaymentMethods() } });
+});
 
 export const createVnpayPayment = asyncHandler(async (req, res) => {
   if (!hasVnpayConfig()) {
@@ -152,7 +157,7 @@ export const createVnpayPayment = asyncHandler(async (req, res) => {
     vnp_Amount: vndAmount,
     vnp_TxnRef: txnRef,
     vnp_BankCode: bankCode || undefined,
-    vnp_OrderInfo: orderInfo || `Thanh toan don hang ${orderGroup.group_number}`,
+    vnp_OrderInfo: orderInfo || `Payment for order ${orderGroup.group_number}`,
     vnp_OrderType: ProductCode.Other,
     vnp_Locale: "vn",
     vnp_ReturnUrl: returnUrl,
@@ -321,7 +326,7 @@ export const createMomoPayment = async (req, res) => {
     )}&requestId=${encodeURIComponent(requestId)}`;
     const ipnUrl =
       process.env.MOMO_IPN_URL || `${process.env.BACKEND_URL || "http://localhost:3000"}/api/payments/momo-ipn`;
-    const finalOrderInfo = orderInfo || `Thanh toan don hang ${momoOrderId}`;
+    const finalOrderInfo = orderInfo || `Payment for order ${momoOrderId}`;
 
     const rawSignature =
       `accessKey=${accessKey}` +
@@ -527,7 +532,7 @@ export const momoIpnHandler = async (req, res) => {
 
     if (!verifyMomoIpnSignature(data)) {
       console.warn(
-        "[momo-ipn] Tu choi callback: chu ky khong hop le",
+        "[momo-ipn] Callback refused: invalid signature",
         { requestId, momoOrderId }
       );
       return res
@@ -557,7 +562,7 @@ export const momoIpnHandler = async (req, res) => {
     if (isPaid && Number.isFinite(callbackAmount)) {
       const expectedAmount = expectedGatewayVnd(payment);
       if (Number.isFinite(expectedAmount) && callbackAmount !== expectedAmount) {
-        console.warn("[momo-ipn] Tu choi callback: so tien khong khop", {
+        console.warn("[momo-ipn] Callback refused: amount does not match", {
           expected: expectedAmount,
           received: callbackAmount,
         });

@@ -218,5 +218,5 @@ const mapShipmentToOrder = async (shipment, status) => {
     auditMetadata: { shipment_id: shipment.id.toString(), carrier_status: status },
     skipShipmentCheck: true,
   });
-  if (!r.ok) console.warn(`[shipping] order ${shipment.order_id} -> ${target} bo qua: ${r.code}`);
+  if (!r.ok) console.warn(`[shipping] order ${shipment.order_id} -> ${target} skipped: ${r.code}`);
 };

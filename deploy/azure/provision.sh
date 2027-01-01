@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create the VM once: ./provision.sh <dns label>   (needs `az login`; this starts billing)
-# Safe to run again: it keeps the generated secrets, refreshes app.env and the SSH rule.
+# Safe to run again: it only refreshes the SSH rule. REFRESH_KEYS=1 also replaces app.env on the VM with
+# the keys from backend/.env; settings made on the VM are lost.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -44,6 +45,10 @@ SHIPPING_WEBHOOK_SECRET=\$(openssl rand -hex 24)
 SEED_ADMIN_PASSWORD=\$(openssl rand -hex 10)
 SEED_PASSWORD=\$(openssl rand -hex 6)
 ENV"
-node app-env.mjs ../../backend/.env | vm 'umask 077; cat > shop/app.env'
+# Asked on the VM, so a dropped connection stops the script instead of looking like a missing file
+HAS_KEYS=$(vm '[ -s shop/app.env ] && echo yes || echo no')
+if [ "${REFRESH_KEYS:-0}" = 1 ] || [ "$HAS_KEYS" = no ]; then
+  node app-env.mjs ../../backend/.env | vm 'umask 077; cat > shop/app.env'
+fi
 
 echo "VM ready. Next: ./deploy.sh $HOST"

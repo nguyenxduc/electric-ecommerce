@@ -466,11 +466,11 @@ export const getBehaviorAnalytics = asyncHandler(async (req, res) => {
       caveats: {
         timezone: "UTC",
         rollupLag:
-          "user_behavior_daily chi co du lieu den het ngay hom qua; ca so lieu rollup va don hang trong bao cao nay deu bi cat ve cung moc do",
+          "user_behavior_daily only has data up to the end of yesterday; the behaviour and order figures in this report both stop there",
         anonymousExcluded:
-          "buoc gio hang->don hang chi tinh tren khach da dang nhap (visitor_key dang 'user:*'); khach chua dang nhap ('sess:*') khong join duoc voi don hang",
+          "the cart to order step only counts signed-in visitors (visitor_key 'user:*'); guests ('sess:*') cannot be matched with orders",
         identityNote:
-          "mot nguoi duyet web roi dang nhap se co hai visitor_key khac nhau (sess:* va user:*), co the lam visitors cao hon thuc te va returningRate thap hon thuc te",
+          "someone who browses and then signs in has two visitor keys (sess:* and user:*), so visitors can be too high and returningRate too low",
       },
     },
   });

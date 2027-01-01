@@ -272,7 +272,6 @@ sequenceDiagram
     end
     loop every shop
       API->>DB: create Order + OrderItem
-      API->>DB: add reward points (on the goods, without shipping)
     end
     loop every voucher, sorted by id
       API->>DB: take one use CONDITIONALLY (used_count < usage_limit)
@@ -285,6 +284,14 @@ sequenceDiagram
 
   API-->>B: 201 — 1 checkout number + N order numbers
 ```
+
+### Payment methods on offer
+
+`GET /payments/methods` (`services/paymentMethod.service.js`) lists what the server accepts now:
+`cod` always, MoMo and VNPay only when their keys are set and no admin switched them off
+(`enable_momo`, `enable_vnpay` in Settings). Checkout shows that list and
+`POST /orders` refuses anything else with `PAYMENT_METHOD_UNAVAILABLE`. Orders already placed can
+still be paid.
 
 ### Hai bat bien phai giu
 
@@ -644,6 +651,19 @@ tra tien chi duoc huy (`UNPAID`): chi callback thanh toan moi day no ra khoi
 `pending`, vi job het han chi quet `pending` - seller "Confirm" som se lam don
 ket mai.
 
+### What happens at delivery, and when nobody acts
+
+- **Reward points** are added when the order is delivered (`earnPointsForOrder` in
+  `transitionOrderStatus`), on the goods without shipping, at most once per order. A return takes
+  them back. Orders placed before 2027-01-02 got theirs at checkout and do not earn again.
+- **Unconfirmed cash orders** are cancelled after `order_confirm_timeout_days` (default 3, 0 = never)
+  by the `expire-unpaid-orders` job. Stock and vouchers come back, buyer and shop are told.
+- **Order mail** (`emailBuyer` in `lib/mailer.js`): order placed, shipped, delivered, cancelled and
+  refund sent. Nothing is sent without `SMTP_HOST` or to reserved domains such as `example.com`
+  (the sample accounts), and a mail that fails never fails the order.
+
+Test: `83-store-rules`.
+
 ### Returns, disputes and refunds
 
 ```mermaid
@@ -949,6 +969,11 @@ Before all three layers, `middleware/scalarBody.middleware.js` requires `email`,
 list `coupon_codes`). Prisma reads an object inside `where` as a filter, so
 `{"email": {"contains": "@"}}` once allowed signing in with a guessed password and no email
 (tests/29-scalar-inputs).
+
+### Deleted accounts and private settings
+
+`protectRoute` and `optionalAuth` refuse the token of a deleted account at once. `GET /settings/:key`
+answers 404 for a setting that is not public unless the caller is an admin: fraud limits are stored there.
 
 ### Chat access
 

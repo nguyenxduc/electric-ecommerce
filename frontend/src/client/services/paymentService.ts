@@ -7,6 +7,14 @@ type CreateVnpayPaymentPayload = {
   bankCode?: string
 }
 
+export type PaymentMethod = 'cod' | 'momo' | 'vnpay'
+
+// What the server accepts now: a gateway without keys, or switched off by an admin, is left out
+export const getPaymentMethods = async () => {
+  const { data } = await axiosClient.get<{ data: { methods: PaymentMethod[] } }>('/payments/methods')
+  return data.data.methods
+}
+
 export const createVnpayPayment = async (payload: CreateVnpayPaymentPayload) => {
   const { data } = await axiosClient.post<{ paymentUrl: string; txnRef: string }>(
     '/payments/vnpay',

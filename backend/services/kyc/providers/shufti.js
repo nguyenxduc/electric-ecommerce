@@ -41,7 +41,7 @@ const post = async (path, body) => {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    throw unavailable(`khong ket noi duoc (${err.message})`);
+    throw unavailable(`could not connect (${err.message})`);
   }
   const text = await res.text();
   let json = null;

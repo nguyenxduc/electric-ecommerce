@@ -4,7 +4,7 @@ import { asyncHandler } from "../middleware/error.middleware.js";
 
 const requireAdmin = (req, res) => {
   if (req.user?.role !== "admin") {
-    res.status(403).json({ success: false, error: "Chỉ admin mới được truy cập" });
+    res.status(403).json({ success: false, error: "Access denied - Admin only" });
     return false;
   }
   return true;
@@ -18,7 +18,7 @@ export const createAiFeedback = asyncHandler(async (req, res) => {
   if (!rating || rating < 1 || rating > 5) {
     return res.status(400).json({
       success: false,
-      error: "Rating phải từ 1 đến 5",
+      error: "Rating must be from 1 to 5",
     });
   }
 
@@ -30,7 +30,7 @@ export const createAiFeedback = asyncHandler(async (req, res) => {
   if (!chat || chat.user_id.toString() !== req.user.id) {
     return res.status(chat ? 403 : 404).json({
       success: false,
-      error: chat ? "Không có quyền truy cập" : "Chat không tồn tại",
+      error: chat ? "Access denied" : "Chat not found",
     });
   }
 
@@ -46,7 +46,7 @@ export const createAiFeedback = asyncHandler(async (req, res) => {
     if (!targetMessage) {
       return res.status(400).json({
         success: false,
-        error: "Tin nhắn không hợp lệ để đánh giá",
+        error: "This message cannot be rated",
       });
     }
   } else {
@@ -60,7 +60,7 @@ export const createAiFeedback = asyncHandler(async (req, res) => {
     if (!targetMessage) {
       return res.status(400).json({
         success: false,
-        error: "Không tìm thấy câu trả lời của bot để đánh giá",
+        error: "No assistant answer to rate",
       });
     }
   }
@@ -95,7 +95,7 @@ export const createAiFeedback = asyncHandler(async (req, res) => {
 
   return res.status(201).json({
     success: true,
-    message: "Đã ghi nhận feedback",
+    message: "Feedback saved",
     data: feedback,
   });
 });

@@ -103,11 +103,11 @@ const buildGeneralProductNotice = ({ detected = {}, product = null }) => {
   const productDescription = compactText(product?.description);
 
   const intro = productName
-    ? `${productName} thuộc nhóm ${type || "sản phẩm điện tử"}.`
-    : `${type || "Sản phẩm điện tử"} được nhận diện từ ảnh.`;
+    ? `${productName} is in ${type || "electronics"}.`
+    : `${type || "Electronics"} recognised in the photo.`;
   const details = [
-    brand ? `Thương hiệu: ${brand}.` : "",
-    model ? `Dòng/model: ${model}.` : "",
+    brand ? `Brand: ${brand}.` : "",
+    model ? `Model: ${model}.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -122,7 +122,7 @@ export const searchProductsByImage = async (req, res) => {
     if (!file || !file.buffer) {
       return res.status(400).json({
         success: false,
-        message: "Vui lòng tải lên một ảnh sản phẩm.",
+        message: "Please upload a product photo.",
       });
     }
 
@@ -133,13 +133,13 @@ export const searchProductsByImage = async (req, res) => {
     if (!allowedMimes.has(file.mimetype)) {
       return res.status(400).json({
         success: false,
-        message: "Định dạng ảnh chưa hỗ trợ. Hãy dùng JPG, PNG hoặc WEBP.",
+        message: "This image format is not supported. Use JPG, PNG or WEBP.",
       });
     }
     if (file.size > maxBytes) {
       return res.status(400).json({
         success: false,
-        message: `Ảnh vượt quá ${maxMb}MB. Vui lòng chọn ảnh nhỏ hơn.`,
+        message: `The photo is larger than ${maxMb}MB. Please choose a smaller one.`,
       });
     }
 
@@ -249,7 +249,7 @@ export const searchProductsByImage = async (req, res) => {
       .map(({ product }) => product);
 
     let matchMode = "none";
-    let notice = "Hiện tại shop chưa có sản phẩm phù hợp với ảnh này.";
+    let notice = "No product matches this photo yet.";
     let finalProducts = [];
     let actionHint = "";
     const detectedConfidence = Number(detected?.confidence || 0);
@@ -266,22 +266,22 @@ export const searchProductsByImage = async (req, res) => {
       notice = fallbackNotice;
       finalProducts = exactCandidates.slice(0, 12);
       actionHint =
-        "Đây là kết quả khớp cao nhất theo model trong ảnh. Hãy mở sản phẩm để đối chiếu dung lượng, phiên bản và bảo hành.";
+        "These are the best matches for the model in the photo. Open a product to check its storage, version and warranty.";
     } else if (relatedCandidates.length > 0) {
       matchMode = "related";
       notice =
-        "Hiện tại shop chưa có đúng mẫu bạn tìm, dưới đây là sản phẩm liên quan.";
+        "We do not have this exact model. Here are related products.";
       finalProducts = relatedCandidates.slice(0, 12);
       actionHint =
-        "Shop chưa có đúng model, nhưng đã lọc các mẫu cùng loại gần nhất. Bạn có thể chọn một mẫu để so sánh cấu hình và giá.";
+        "These are the closest products of the same type. Pick one to compare specs and price.";
     } else {
       actionHint =
-        "Chưa tìm thấy sản phẩm phù hợp trong kho hiện tại. Thử ảnh rõ hơn hoặc dùng các truy vấn gợi ý bên dưới để mở rộng tìm kiếm.";
+        "No matching product found. Try a clearer photo or one of the suggested searches below.";
     }
 
     if (matchMode !== "exact" && detectionWeak) {
       notice =
-        "Ảnh có thể là mẫu mới/chưa cập nhật hoặc AI chưa nhận diện đủ chắc chắn. Đang tham khảo thêm thông tin.";
+        "This may be a new model, or the photo is not clear enough to be sure. Looking for more information.";
     }
 
     const products = finalProducts.map(calculateProductPrices);
@@ -316,27 +316,27 @@ export const searchProductsByImage = async (req, res) => {
       return res.status(500).json({
         success: false,
         message:
-          "Thiếu GEMINI_API_KEY. Hãy cấu hình key Google AI Studio cho image search.",
+          "Image search is not configured.",
       });
     }
     if (String(error?.message || "").includes("Gemini API error 429")) {
       return res.status(500).json({
         success: false,
         message:
-          "Gemini đang chạm giới hạn quota/rate-limit. Vui lòng thử lại sau hoặc đổi project/key.",
+          "Image search is busy right now. Please try again later.",
       });
     }
     if (String(error?.message || "").includes("GEMINI_TIMEOUT")) {
       return res.status(500).json({
         success: false,
         message:
-          "Gemini xử lý ảnh quá lâu. Vui lòng thử ảnh khác hoặc thử lại sau.",
+          "Image search took too long. Please try another photo or try again later.",
       });
     }
     return res.status(500).json({
       success: false,
       message:
-        "Không thể phân tích ảnh lúc này. Vui lòng thử ảnh rõ hơn hoặc thử lại sau.",
+        "The photo could not be analysed. Please try a clearer one or try again later.",
     });
   }
 };

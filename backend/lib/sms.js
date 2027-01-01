@@ -14,7 +14,7 @@ const PROVIDERS = {
   console: async (phone, text) => {
     const prod = process.env.NODE_ENV === "production";
     // Production: che ma OTP de log khong bi lo ma that.
-    if (prod) console.warn("[sms:console] CANH BAO: SMS_PROVIDER=console o production, SMS KHONG duoc gui that, can cau hinh provider that");
+    if (prod) console.warn("[sms:console] WARNING: SMS_PROVIDER=console in production, no SMS is sent. Configure a real provider.");
     console.log(`[sms:console] ${phone}: ${prod ? text.replace(/\d{6}/g, "******") : text}`);
   },
 };

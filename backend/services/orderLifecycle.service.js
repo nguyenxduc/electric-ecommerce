@@ -7,9 +7,10 @@
 
 import { prisma } from "../lib/db.js";
 import { releaseCouponUses } from "./coupon.service.js";
-import { revertPointsForOrder } from "./loyalty.service.js";
+import { earnPointsForOrder, revertPointsForOrder } from "./loyalty.service.js";
 import { writeAuditLog } from "./audit.service.js";
 import { notifyUser } from "../lib/notify.js";
+import { emailBuyer } from "../lib/mailer.js";
 import { restockOrderItems } from "../lib/restock.js";
 import { isTxConflict, withTxConflictRetry } from "../lib/transaction.js";
 import {
@@ -115,6 +116,9 @@ const STATUS_LABEL = {
   cancelled: "was cancelled ❌",
 };
 
+// "processing" is only worth a notification in the app
+const MAILED_STATUSES = [ORDER_STATUS.SHIPPED, ORDER_STATUS.DELIVERED, ORDER_STATUS.CANCELLED];
+
 /**
  * Chuyen trang thai mot don con.
  *
@@ -127,6 +131,7 @@ const STATUS_LABEL = {
  *   actorUserId null = he thong (webhook, job)
  * @param {string} [opts.auditAction] mac dinh ORDER_STATUS_UPDATE
  * @param {boolean} [opts.notifyBuyer] mac dinh true
+ * @param {string} [opts.buyerNote] why, added to the notification and the mail of the buyer
  * @param {boolean} [opts.skipShipmentCheck] chi webhook/van don dat true: ho
  *   biet van don da ket thuc (hoan hang) nen huy don la dung
  * @returns {Promise<{ok:true, order:object, previous:string}
@@ -139,6 +144,7 @@ export const transitionOrderStatus = async ({
   actor = {},
   auditAction = "ORDER_STATUS_UPDATE",
   notifyBuyer = true,
+  buyerNote = "",
   auditMetadata = {},
   skipShipmentCheck = false,
 }) => {
@@ -223,6 +229,8 @@ export const transitionOrderStatus = async ({
       }
       if (status === ORDER_STATUS.DELIVERED) {
         await onOrderDelivered(tx, { ...fresh, order_items: order.order_items });
+        // On the goods, without shipping
+        await earnPointsForOrder(tx, fresh.user_id, fresh.id, fresh.total_amount - fresh.shipping_fee);
       }
       return fresh;
     }));
@@ -256,15 +264,20 @@ export const transitionOrderStatus = async ({
   });
 
   if (notifyBuyer) {
+    const text = `Order ${order.order_number || `#${order.id}`} ${
+      STATUS_LABEL[status] || `status changed to ${status}`
+    }`;
+    const link = `/profile?tab=orders&order=${order.id}`;
     notifyUser({
       userId: order.user_id,
       title: "Order update",
-      message: `Order ${order.order_number || `#${order.id}`} ${
-        STATUS_LABEL[status] || `status changed to ${status}`
-      }`,
+      message: [text, buyerNote].filter(Boolean).join(" "),
       type: "ORDER",
-      link: `/profile?tab=orders&order=${order.id}`,
+      link,
     });
+    if (MAILED_STATUSES.includes(status)) {
+      emailBuyer({ user: updated.user, subject: text, lines: [text, buyerNote].filter(Boolean), path: link });
+    }
   }
 
   return { ok: true, order: updated, previous: currentStatus };

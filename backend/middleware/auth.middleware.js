@@ -47,7 +47,7 @@ export const protectRoute = async (req, res, next) => {
         where: { id: BigInt(decoded.userId) },
       });
 
-      if (!userRecord) {
+      if (!userRecord || userRecord.deleted_at) {
         return res.status(401).json({
           success: false,
           error: "User not found",

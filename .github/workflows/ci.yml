@@ -37,6 +37,9 @@ jobs:
       MOMO_PARTNER_CODE: MOMO
       MOMO_ACCESS_KEY: F8BBA842ECF85
       MOMO_SECRET_KEY: K951B6PE1waDMi640xX08PD3vg6EkVlz
+      # Made up: the tests sign the VNPay callbacks themselves and never reach VNPay.
+      VNP_TMN_CODE: CITEST
+      VNP_HASH_SECRET: ci-dummy-not-a-secret
     defaults:
       run:
         working-directory: backend

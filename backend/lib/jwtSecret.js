@@ -19,27 +19,27 @@ const resolveSecret = () => {
 
   if (!secret) {
     throw new Error(
-      "Thiếu ACCESS_TOKEN_SECRET (hoặc JWT_SECRET) trong biến môi trường. " +
-        "Đặt một chuỗi ngẫu nhiên dài tối thiểu 32 ký tự trong backend/.env trước khi chạy server."
+      "ACCESS_TOKEN_SECRET (or JWT_SECRET) is missing from the environment. " +
+        "Set a random string of at least 32 characters in backend/.env before starting the server."
     );
   }
 
   if (WEAK_SECRETS.has(secret)) {
     throw new Error(
-      "ACCESS_TOKEN_SECRET đang dùng giá trị mặc định trong tài liệu. " +
-        "Sinh secret riêng bằng: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\""
+      "ACCESS_TOKEN_SECRET is the sample value from the docs. " +
+        "Generate your own with: node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\""
     );
   }
 
   if (secret.length < 32 && process.env.NODE_ENV === "production") {
     throw new Error(
-      "ACCESS_TOKEN_SECRET quá ngắn cho môi trường production (cần tối thiểu 32 ký tự)."
+      "ACCESS_TOKEN_SECRET is too short for production (at least 32 characters)."
     );
   }
 
   if (secret.length < 32) {
     console.warn(
-      "[auth] Cảnh báo: ACCESS_TOKEN_SECRET ngắn hơn 32 ký tự, chỉ nên dùng khi chạy local."
+      "[auth] Warning: ACCESS_TOKEN_SECRET is shorter than 32 characters. Use it for local work only."
     );
   }
 

@@ -42,6 +42,7 @@ import {
   type BankTransferQRResponse
 } from '../services/paymentService'
 import { validateCoupon, type VoucherShop } from '../services/couponService'
+import { usePaymentMethods } from '../hooks/usePayment'
 import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
 import CheckoutStepper from '../components/checkout/CheckoutStepper'
@@ -144,6 +145,7 @@ const Checkout = () => {
   const [quote, setQuote] = useState<ShippingQuote | null>(null)
   const [needPhoneVerify, setNeedPhoneVerify] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online' | 'vnpay'>('cod')
+  const { data: methods = ['cod'] } = usePaymentMethods()
   const [processing, setProcessing] = useState(false)
   // setProcessing(true) only takes effect after a re-render, so a double
   // click/tap before that repaint can still slip a second submission
@@ -988,69 +990,73 @@ const Checkout = () => {
                 </div>
               </label>
 
-              <label
-                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
-                  paymentMethod === 'online'
-                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
-                    : 'border border-gray-200 bg-white hover:border-gray-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  value="online"
-                  checked={paymentMethod === 'online'}
-                  onChange={() => setPaymentMethod('online')}
-                  className="mt-1 h-4 w-4 accent-ink"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-ink flex items-center gap-1.5">
-                      <QrCode className="w-4 h-4 text-[#a50064]" />
-                      MoMo Wallet (QR)
+              {methods.includes('momo') && (
+                <label
+                  className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                    paymentMethod === 'online'
+                      ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                      : 'border border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="online"
+                    checked={paymentMethod === 'online'}
+                    onChange={() => setPaymentMethod('online')}
+                    className="mt-1 h-4 w-4 accent-ink"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink flex items-center gap-1.5">
+                        <QrCode className="w-4 h-4 text-[#a50064]" />
+                        MoMo Wallet (QR)
+                      </p>
+                      <span className="rounded-full bg-[#a50064] px-2 py-0.5 text-[11px] font-semibold text-white">
+                        MoMo
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-gray-500">
+                      Pay through the MoMo sandbox. Unpaid orders are held for 30
+                      minutes, then cancelled automatically.
                     </p>
-                    <span className="rounded-full bg-[#a50064] px-2 py-0.5 text-[11px] font-semibold text-white">
-                      MoMo
-                    </span>
                   </div>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Pay through the MoMo sandbox. Unpaid orders are held for 30
-                    minutes, then cancelled automatically.
-                  </p>
-                </div>
-              </label>
+                </label>
+              )}
 
-              <label
-                className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
-                  paymentMethod === 'vnpay'
-                    ? 'border-2 border-ink bg-paper/70 shadow-sm'
-                    : 'border border-gray-200 bg-white hover:border-gray-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  value="vnpay"
-                  checked={paymentMethod === 'vnpay'}
-                  onChange={() => setPaymentMethod('vnpay')}
-                  className="mt-1 h-4 w-4 accent-ink"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-ink flex items-center gap-1.5">
-                      <CreditCard className="w-4 h-4 text-[#005baa]" />
-                      VNPay (ATM / bank card / QR)
+              {methods.includes('vnpay') && (
+                <label
+                  className={`rounded-2xl p-4 flex items-start gap-3.5 cursor-pointer transition-all ${
+                    paymentMethod === 'vnpay'
+                      ? 'border-2 border-ink bg-paper/70 shadow-sm'
+                      : 'border border-gray-200 bg-white hover:border-gray-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="vnpay"
+                    checked={paymentMethod === 'vnpay'}
+                    onChange={() => setPaymentMethod('vnpay')}
+                    className="mt-1 h-4 w-4 accent-ink"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4 text-[#005baa]" />
+                        VNPay (ATM / bank card / QR)
+                      </p>
+                      <span className="rounded-full bg-[#005baa] px-2 py-0.5 text-[11px] font-semibold text-white">
+                        VNPay
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-gray-500">
+                      Pay through the VNPay sandbox. Unpaid orders are held for 30
+                      minutes, then cancelled automatically.
                     </p>
-                    <span className="rounded-full bg-[#005baa] px-2 py-0.5 text-[11px] font-semibold text-white">
-                      VNPay
-                    </span>
                   </div>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Pay through the VNPay sandbox. Unpaid orders are held for 30
-                    minutes, then cancelled automatically.
-                  </p>
-                </div>
-              </label>
+                </label>
+              )}
 
               <button
                 onClick={handlePay}
