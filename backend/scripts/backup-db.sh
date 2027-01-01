@@ -16,6 +16,8 @@ while true; do
   else
     rm -f "$F.tmp"
     echo "[backup] pg_dump failed" >&2
+    # A one-off backup must report it: release.sh migrates only after a good one
+    if [ "${BACKUP_ONCE:-0}" = "1" ]; then exit 1; fi
   fi
   [ "${BACKUP_ONCE:-0}" = "1" ] && exit 0
   sleep "$((HOURS * 3600))"

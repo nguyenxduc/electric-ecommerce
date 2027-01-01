@@ -7,7 +7,9 @@ docker compose pull --quiet
 docker compose up -d --wait db
 sql() { docker compose exec -T db psql -U postgres -d ecommerce -Atc "$1"; }
 
-if [ "$(sql "SELECT to_regclass('public.users') IS NOT NULL")" = t ]; then
+# On its own line: inside the test a failed query would skip the backup instead of stopping here
+has_data=$(sql "SELECT to_regclass('public.users') IS NOT NULL")
+if [ "$has_data" = t ]; then
   docker compose run --rm -e BACKUP_ONCE=1 backup
 fi
 docker compose run --rm migrate
