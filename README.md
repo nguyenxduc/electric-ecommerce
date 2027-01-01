@@ -125,7 +125,8 @@ docker run --rm --network dast_default -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy
 
 ### Demo accounts
 
-All passwords are `password123`.
+All passwords are `password123`. Set `SEED_PASSWORD` and `SEED_ADMIN_PASSWORD` before seeding a database that
+other people can reach.
 
 | Role | Email | Notes |
 |---|---|---|
@@ -144,6 +145,7 @@ Vouchers: `TECHWORLD10`, `GADGET5`, `APPLECORNER5`, `ANDROID8`, `BUDGET10`, `LAP
 
 ## More docs
 
+- [deploy/azure/README.md](deploy/azure/README.md): run the signed images on one Azure VM with HTTPS.
 - [docs/ops-infra.md](docs/ops-infra.md): background worker, database backups, production checklist.
 - [docs/demo-recording.md](docs/demo-recording.md): demo script and pre-demo checks (Vietnamese).
 - [ngx-platform](https://github.com/nguyenxduc/ngx-platform): how this app is deployed, enforced and operated.

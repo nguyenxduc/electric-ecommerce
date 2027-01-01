@@ -106,13 +106,15 @@ const REVIEW_COMMENTS = [
 ];
 
 async function seedUsers() {
-  const password = await bcrypt.hash("password123", 10);
+  // A public deployment must set both: the default is printed in the README.
+  const password = await bcrypt.hash(process.env.SEED_PASSWORD || "password123", 10);
+  const adminPassword = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || "password123", 10);
 
   const users = [
     {
       name: "Admin User",
       email: "admin@example.com",
-      password_digest: password,
+      password_digest: adminPassword,
       role: "admin",
       email_verified: true,
     },

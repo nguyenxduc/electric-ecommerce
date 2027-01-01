@@ -1,0 +1,22 @@
+# Single origin, same routes as dast/edge.conf. Caddy gets and renews the certificate for SITE_HOST.
+# /metrics, /healthz and /readyz fall through to the web app, so they are not public.
+{$SITE_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Listed types only: compressing text/event-stream would hold back the assistant's tokens.
+	encode {
+		gzip
+		match {
+			header Content-Type application/json*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
+
+	@api path /api/* /socket.io/*
+	reverse_proxy @api api:3000
+	reverse_proxy web:8080
+}

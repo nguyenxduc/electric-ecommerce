@@ -1,0 +1,8 @@
+#cloud-config
+# Docker from the Ubuntu archive, so unattended-upgrades also patches it.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+runcmd:
+  - usermod -aG docker azureuser
