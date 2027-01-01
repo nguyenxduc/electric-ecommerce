@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Star, MessageSquare, Send, Edit2, Trash2, ImagePlus, X, Store } from 'lucide-react'
 import { toast } from 'sonner'
+import { acceptImages, IMAGE_TYPES, MAX_IMAGES } from '../../utils/imageFiles'
 import { apiErrorMessage, apiErrorResponse } from '../../../lib/apiError'
 import {
   useProductReviews,
@@ -18,9 +19,6 @@ interface ReviewProps {
   shopName?: string
 }
 
-const MAX_IMAGES = 5
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 type NewImage = { file: File; url: string }
 
@@ -118,21 +116,9 @@ const ReviewComponent = ({ productId, shopName }: ReviewProps) => {
     const files = Array.from(e.target.files || [])
     e.target.value = ''
     const room = MAX_IMAGES - keptImages.length - newImages.length
-    const valid = files.filter(f => {
-      if (!IMAGE_TYPES.includes(f.type)) {
-        toast.error(`${f.name}: only JPG, PNG or WebP`)
-        return false
-      }
-      if (f.size > MAX_IMAGE_BYTES) {
-        toast.error(`${f.name}: must be 2MB or smaller`)
-        return false
-      }
-      return true
-    })
-    if (valid.length > room) toast.error(`You can attach up to ${MAX_IMAGES} photos`)
     setNewImages(prev => [
       ...prev,
-      ...valid.slice(0, Math.max(0, room)).map(file => ({ file, url: URL.createObjectURL(file) }))
+      ...acceptImages(files, room).map(file => ({ file, url: URL.createObjectURL(file) }))
     ])
   }
 

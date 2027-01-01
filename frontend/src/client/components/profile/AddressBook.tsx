@@ -13,19 +13,12 @@ import {
 import AdminUnitPicker from '../address/AdminUnitPicker'
 import { adminUnitErrors, type AdminValue } from '../address/adminUnit'
 import { formatAddress, type Address, type AddressInput } from '../../services/addressService'
+import { isVnPhone } from '../../utils/vnPhone'
 
 const MAX_ADDRESSES = 10
 
 const inputCls =
   'w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-
-// Cung quy tac voi normalizeVnPhone o backend: 0xxxxxxxxx, chap nhan +84/84
-const isVnPhone = (raw: string) => {
-  let p = raw.replace(/[\s.\-()]/g, '')
-  if (p.startsWith('+84')) p = '0' + p.slice(3)
-  else if (p.startsWith('84') && p.length === 11) p = '0' + p.slice(2)
-  return /^0\d{9}$/.test(p)
-}
 
 type FormState = { name: string; phone: string; admin: AdminValue; street: string }
 type Errors = Partial<Record<'name' | 'phone' | 'street' | 'province' | 'ward', string>>

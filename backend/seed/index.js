@@ -38,6 +38,7 @@ async function clearDatabase() {
   await prisma.aiChat.deleteMany();
   await prisma.message.deleteMany();
   await prisma.chat.deleteMany();
+  await prisma.refund.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.productFilterValue.deleteMany();
   await prisma.filterOption.deleteMany();
@@ -1361,6 +1362,8 @@ async function seedOrders(users, products, categories) {
     const createdAt =
       planned.createdAt ??
       daysAgo({ pending: 0, processing: 1, shipped: 2 + (i % 5), delivered: 8 + (i % 6) }[status], status === "pending" ? 0 : i);
+    // Two days on the road; starts the return window
+    const deliveredAt = status === "delivered" ? new Date(createdAt.getTime() + 2 * 86_400_000) : null;
     const quantity = Math.floor(Math.random() * 3) + 1;
     const unitPrice = Number(product.price) - Number(product.discount || 0);
     const totalPrice = unitPrice * quantity;
@@ -1423,6 +1426,7 @@ async function seedOrders(users, products, categories) {
         total_amount: totalPrice,
         platform_fee: platformFee(totalPrice, SEED_COMMISSION_RATE),
         status,
+        delivered_at: deliveredAt,
         created_at: createdAt,
         payment_method: paymentMethod,
         shipping_address: shippingAddress,
@@ -1468,6 +1472,7 @@ async function seedOrders(users, products, categories) {
           total_amount: companionUnit * companionQty,
           platform_fee: platformFee(companionUnit * companionQty, SEED_COMMISSION_RATE),
           status,
+          delivered_at: deliveredAt,
           created_at: createdAt,
           payment_method: paymentMethod,
           shipping_address: shippingAddress,

@@ -18,6 +18,7 @@ import {
   PAYMENT_STATUS,
 } from "../constants/status.js";
 import { onOrderDelivered } from "./invoice.service.js";
+import { oweRefund } from "./refund.service.js";
 
 // Housekeeping after a suborder is cancelled/deleted:
 // 1. Void the checkout's un-paid payments - their amount no longer matches,
@@ -25,9 +26,8 @@ import { onOrderDelivered } from "./invoice.service.js";
 // 2. Give the use of this order's shop voucher back. The platform voucher belongs
 //    to the whole checkout: its use comes back when EVERY suborder is gone.
 // 3. If the checkout was already PAID, cancelling this suborder means the
-//    buyer is now owed a partial refund. There's no refund ledger in the
-//    schema, so the caller is told to record it (as an audit log) instead of
-//    the paid/owed amounts silently diverging with no trace anywhere.
+//    buyer is now owed a partial refund: a row in the refund ledger, closed by
+//    an admin, and an audit log written by the caller.
 export const onSuborderCancelled = async (tx, order) => {
   // One cancellation per checkout at a time. Two at once would each count the
   // other order as active, and the platform voucher use would never come back.
@@ -60,6 +60,16 @@ export const onSuborderCancelled = async (tx, order) => {
         })
       : null;
   await releaseCouponUses(tx, [order.coupon_id, group?.coupon_id].filter(Boolean));
+  if (paidPayment) {
+    await oweRefund(tx, {
+      orderGroupId: order.order_group_id,
+      orderId: order.id,
+      paymentId: paidPayment.id,
+      userId: order.user_id,
+      amount: order.total_amount,
+      reason: "cancelled",
+    });
+  }
 
   return paidPayment
     ? {
@@ -197,7 +207,10 @@ export const transitionOrderStatus = async ({
     updated = await withTxConflictRetry(() => prisma.$transaction(async (tx) => {
       const claimed = await tx.order.updateMany({
         where: { id: order.id, status: { in: fromStatuses }, deleted_at: null },
-        data: { status },
+        data: {
+          status,
+          ...(status === ORDER_STATUS.DELIVERED && { delivered_at: new Date() }),
+        },
       });
       if (claimed.count === 0) throw new Error("ORDER_STATUS_CONFLICT");
 

@@ -3,22 +3,12 @@ import { ORDER_STATUS } from "../constants/status.js";
 import { moderateReviewComment } from "../ai/reviewModeration.js";
 import { parsePagination, buildPaginationMeta } from "../lib/pagination.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
-import cloudinary from "../lib/cloudinary.js";
+import { uploadImages } from "../lib/cloudinary.js";
 import { notifyUser } from "../lib/notify.js";
 import { createSlug } from "../lib/slug.js";
 
 const MAX_REVIEW_IMAGES = 5;
 const MAX_REPLY_LENGTH = 1000;
-
-// multer da loc dinh dang/kich thuoc; o day chi day len Cloudinary
-const uploadReviewImages = (files = []) =>
-  Promise.all(
-    files.map((f) =>
-      cloudinary.uploader
-        .upload(f.path, { folder: "reviews" })
-        .then((r) => r.secure_url)
-    )
-  );
 
 // Body multipart gui so duoi dang chuoi; "" / thieu = khong gui
 const toRating = (v) => (v === undefined || v === "" ? undefined : Number(v));
@@ -104,7 +94,7 @@ export const createReview = asyncHandler(async (req, res) => {
     });
   }
 
-  const images = await uploadReviewImages(req.files);
+  const images = await uploadImages(req.files, "reviews");
 
   const savedReview = await prisma.review.create({
     data: {
@@ -234,7 +224,7 @@ export const updateReview = asyncHandler(async (req, res) => {
       .status(400)
       .json({ message: `At most ${MAX_REVIEW_IMAGES} images per review` });
   }
-  const images = [...keep, ...(await uploadReviewImages(files))];
+  const images = [...keep, ...(await uploadImages(files, "reviews"))];
 
   const updatedReview = await prisma.review.update({
     where: { id: BigInt(req.params.id) },

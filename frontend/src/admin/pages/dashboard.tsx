@@ -33,6 +33,8 @@ export default function AdminDashboard() {
           { label: 'Shop applications', count: todo?.shops_pending, to: '/admin/shops?status=pending' },
           { label: 'Unread support messages', count: todo?.unread_support, to: '/admin/chat' },
           { label: 'Open fraud flags', count: todo?.fraud_open, to: '/admin/fraud' },
+          { label: 'Disputed returns', count: todo?.returns_disputed, to: '/admin/returns' },
+          { label: 'Refunds to send', count: todo?.refunds_pending, to: '/admin/refunds' },
           { label: 'Open product reports', count: todo?.reports_open, to: '/admin/reports' },
           { label: 'Products taken down', count: todo?.products_taken_down, to: '/admin/products?status=taken_down' }
         ]}

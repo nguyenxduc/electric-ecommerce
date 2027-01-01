@@ -13,7 +13,7 @@ import { useValidateToken } from '../../hooks/useAuth'
 import { useCart } from '../../hooks/useCart'
 import { usePublicSettings } from '../../hooks/useSettings'
 import { TIERS, getTierInfo } from '../../hooks/useLoyalty'
-import { OPEN_LOGIN_EVENT } from '../../utils/loginModal'
+import { OPEN_LOGIN_EVENT, takeAfterLogin } from '../../utils/loginModal'
 
 const NAV = [
   { to: '/collection/all', label: 'Shop all' },
@@ -61,6 +61,11 @@ const Navbar = () => {
 
   const handleAuthSuccess = () => {
     refetchUser()
+    setOpenAuth(false)
+    takeAfterLogin()?.()
+  }
+  const closeAuth = () => {
+    takeAfterLogin()
     setOpenAuth(false)
   }
 
@@ -186,7 +191,7 @@ const Navbar = () => {
       </div>
       <Login
         open={openAuth}
-        onClose={() => setOpenAuth(false)}
+        onClose={closeAuth}
         onSuccess={handleAuthSuccess}
       />
     </>

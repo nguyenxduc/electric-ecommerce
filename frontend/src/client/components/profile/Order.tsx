@@ -5,11 +5,12 @@ import EmptyState from './EmptyStatus'
 import OrderStatus from './OrderStatus'
 import OrderDetails from './OrderDetail'
 import OrderCard from './OrderCard'
+import ReturnSection from './ReturnSection'
 import ConfirmModal from '../common/ConfirmModal'
 import { ShopChatPanel } from '../chat/ChatWidget'
 import { useUserOrders } from '../../hooks/useUserOrders'
 import { useAddToCart } from '../../hooks/useCart'
-import { cancelMyOrder, requestReturn } from '../../services/orderService'
+import { cancelMyOrder } from '../../services/orderService'
 import { createVnpayPayment, retryMomoPayment } from '../../services/paymentService'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -71,9 +72,6 @@ const Order = () => {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0])
   const [cancelling, setCancelling] = useState(false)
-  const [returnOpen, setReturnOpen] = useState(false)
-  const [returnReason, setReturnReason] = useState('')
-  const [returnSubmitting, setReturnSubmitting] = useState(false)
   const [chatShopId, setChatShopId] = useState<number | null>(null)
   const [buyingAgain, setBuyingAgain] = useState<number | null>(null)
 
@@ -88,6 +86,8 @@ const Order = () => {
       groupId: o.order_group?.id,
       groupNumber: o.order_group?.group_number,
       returnRequest: o.return_request || null,
+      returnUntil: o.return_until,
+      refund: o.refund || null,
       invoice: o.invoice || null,
       placedOn: o.created_at ? new Date(o.created_at).toLocaleDateString() : '',
       total: Number(o.total_amount || 0),
@@ -201,26 +201,6 @@ const Order = () => {
     navigate('/cart')
   }
 
-  const handleRequestReturn = async () => {
-    if (!selectedOrder || !returnReason.trim()) {
-      toast.error('Please describe why you want to return this order')
-      return
-    }
-    try {
-      setReturnSubmitting(true)
-      await requestReturn(selectedOrder.id, returnReason.trim())
-      toast.success('Return request sent to the shop')
-      setReturnOpen(false)
-      setReturnReason('')
-      setSelectedOrder(null)
-      ordersQuery.refetch()
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Failed to send return request'))
-    } finally {
-      setReturnSubmitting(false)
-    }
-  }
-
   // Tao lai link cho ca checkout theo dung cong da chon roi chuyen sang cong thanh toan
   const payNow = useMutation({
     mutationFn: async ({ groupId, method }: { groupId: number; method?: string }) => {
@@ -275,26 +255,6 @@ const Order = () => {
           {selectedOrder.status && (
             <OrderStatus status={selectedOrder.status} awaitingPayment={isUnpaidOnline(selectedOrder)} />
           )}
-          {selectedOrder.returnRequest && (
-            <div
-              className={`mb-4 border rounded-lg px-4 py-3 text-sm ${
-                selectedOrder.returnRequest.status === 'approved'
-                  ? 'bg-green-50 border-green-200 text-green-800'
-                  : selectedOrder.returnRequest.status === 'rejected'
-                    ? 'bg-red-50 border-red-200 text-red-800'
-                    : 'bg-yellow-50 border-yellow-200 text-yellow-800'
-              }`}
-            >
-              <p className="font-medium">
-                Return request:{' '}
-                <span className="capitalize">{selectedOrder.returnRequest.status}</span>
-              </p>
-              <p className="mt-1">Reason: {selectedOrder.returnRequest.reason}</p>
-              {selectedOrder.returnRequest.resolution_note && (
-                <p className="mt-1">Shop note: {selectedOrder.returnRequest.resolution_note}</p>
-              )}
-            </div>
-          )}
           <div className="flex flex-wrap justify-end gap-2 mb-4">
             {payAction(selectedOrder) && (
               <button
@@ -322,14 +282,6 @@ const Order = () => {
                 {buyingAgain === selectedOrder.id ? 'Adding...' : 'Buy again'}
               </button>
             )}
-            {selectedOrder.status === 'delivered' && !selectedOrder.returnRequest && (
-              <button
-                onClick={() => setReturnOpen(true)}
-                className="px-4 py-2 border-2 border-orange-500 text-orange-600 rounded hover:bg-orange-50"
-              >
-                Request Return
-              </button>
-            )}
             {(selectedOrder.status === 'pending' || selectedOrder.status === 'processing') && (
               <button
                 onClick={() => {
@@ -342,29 +294,18 @@ const Order = () => {
               </button>
             )}
           </div>
-          {returnOpen && (
-            <div className="mb-4 bg-white border rounded-lg p-4 space-y-3">
-              <p className="font-medium text-sm">Why do you want to return this order?</p>
-              <textarea
-                className="w-full border rounded px-3 py-2 text-sm min-h-[80px]"
-                placeholder="e.g. Product arrived damaged"
-                value={returnReason}
-                onChange={e => setReturnReason(e.target.value)}
-              />
-              <div className="flex gap-2 justify-end">
-                <button className="px-4 py-2 text-sm border rounded" onClick={() => setReturnOpen(false)}>
-                  Cancel
-                </button>
-                <button
-                  className="px-4 py-2 text-sm bg-orange-500 text-white rounded hover:bg-orange-600 disabled:opacity-60"
-                  disabled={returnSubmitting}
-                  onClick={handleRequestReturn}
-                >
-                  {returnSubmitting ? 'Sending...' : 'Send request'}
-                </button>
-              </div>
-            </div>
-          )}
+          <ReturnSection
+            key={selectedOrder.id}
+            orderId={selectedOrder.id}
+            status={selectedOrder.status}
+            request={selectedOrder.returnRequest}
+            refund={selectedOrder.refund}
+            returnUntil={selectedOrder.returnUntil}
+            onChanged={() => {
+              setSelectedOrder(null)
+              ordersQuery.refetch()
+            }}
+          />
           <OrderDetails order={selectedOrder} />
           <ConfirmModal
             open={cancelOpen}
@@ -372,7 +313,7 @@ const Order = () => {
             description={
               selectedOrder.paymentType === 'cod'
                 ? 'This is a cash-on-delivery order, so there is nothing to refund.'
-                : 'If you already paid, the refund goes back to your original payment method.'
+                : 'If you already paid, we will send your refund and notify you.'
             }
             tone="danger"
             confirmText={cancelling ? 'Cancelling...' : 'Cancel order'}

@@ -9,12 +9,15 @@ import {
   resolveReturn,
   type ShopReturnRequest
 } from '../../services/sellerService'
+import ReasonModal from '../../../admin/components/common/ReasonModal'
+import PhotoThumbs from '../../../client/components/common/PhotoThumbs'
 import { formatPrice } from '../../../client/utils/formatMoney'
 
 const STATUS_BADGE: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-800',
   approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700'
+  rejected: 'bg-red-100 text-red-700',
+  disputed: 'bg-orange-100 text-orange-800'
 }
 
 export default function SellerReturnsList() {
@@ -35,7 +38,6 @@ export default function SellerReturnsList() {
   const [rejectTarget, setRejectTarget] = useState<ShopReturnRequest | null>(
     null
   )
-  const [note, setNote] = useState('')
 
   const { data: requests = [], isLoading } = useQuery({
     queryKey: ['seller', 'returns', statusTab],
@@ -80,7 +82,8 @@ export default function SellerReturnsList() {
           { key: '', label: 'All' },
           { key: 'pending', label: 'Pending' },
           { key: 'approved', label: 'Approved' },
-          { key: 'rejected', label: 'Rejected' }
+          { key: 'rejected', label: 'Rejected' },
+          { key: 'disputed', label: 'Disputed' }
         ].map(tab => (
           <button
             key={tab.key}
@@ -136,10 +139,14 @@ export default function SellerReturnsList() {
                   <td className="p-2">{formatPrice(r.order.total_amount)}</td>
                   <td className="p-2 max-w-[240px]">
                     <span className="text-gray-700">{r.reason}</span>
+                    <PhotoThumbs urls={r.images} />
                     {r.resolution_note && (
                       <div className="text-xs text-gray-500 mt-1">
                         Note: {r.resolution_note}
                       </div>
+                    )}
+                    {r.dispute_reason && (
+                      <div className="text-xs text-gray-500 mt-1">Dispute: {r.dispute_reason}</div>
                     )}
                   </td>
                   <td className="p-2">
@@ -155,6 +162,9 @@ export default function SellerReturnsList() {
                     {new Date(r.created_at).toLocaleDateString()}
                   </td>
                   <td className="p-2">
+                    {r.status === 'disputed' && (
+                      <span className="text-xs text-gray-500">The marketplace decides</span>
+                    )}
                     {r.status === 'pending' && (
                       <div className="flex items-center gap-2">
                         <button
@@ -183,44 +193,19 @@ export default function SellerReturnsList() {
       </div>
 
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
-            <h3 className="text-lg font-semibold">
-              Reject return for #{rejectTarget.order.order_number}
-            </h3>
-            <textarea
-              className="w-full border rounded px-3 py-2 text-sm min-h-[100px]"
-              placeholder="Reason shown to the buyer"
-              value={note}
-              onChange={e => setNote(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                className="px-4 py-2 text-sm border rounded"
-                onClick={() => {
-                  setRejectTarget(null)
-                  setNote('')
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                className="px-4 py-2 text-sm text-white rounded bg-red-600 hover:bg-red-700"
-                onClick={() => {
-                  resolveMut.mutate({
-                    id: rejectTarget.id,
-                    action: 'reject',
-                    note: note || undefined
-                  })
-                  setRejectTarget(null)
-                  setNote('')
-                }}
-              >
-                Reject
-              </button>
-            </div>
-          </div>
-        </div>
+        <ReasonModal
+          title={`Reject return for #${rejectTarget.order.order_number}`}
+          description="The buyer sees this reason and can ask the marketplace to review it."
+          confirmText="Reject"
+          pending={resolveMut.isPending}
+          onClose={() => setRejectTarget(null)}
+          onConfirm={note =>
+            resolveMut.mutate(
+              { id: rejectTarget.id, action: 'reject', note },
+              { onSuccess: () => setRejectTarget(null) }
+            )
+          }
+        />
       )}
     </div>
   )

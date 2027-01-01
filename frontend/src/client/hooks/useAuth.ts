@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { clearRecentlyViewed } from '../utils/recentlyViewed'
 import {
   login as loginSvc,
@@ -17,13 +17,17 @@ import {
 } from '../services/authService'
 import type { AuthReq, AuthRes, AuthUser } from '../types/auth'
 
+// resetQueries: bo du lieu nguoi cu va tai lai query dang hien (clear lam component dang mo dung hinh).
+// The open product is public and stays: resetting it remounts the page and loses the chosen variant.
+const resetUserData = (qc: QueryClient) =>
+  qc.resetQueries({ predicate: q => q.queryKey[0] !== 'product' })
+
 // Dang nhap/dang ky xoa cache: du lieu cua nguoi truoc (theo doi shop, gio...) khong duoc lo sang nguoi moi
 export const useLogin = () => {
   const qc = useQueryClient()
   return useMutation<AuthRes, Error, AuthReq>({
     mutationFn: payload => loginSvc(payload),
-    // resetQueries: bo du lieu nguoi cu va tai lai query dang hien (clear lam component dang mo dung hinh)
-    onSuccess: () => qc.resetQueries()
+    onSuccess: () => resetUserData(qc)
   })
 }
 
@@ -31,8 +35,7 @@ export const useRegister = () => {
   const qc = useQueryClient()
   return useMutation<unknown, Error, RegisterReq>({
     mutationFn: payload => registerSvc(payload),
-    // resetQueries: bo du lieu nguoi cu va tai lai query dang hien (clear lam component dang mo dung hinh)
-    onSuccess: () => qc.resetQueries()
+    onSuccess: () => resetUserData(qc)
   })
 }
 

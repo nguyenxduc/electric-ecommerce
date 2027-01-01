@@ -69,6 +69,22 @@ export const validateAddress = (body, partial = false) => {
   return { ok: true, data };
 };
 
+/**
+ * Checks the receiver of an order and returns the address with a normalised phone.
+ * Only what delivery cannot do without: old addresses have no province code.
+ */
+export const validateReceiver = (address) => {
+  const a = address && typeof address === "object" ? address : {};
+  for (const key of ["name", "address"]) {
+    if (typeof a[key] !== "string" || !a[key].trim()) {
+      return { ok: false, message: `Receiver ${key} is required` };
+    }
+  }
+  const phone = normalizeVnPhone(a.phone);
+  if (!phone) return { ok: false, message: "Receiver phone must be a valid Vietnamese number" };
+  return { ok: true, data: { ...a, phone } };
+};
+
 const ownWhere = (userId) => ({ user_id: BigInt(userId), deleted_at: null });
 
 export const listAddresses = (userId) =>

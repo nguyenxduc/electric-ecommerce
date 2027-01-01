@@ -60,7 +60,7 @@ test('checkout then seller delivers both orders', async () => {
         { product_id: twP.id, quantity: 1, color: twP.available_colors?.[0] || null },
         { product_id: ghP.id, quantity: 1, color: ghP.available_colors?.[0] || null }
       ],
-      shipping_address: { name: '<b>Jane</b>', phone: '099', address: 'Demo St' },
+      shipping_address: { name: '<b>Jane</b>', phone: '0900000022', address: 'Demo St' },
       payment_method: 'cod',
       invoice_request: {
         company_name: 'ACME <script>alert(1)</script>',
@@ -77,7 +77,7 @@ test('checkout then seller delivers both orders', async () => {
     for (const status of ['processing', 'delivered']) {
       const r = await req(`/orders/${o.id}/update_status`, {
         method: 'PATCH',
-        token: tok,
+        token: status === 'processing' ? tok : admin,
         body: { status }
       })
       assert.equal(r.status, 200, `${o.id} -> ${status}: ${JSON.stringify(r.json)}`)

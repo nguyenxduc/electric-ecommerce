@@ -277,6 +277,7 @@ model User {
   ai_chats        AiChat[]
   shop            Shop?           @relation("ShopOwner")
   return_requests ReturnRequest[]
+  refunds         Refund[]
 
   shop_follows ShopFollow[]
 
@@ -368,6 +369,7 @@ model OrderGroup {
   coupon   Coupon?   @relation(fields: [coupon_id], references: [id])
   orders   Order[]
   payments Payment[]
+  refunds  Refund[]
 
   @@index([user_id, created_at])
   // Chong lam dung voucher: tim cac checkout khac da dung cung coupon.
@@ -397,6 +399,8 @@ model Order {
   platform_discount Decimal   @default(0.0) @db.Decimal(10, 2)
   // What the platform earns on this order, fixed when it is placed: a later change of the rate leaves it alone
   platform_fee      Decimal   @default(0.0) @db.Decimal(10, 2)
+  // Starts the return window
+  delivered_at      DateTime?
   created_at        DateTime  @default(now())
   updated_at        DateTime  @updatedAt
   deleted_at        DateTime?
@@ -408,6 +412,7 @@ model Order {
   order_items     OrderItem[]
   coupon          Coupon?         @relation(fields: [coupon_id], references: [id])
   return_request  ReturnRequest?
+  refund          Refund?
   shipment        Shipment?
   invoice         Invoice?
   tax_withholding TaxWithholding?
@@ -428,10 +433,15 @@ model ReturnRequest {
   user_id         BigInt
   shop_id         BigInt
   reason          String
-  status          String   @default("pending") // pending | approved | rejected
+  images          String[]  @default([])
+  // pending | approved | rejected | disputed (the shop refused, the marketplace decides)
+  status          String    @default("pending")
   resolution_note String?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  resolved_at     DateTime?
+  dispute_reason  String?
+  disputed_at     DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   // relations
   order Order @relation(fields: [order_id], references: [id])
@@ -439,8 +449,39 @@ model ReturnRequest {
   shop  Shop  @relation(fields: [shop_id], references: [id])
 
   @@index([shop_id, status])
+  @@index([status, created_at])
   @@index([user_id])
   @@map("return_requests")
+}
+
+// Money owed to a buyer. An admin sends it by hand, then closes the row with the transfer reference.
+model Refund {
+  id             BigInt    @id @default(autoincrement())
+  order_group_id BigInt
+  // Null when a checkout was paid twice, or after its orders were cancelled
+  order_id       BigInt?   @unique
+  // Null for cash on delivery
+  payment_id     BigInt?
+  user_id        BigInt
+  amount         Decimal   @db.Decimal(10, 2)
+  reason         String // cancelled | returned | late_payment
+  status         String    @default("pending") // pending | done
+  reference      String?
+  completed_by   BigInt?
+  completed_at   DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  // relations
+  order_group OrderGroup @relation(fields: [order_group_id], references: [id])
+  order       Order?     @relation(fields: [order_id], references: [id])
+  payment     Payment?   @relation(fields: [payment_id], references: [id])
+  user        User       @relation(fields: [user_id], references: [id])
+
+  @@index([status, created_at])
+  @@index([order_group_id])
+  @@index([user_id])
+  @@map("refunds")
 }
 
 // Thông báo hệ thống gửi cho người dùng
@@ -650,6 +691,7 @@ model Payment {
 
   // relations
   order_group OrderGroup @relation(fields: [order_group_id], references: [id])
+  refunds     Refund[]
 
   @@index([order_group_id])
   @@map("payments")

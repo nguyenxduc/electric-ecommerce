@@ -20,7 +20,7 @@ test('placing an order notifies buyer and seller with deep links', async () => {
     token: buyer,
     body: {
       items: [{ product_id: p.id, quantity: 1, color: p.available_colors?.[0] || null }],
-      shipping_address: { name: 'John', phone: '099', address: 'Demo St' },
+      shipping_address: { name: 'John', phone: '0900000042', address: 'Demo St' },
       payment_method: 'cod'
     }
   })

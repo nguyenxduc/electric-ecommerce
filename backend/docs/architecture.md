@@ -606,7 +606,7 @@ stateDiagram-v2
   shipped --> delivered
   shipped --> cancelled
 
-  delivered --> returned: seller duyet tra hang
+  delivered --> returned: return approved by the seller or an admin
 
   delivered --> [*]
   cancelled --> [*]
@@ -616,6 +616,13 @@ stateDiagram-v2
 Ba trang thai cuoi la `delivered`, `cancelled`, `returned`. Rieng `returned`
 **khong** dat duoc bang cach doi trang thai truc tiep — chi luong duyet yeu cau
 tra hang moi dua don sang do, dong thoi hoan kho va thu hoi diem thuong.
+
+`shipped` and `delivered` come from the shipment. `PATCH /orders/:id/update_status`
+answers 409 when a seller sets them; only an admin can. `delivered` also sets
+`orders.delivered_at`, the start of the return window.
+
+`POST /orders` needs a receiver (`validateReceiver`: name, address, Vietnamese phone,
+stored as `0xxxxxxxxx`) and a `payment_method` of `cod`, `momo` or `vnpay`.
 
 Nguoi mua chi tu huy duoc khi don con o `pending` hoac `processing`.
 `PATCH /orders/:id/cancel` nhan `reason` tuy chon (chuoi, cat 200 ky tu): luu vao
@@ -636,6 +643,36 @@ hanh hoa don + ghi khau tru thue. Don con van don dang chay bi chan huy
 tra tien chi duoc huy (`UNPAID`): chi callback thanh toan moi day no ra khoi
 `pending`, vi job het han chi quet `pending` - seller "Confirm" som se lam don
 ket mai.
+
+### Returns, disputes and refunds
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: buyer asks, up to 15 days after delivery
+  pending --> approved: seller or admin
+  pending --> rejected: seller or admin, a reason is required
+  rejected --> disputed: buyer, once, up to 7 days later
+  disputed --> approved: admin only
+  disputed --> rejected: admin only, final
+```
+
+| Endpoint | Who |
+|---|---|
+| `POST /returns` `{order_id, reason}`, JSON or multipart with up to 5 `images` | buyer |
+| `POST /returns/:id/dispute` `{reason}` | buyer |
+| `PATCH /returns/:id/resolve` `{action, note}` | seller of the order, admin |
+| `GET /returns?status&page&limit` | admin |
+| `GET /refunds?status&page&limit`, `PATCH /refunds/:id/complete` `{reference}` | admin |
+
+The windows are in `services/return.service.js`. `services/refund.service.js` keeps the
+ledger (`refunds`): `oweRefund` writes the debt in the transaction that causes it, which is
+a cancelled order that was already paid, an approved return (cash orders too), or money
+that arrives twice or after the orders were cancelled. `orders` and `refunds` are one to one, so an
+order is never refunded twice.
+
+No money moves by itself. An admin sends it through the gateway portal or a bank
+transfer, then closes the row with the reference, and the buyer is notified. Tests:
+`77-order-input`, `78-returns-refunds`, e2e `37-returns-refunds`.
 
 ### Van don dieu khien don hang
 
@@ -1035,6 +1072,8 @@ dan noi bo bat dau bang `/` (link ngoai hoac `//...` bi bo qua, luu `null`).
 | Doi trang thai don, quyet dinh tra hang | nguoi mua | `/profile?tab=orders&order=<id>` |
 | Nguoi mua huy don | seller | `/seller/orders/<id>` |
 | Yeu cau tra hang | seller | `/seller/returns` |
+| Return disputed | every admin | none |
+| Refund sent | buyer | `/profile?tab=orders&order=<id>` |
 | Duyet / tu choi / treo gian hang | chu shop | `/profile?tab=seller` |
 | Takedown / khoi phuc san pham | seller | `/seller/products/<id>` |
 

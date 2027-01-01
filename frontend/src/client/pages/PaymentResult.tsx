@@ -91,7 +91,9 @@ const PaymentResult = () => {
               ? 'Confirming VNPay payment...'
               : 'Processing MoMo payment...'
             : isSuccess
-              ? 'Payment successful'
+              ? method === 'cod' || method === 'bank_transfer'
+                ? 'Order placed'
+                : 'Payment successful'
               : 'Payment failed'}
         </h1>
         <p className="text-gray-600">

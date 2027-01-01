@@ -14,7 +14,7 @@ import type { ProductVariant } from '../../types/product'
 import { fetchCart } from '../../services/cartService'
 import { setExcluded } from '../../utils/cartSelection'
 import { formatPrice } from '../../utils/formatMoney'
-import { openLoginModal } from '../../utils/loginModal'
+import { openLoginModal, openLoginThen } from '../../utils/loginModal'
 
 interface ProductProps {
   discount: number
@@ -114,7 +114,7 @@ const Payment = ({
     const token = localStorage.getItem('accessToken')
     if (!token) {
       toast.info('Please log in to add items to your cart')
-      openLoginModal()
+      openLoginThen(handleAddToCart)
       return
     }
 
@@ -165,7 +165,7 @@ const Payment = ({
     const token = localStorage.getItem('accessToken')
     if (!token) {
       toast.info('Please log in to continue to checkout')
-      openLoginModal()
+      openLoginThen(handleBuyNow)
       return
     }
 
@@ -372,7 +372,7 @@ const Payment = ({
         <ul className="mt-6 pt-6 border-t border-gray-200 space-y-3 text-sm text-gray-600">
           <li className="flex gap-3">
             <Truck className="w-5 h-5 text-gray-400 shrink-0" />
-            <span>Shipping fee and delivery estimate shown at checkout</span>
+            <span>Shipping fee shown at checkout</span>
           </li>
           <li className="flex gap-3">
             <BadgeCheck className="w-5 h-5 text-gray-400 shrink-0" />

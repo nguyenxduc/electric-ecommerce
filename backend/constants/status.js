@@ -67,4 +67,19 @@ export const RETURN_STATUS = Object.freeze({
   PENDING: "pending",
   APPROVED: "approved",
   REJECTED: "rejected",
+  // The shop refused and the buyer asked the marketplace to decide
+  DISPUTED: "disputed",
 });
+
+export const REFUND_STATUS = Object.freeze({
+  PENDING: "pending",
+  DONE: "done",
+});
+
+export const PAYMENT_METHODS = Object.freeze(["cod", "momo", "vnpay"]);
+
+// Only the carrier (or an admin) knows these happened
+export const CARRIER_ORDER_STATUSES = Object.freeze([
+  ORDER_STATUS.SHIPPED,
+  ORDER_STATUS.DELIVERED,
+]);

@@ -46,6 +46,7 @@ import { useVoucherQuote } from '../hooks/useVouchers'
 import VoucherPicker from '../components/checkout/VoucherPicker'
 import CheckoutStepper from '../components/checkout/CheckoutStepper'
 import { formatPrice } from '../utils/formatMoney'
+import { isVnPhone } from '../utils/vnPhone'
 import {
   canPayWithMomo,
   canPayWithVnpay,
@@ -59,11 +60,15 @@ import { adminUnitErrors, EMPTY_ADMIN, type AdminValue } from '../components/add
 const fieldCls =
   'w-full border border-gray-200 rounded-lg px-4 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
 
+const inputCls = (error?: string) => (error ? `${fieldCls} border-red-400` : fieldCls)
+
 const CheckoutField = ({
   label,
+  error,
   children
 }: {
   label: string
+  error?: string
   children: React.ReactNode
 }) => (
   <label className="block">
@@ -71,6 +76,7 @@ const CheckoutField = ({
       {label}
     </span>
     {children}
+    {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
   </label>
 )
 
@@ -102,6 +108,12 @@ const Checkout = () => {
   const [saveAddress, setSaveAddress] = useState(false)
   const showManualAddress = !savedAddresses.length || editingAddress
   const adminErrors = adminUnitErrors(admin, { province: 'Required', ward: 'Required' })
+  const receiverErrors = {
+    name: name.trim() ? undefined : 'Enter the receiver name',
+    phone: isVnPhone(phone) ? undefined : 'Enter a valid phone number, e.g. 0912 345 678',
+    address: address.trim() ? undefined : 'Enter the street address'
+  }
+  const shownErrors: Partial<typeof receiverErrors> = addressTouched ? receiverErrors : {}
   const applyAddress = (a: Address) => {
     setAddressId(a.id)
     setName(a.name)
@@ -462,14 +474,18 @@ const Checkout = () => {
       toast.error('Cart is empty')
       return
     }
-    if (!address.trim() || !phone.trim() || !name.trim()) {
-      toast.error('Please fill in contact and address info')
-      return
-    }
     // Nhap tay thi bat buoc chon tinh/phuong tu danh sach (co ma de bao phi dung)
-    if (showManualAddress && Object.keys(adminErrors).length) {
+    if (
+      Object.values(receiverErrors).some(Boolean) ||
+      (showManualAddress && Object.keys(adminErrors).length)
+    ) {
       setAddressTouched(true)
-      toast.error('Please select your province / city and ward / commune')
+      // A saved address can be incomplete too: show its fields
+      if (!showManualAddress) setEditingAddress(true)
+      toast.error('Please check the highlighted fields')
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+      )
       return
     }
 
@@ -810,19 +826,21 @@ const Checkout = () => {
                   <User className="w-5 h-5 text-brand-700" /> Contact
                 </h2>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <CheckoutField label="Receiver name">
+                  <CheckoutField label="Receiver name" error={shownErrors.name}>
                     <input
-                      className={fieldCls}
+                      className={inputCls(shownErrors.name)}
+                      aria-invalid={!!shownErrors.name}
                       placeholder="Full name"
                       autoComplete="name"
                       value={name}
                       onChange={e => setName(e.target.value)}
                     />
                   </CheckoutField>
-                  <CheckoutField label="Phone number">
+                  <CheckoutField label="Phone number" error={shownErrors.phone}>
                     <input
                       type="tel"
-                      className={fieldCls}
+                      className={inputCls(shownErrors.phone)}
+                      aria-invalid={!!shownErrors.phone}
                       placeholder="Phone number"
                       autoComplete="tel"
                       value={phone}
@@ -849,16 +867,16 @@ const Checkout = () => {
                     error={addressTouched ? adminErrors : undefined}
                     inputClassName={err => (err ? `${fieldCls} border-red-400` : fieldCls)}
                     renderField={({ label, error, children }) => (
-                      <CheckoutField label={label}>
+                      <CheckoutField label={label} error={error}>
                         {children}
-                        {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
                       </CheckoutField>
                     )}
                   />
                 </div>
-                <CheckoutField label="Street address">
+                <CheckoutField label="Street address" error={shownErrors.address}>
                   <textarea
-                    className={`${fieldCls} min-h-[96px]`}
+                    className={`${inputCls(shownErrors.address)} min-h-[96px]`}
+                    aria-invalid={!!shownErrors.address}
                     placeholder="Street, city, district..."
                     autoComplete="street-address"
                     value={address}
@@ -1081,9 +1099,9 @@ const Checkout = () => {
                       />
                       <div className="flex-1">
                         <p className="text-sm font-medium">{item.name}</p>
-                        {item.variant && (
+                        {(item.variant || item.color?.name) && (
                           <p className="text-xs text-gray-500">
-                            {item.variant.name}
+                            {[item.variant?.name, item.color?.name].filter(Boolean).join(' · ')}
                           </p>
                         )}
                         <p className="text-xs text-gray-500">

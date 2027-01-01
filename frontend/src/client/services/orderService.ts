@@ -56,9 +56,21 @@ export type Order = {
   }
   return_request?: {
     id: number
-    status: 'pending' | 'approved' | 'rejected'
+    status: 'pending' | 'approved' | 'rejected' | 'disputed'
     reason: string
+    images: string[]
     resolution_note: string | null
+    resolved_at: string | null
+    dispute_reason: string | null
+    disputed_at: string | null
+  } | null
+  // Last moment a return can be requested; null until delivered
+  return_until?: string | null
+  refund?: {
+    amount: number | string
+    status: 'pending' | 'done'
+    reference: string | null
+    completed_at: string | null
   } | null
   invoice?: { id: number; invoice_number: string } | null
   order_items: Array<{
@@ -124,13 +136,20 @@ export const cancelMyOrder = async (orderId: number, reason?: string) => {
 }
 
 // Request a return/refund on a delivered order
-export const requestReturn = async (orderId: number, reason: string) => {
-  const { data } = await axiosClient.post('/returns', {
-    order_id: orderId,
-    reason
+export const requestReturn = async (orderId: number, reason: string, images: File[] = []) => {
+  const form = new FormData()
+  form.append('order_id', String(orderId))
+  form.append('reason', reason)
+  images.forEach(f => form.append('images', f))
+  const { data } = await axiosClient.post('/returns', form, {
+    headers: { 'Content-Type': 'multipart/form-data' }
   })
   return data
 }
+
+// Ask the marketplace to review a return the shop refused
+export const disputeReturn = async (requestId: number, reason: string) =>
+  (await axiosClient.post(`/returns/${requestId}/dispute`, { reason })).data
 
 
 export type ShippingQuote = {

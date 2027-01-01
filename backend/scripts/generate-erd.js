@@ -39,7 +39,7 @@ const DOMAINS = [
   {
     title: "3. Don hang, thanh toan va doi tra",
     note: "Diem then chot cua sang da gian hang: mot lan thanh toan tao ra mot OrderGroup, roi tach thanh N Order — moi shop mot don, tu quan trang thai rieng.",
-    models: ["OrderGroup", "Order", "OrderItem", "Payment", "ReturnRequest", "Review"],
+    models: ["OrderGroup", "Order", "OrderItem", "Payment", "ReturnRequest", "Refund", "Review"],
   },
   {
     title: "4. Tri tue nhan tao",

@@ -61,8 +61,10 @@ export const deleteShopCoupon = async (id: number) => {
 export type ShopReturnRequest = {
   id: number
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  images: string[]
+  status: 'pending' | 'approved' | 'rejected' | 'disputed'
   resolution_note: string | null
+  dispute_reason: string | null
   created_at: string
   order: {
     id: number

@@ -60,7 +60,11 @@ const place = async (codes = []) => {
 }
 const deliver = async order => {
   for (const status of ['processing', 'delivered']) {
-    const res = await req(`/orders/${order.id}/update_status`, { method: 'PATCH', token: seller1, body: { status } })
+    const res = await req(`/orders/${order.id}/update_status`, {
+      method: 'PATCH',
+      token: status === 'processing' ? seller1 : admin,
+      body: { status }
+    })
     assert.equal(res.status, 200, JSON.stringify(res.json))
   }
   open.splice(open.indexOf(Number(order.id)), 1)

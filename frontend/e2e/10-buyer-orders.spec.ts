@@ -59,7 +59,11 @@ test('buyer: order tabs, delivered actions and cancel with reason', async ({ pag
   await dialog.getByRole('button', { name: 'Cancel order' }).click()
   await expect(page.getByText('Order cancelled')).toBeVisible()
   await tabs.getByRole('tab', { name: /^Cancelled/ }).click()
-  await expect(page.locator('div.rounded-xl').filter({ hasText: orderNumber })).toBeVisible()
+  const cancelled = page.locator('div.rounded-xl').filter({ hasText: orderNumber })
+  await expect(cancelled).toBeVisible()
+  await cancelled.getByRole('button', { name: /View details/ }).click()
+  await expect(page.getByText('This order was cancelled.')).toBeVisible()
+  await expect(page.getByText('still processing your order')).toBeHidden()
 
   expect(invoiceCalls).toEqual([])
 })

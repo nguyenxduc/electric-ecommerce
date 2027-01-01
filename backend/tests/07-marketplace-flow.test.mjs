@@ -35,7 +35,7 @@ test('multi-shop checkout with a shop voucher splits into one order per shop', a
         { product_id: twP.id, quantity: 1, color: twP.available_colors?.[0] || null },
         { product_id: ghP.id, quantity: 1, color: ghP.available_colors?.[0] || null }
       ],
-      shipping_address: { name: 'Jane', phone: '099', address: 'Demo St' },
+      shipping_address: { name: 'Jane', phone: '0900000007', address: 'Demo St' },
       payment_method: 'cod',
       coupon_code: 'TECHWORLD10'
     }
@@ -79,7 +79,7 @@ test('a shop voucher is rejected when the cart has no items from that shop', asy
       items: [
         { product_id: ghP.id, quantity: 1, color: ghP.available_colors?.[0] || null }
       ],
-      shipping_address: { name: 'J', phone: '0', address: 'x' },
+      shipping_address: { name: 'J', phone: '0900000007', address: 'x' },
       payment_method: 'cod',
       coupon_code: 'TECHWORLD10'
     }
@@ -95,7 +95,7 @@ test('a seller cannot buy from their own shop', async () => {
       items: [
         { product_id: twP.id, quantity: 1, color: twP.available_colors?.[0] || null }
       ],
-      shipping_address: { name: 'S', phone: '1', address: 'x' },
+      shipping_address: { name: 'S', phone: '0900000007', address: 'x' },
       payment_method: 'cod'
     }
   })
@@ -114,7 +114,7 @@ test('ordering more than the available stock is rejected', async () => {
           color: ghP.available_colors?.[0] || null
         }
       ],
-      shipping_address: { name: 'J', phone: '0', address: 'x' },
+      shipping_address: { name: 'J', phone: '0900000007', address: 'x' },
       payment_method: 'cod'
     }
   })
@@ -146,11 +146,12 @@ test('the seller receives a new-order notification', async () => {
   assert.ok(titles.some(t => /new order/i.test(t)), `titles=${titles.join('|')}`)
 })
 
-test('seller advances their suborder along the legal status flow', async () => {
+test('a suborder advances along the legal status flow', async () => {
   for (const status of ['processing', 'shipped', 'delivered']) {
     const res = await req(`/orders/${ghOrder.id}/update_status`, {
       method: 'PATCH',
-      token: seller2,
+      // The seller confirms; shipped and delivered come from the carrier or an admin
+      token: status === 'processing' ? seller2 : admin,
       body: { status }
     })
     assert.equal(res.status, 200, `-> ${status}`)
@@ -228,7 +229,7 @@ test('final statuses are locked', async () => {
   // deliver the tech-world order, then verify it is final
   await req(`/orders/${twOrder.id}/update_status`, {
     method: 'PATCH',
-    token: seller1,
+    token: admin,
     body: { status: 'delivered' }
   })
   const cancelDelivered = await req(`/orders/${twOrder.id}/cancel`, {
@@ -238,7 +239,7 @@ test('final statuses are locked', async () => {
   assert.equal(cancelDelivered.status, 400, 'delivered cannot be cancelled')
   const backwards = await req(`/orders/${twOrder.id}/update_status`, {
     method: 'PATCH',
-    token: seller1,
+    token: admin,
     body: { status: 'shipped' }
   })
   assert.equal(backwards.status, 400, 'no backwards transition')
@@ -278,7 +279,7 @@ test('voucher use is refunded only when the whole checkout is cancelled', async 
       items: [
         { product_id: ghP.id, quantity: 1, color: ghP.available_colors?.[0] || null }
       ],
-      shipping_address: { name: 'Jane', phone: '099', address: 'Demo St' },
+      shipping_address: { name: 'Jane', phone: '0900000007', address: 'Demo St' },
       payment_method: 'momo',
       coupon_code: 'GADGET5'
     }

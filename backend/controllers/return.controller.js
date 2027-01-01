@@ -1,18 +1,27 @@
 import { prisma } from "../lib/db.js";
 import { writeAuditLog } from "../services/audit.service.js";
-import { notifyUser } from "../lib/notify.js";
+import { notifyAdmins, notifyUser } from "../lib/notify.js";
+import { uploadImages } from "../lib/cloudinary.js";
+import { buildPaginationMeta, parsePagination } from "../lib/pagination.js";
 import { restockOrderItems } from "../lib/restock.js";
 import { revertPointsForOrder } from "../services/loyalty.service.js";
 import { onOrderReturned } from "../services/invoice.service.js";
+import { oweRefund } from "../services/refund.service.js";
+import { DISPUTE_WINDOW_DAYS, RETURN_WINDOW_DAYS, returnUntil } from "../services/return.service.js";
 import { ROLES } from "../constants/roles.js";
-import { ORDER_STATUS, RETURN_STATUS } from "../constants/status.js";
+import { ORDER_STATUS, PAYMENT_STATUS, RETURN_STATUS } from "../constants/status.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { isTxConflict, withTxConflictRetry } from "../lib/transaction.js";
 
-// POST /api/returns — buyer requests a return on their delivered order
+const MAX_TEXT = 1000;
+const textOf = (v) => (typeof v === "string" ? v.trim().slice(0, MAX_TEXT) : "");
+
+// POST /api/returns — buyer requests a return on their delivered order.
+// JSON, or multipart with up to 5 photos in "images".
 export const createReturnRequest = asyncHandler(async (req, res) => {
-  const { order_id, reason } = req.body || {};
-  if (!order_id || !reason || !String(reason).trim()) {
+  const { order_id } = req.body || {};
+  const reason = textOf(req.body?.reason);
+  if (!/^\d{1,18}$/.test(String(order_id ?? "")) || !reason) {
     return res
       .status(400)
       .json({ success: false, message: "order_id and reason are required" });
@@ -37,13 +46,21 @@ export const createReturnRequest = asyncHandler(async (req, res) => {
       message: "A return request already exists for this order",
     });
   }
+  if (new Date() > returnUntil(order)) {
+    return res.status(400).json({
+      success: false,
+      message: `Returns are accepted for ${RETURN_WINDOW_DAYS} days after delivery`,
+    });
+  }
 
+  const images = await uploadImages(req.files, "returns");
   const request = await prisma.returnRequest.create({
     data: {
       order_id: order.id,
       user_id: order.user_id,
       shop_id: order.shop_id,
-      reason: String(reason).trim(),
+      reason,
+      images,
     },
   });
 
@@ -97,14 +114,96 @@ export const listShopReturns = asyncHandler(async (req, res) => {
   return res.json({ success: true, data: { requests } });
 });
 
+// GET /api/returns?status=&page=&limit= — admin: return requests of every shop
+export const listAllReturns = asyncHandler(async (req, res) => {
+  const { currentPage, perPage, skip, take } = parsePagination(req.query.page, req.query.limit);
+  const where = req.query.status ? { status: String(req.query.status) } : {};
+  const [total, requests] = await Promise.all([
+    prisma.returnRequest.count({ where }),
+    prisma.returnRequest.findMany({
+      where,
+      include: {
+        order: { select: { id: true, order_number: true, total_amount: true, delivered_at: true } },
+        user: { select: { id: true, name: true, email: true } },
+        shop: { select: { id: true, name: true, slug: true } },
+      },
+      orderBy: { created_at: "desc" },
+      skip,
+      take,
+    }),
+  ]);
+  return res.json({
+    success: true,
+    data: { requests, pagination: buildPaginationMeta(currentPage, perPage, total) },
+  });
+});
+
+// POST /api/returns/:id/dispute — the buyer asks the marketplace to review a
+// shop's refusal. Once, and only for a few days.
+export const disputeReturnRequest = asyncHandler(async (req, res) => {
+  const reason = textOf(req.body?.reason);
+  const request = await prisma.returnRequest.findUnique({
+    where: { id: BigInt(req.params.id) },
+    include: { order: { select: { order_number: true } } },
+  });
+  if (!request || request.user_id.toString() !== req.user.id) {
+    return res.status(404).json({ success: false, message: "Return request not found" });
+  }
+  if (!reason) {
+    return res.status(400).json({ success: false, message: "reason is required" });
+  }
+
+  const claimed = await prisma.returnRequest.updateMany({
+    where: {
+      id: request.id,
+      status: RETURN_STATUS.REJECTED,
+      disputed_at: null,
+      resolved_at: { gte: new Date(Date.now() - DISPUTE_WINDOW_DAYS * 86_400_000) },
+    },
+    data: { status: RETURN_STATUS.DISPUTED, dispute_reason: reason, disputed_at: new Date() },
+  });
+  if (claimed.count === 0) {
+    return res.status(409).json({
+      success: false,
+      message: `Only a refused return can be disputed, once, within ${DISPUTE_WINDOW_DAYS} days`,
+    });
+  }
+
+  writeAuditLog({
+    userId: req.user.id,
+    action: "RETURN_DISPUTE",
+    resource: "order",
+    resourceId: request.order_id,
+    ip: req.ip,
+    userAgent: req.headers["user-agent"],
+    metadata: { reason },
+  });
+  notifyAdmins({
+    title: "Return disputed",
+    message: `The buyer disputes the refused return of order ${request.order.order_number}: "${reason}"`,
+    type: "ORDER",
+  });
+  return res.json({
+    success: true,
+    data: await prisma.returnRequest.findUnique({ where: { id: request.id } }),
+  });
+});
+
 // PATCH /api/returns/:id/resolve — seller (own shop) or admin approves/rejects.
-// Approving restocks the items and marks the order "returned".
+// Approving restocks the items, marks the order "returned" and owes the buyer a refund.
+// A disputed request is decided by an admin only, and that decision is final.
 export const resolveReturnRequest = asyncHandler(async (req, res) => {
-  const { action, note } = req.body || {};
+  const { action } = req.body || {};
+  const note = textOf(req.body?.note);
   if (!["approve", "reject"].includes(action)) {
     return res
       .status(400)
       .json({ success: false, message: "action must be approve or reject" });
+  }
+  if (action === "reject" && !note) {
+    return res
+      .status(400)
+      .json({ success: false, message: "A reason is required to reject a return" });
   }
 
   const request = await prisma.returnRequest.findUnique({
@@ -120,7 +219,12 @@ export const resolveReturnRequest = asyncHandler(async (req, res) => {
   if (!isAdmin && request.shop_id.toString() !== req.shop?.id?.toString()) {
     return res.status(403).json({ success: false, message: "Not authorized" });
   }
-  if (request.status !== RETURN_STATUS.PENDING) {
+  if (request.status === RETURN_STATUS.DISPUTED && !isAdmin) {
+    return res
+      .status(403)
+      .json({ success: false, message: "The marketplace is reviewing this return" });
+  }
+  if (![RETURN_STATUS.PENDING, RETURN_STATUS.DISPUTED].includes(request.status)) {
     return res
       .status(400)
       .json({ success: false, message: "Request already resolved" });
@@ -134,13 +238,14 @@ export const resolveReturnRequest = asyncHandler(async (req, res) => {
       // request (e.g. a seller double-clicking Approve) can't both
       // restock/revert points for the same order.
       const claimed = await tx.returnRequest.updateMany({
-        where: { id: request.id, status: RETURN_STATUS.PENDING },
+        where: { id: request.id, status: request.status },
         data: {
           status:
             action === "approve"
               ? RETURN_STATUS.APPROVED
               : RETURN_STATUS.REJECTED,
-          resolution_note: note ? String(note).trim() : null,
+          resolution_note: note || null,
+          resolved_at: new Date(),
         },
       });
       if (claimed.count === 0) {
@@ -155,6 +260,19 @@ export const resolveReturnRequest = asyncHandler(async (req, res) => {
           data: { status: ORDER_STATUS.RETURNED },
         });
         await onOrderReturned(tx, request.order);
+        // Cash orders too: the buyer paid the carrier
+        const payment = await tx.payment.findFirst({
+          where: { order_group_id: request.order.order_group_id, status: PAYMENT_STATUS.PAID },
+          select: { id: true },
+        });
+        await oweRefund(tx, {
+          orderGroupId: request.order.order_group_id,
+          orderId: request.order_id,
+          paymentId: payment?.id,
+          userId: request.user_id,
+          amount: request.order.total_amount,
+          reason: "returned",
+        });
       }
       return tx.returnRequest.findUniqueOrThrow({ where: { id: request.id } });
     }));
@@ -188,7 +306,7 @@ export const resolveReturnRequest = asyncHandler(async (req, res) => {
       action === "approve" ? "Return approved ✅" : "Return rejected",
     message:
       action === "approve"
-        ? `Your return for order ${request.order.order_number} was approved. Refund will be processed.`
+        ? `Your return for order ${request.order.order_number} was approved. We will send your refund and let you know.`
         : `Your return for order ${request.order.order_number} was rejected${
             note ? `: ${note}` : "."
           }`,

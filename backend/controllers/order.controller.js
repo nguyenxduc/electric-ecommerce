@@ -10,6 +10,8 @@ import {
   ORDER_STATUS_FLOW,
   FINAL_ORDER_STATUSES,
   BUYER_CANCELLABLE_STATUSES,
+  CARRIER_ORDER_STATUSES,
+  PAYMENT_METHODS,
 } from "../constants/status.js";
 import { getSettingNumber } from "../lib/settings.js";
 import { INCOME_SUM, getCommissionRate, platformFee, shopGross } from "../services/finance.service.js";
@@ -19,6 +21,8 @@ import {
   logRefundOwed,
   transitionOrderStatus,
 } from "../services/orderLifecycle.service.js";
+import { validateReceiver } from "../services/address.service.js";
+import { returnUntil } from "../services/return.service.js";
 import { normalizeShippingAddress, quoteShippingForGroups } from "../services/shipping/index.js";
 import {
   assessCheckoutRisk,
@@ -92,6 +96,11 @@ export const createOrder = async (req, res) => {
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "No order items provided" });
+    }
+    if (!PAYMENT_METHODS.includes(payment_method)) {
+      return res
+        .status(400)
+        .json({ message: `payment_method must be one of: ${PAYMENT_METHODS.join(", ")}` });
     }
     const expectedTotal =
       expected_total == null || expected_total === "" ? null : Number(expected_total);
@@ -263,7 +272,9 @@ export const createOrder = async (req, res) => {
     if (!normalizedAddress.ok) {
       return res.status(400).json({ message: normalizedAddress.message });
     }
-    const parsedShippingAddress = normalizedAddress.data;
+    const receiver = validateReceiver(normalizedAddress.data);
+    if (!receiver.ok) return res.status(400).json({ message: receiver.message });
+    const parsedShippingAddress = receiver.data;
 
     // Phi van chuyen tinh rieng tung gian hang, mac dinh lay tu cau hinh san.
     const [platformShippingFee, platformFreeThreshold, commissionRate] = await Promise.all([
@@ -647,8 +658,18 @@ export const getUserOrders = asyncHandler(async (req, res) => {
         },
       },
       return_request: {
-        select: { id: true, status: true, reason: true, resolution_note: true },
+        select: {
+          id: true,
+          status: true,
+          reason: true,
+          images: true,
+          resolution_note: true,
+          resolved_at: true,
+          dispute_reason: true,
+          disputed_at: true,
+        },
       },
+      refund: { select: { amount: true, status: true, reference: true, completed_at: true } },
       // Kem hoa don de trang chi tiet khong phai goi GET /invoices/orders/:id (404 khi chua co)
       invoice: { select: { id: true, invoice_number: true } },
       order_items: {
@@ -659,7 +680,7 @@ export const getUserOrders = asyncHandler(async (req, res) => {
       },
     },
   });
-  res.json(orders);
+  res.json(orders.map((o) => ({ ...o, return_until: returnUntil(o) })));
 });
 
 export const getAllOrders = asyncHandler(async (req, res) => {
@@ -862,6 +883,11 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   ];
   if (!validStatuses.includes(status)) {
     return res.status(400).json({ message: "Invalid status" });
+  }
+  if (req.user.role !== ROLES.ADMIN && CARRIER_ORDER_STATUSES.includes(status)) {
+    return res.status(409).json({
+      message: `"${status}" is set by the carrier. Create a shipment for this order instead.`,
+    });
   }
 
   const result = await transitionOrderStatus({

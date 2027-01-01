@@ -8,6 +8,7 @@ after(() => prisma.$disconnect())
 
 const jane = await login(ACCOUNTS.buyer)
 const seller1 = await login(ACCOUNTS.seller1) // Tech World
+const admin = await login(ACCOUNTS.admin)
 // Test dat nhieu don: chon san pham con nhieu hang nhat de chay lai khong het kho
 const stocked = async slug => {
   const res = await req(`/shops/${slug}/products?limit=50`)
@@ -114,7 +115,11 @@ test('export.csv returns own orders only and neutralises formulas', async () => 
 test('finance totals equal own delivered orders minus platform fee', async () => {
   const id = await placeOrder(twP, 'cod')
   for (const status of ['processing', 'delivered']) {
-    const r = await req(`/orders/${id}/update_status`, { method: 'PATCH', token: seller1, body: { status } })
+    const r = await req(`/orders/${id}/update_status`, {
+      method: 'PATCH',
+      token: status === 'processing' ? seller1 : admin,
+      body: { status }
+    })
     assert.equal(r.status, 200, JSON.stringify(r.json))
   }
   const order = await prisma.order.findUnique({ where: { id: BigInt(id) } })

@@ -55,7 +55,7 @@ test('buyer: variant, cart, checkout COD with shipping quote', async ({ page }) 
 
   await page.getByRole('button', { name: 'Place order (COD)' }).click()
   await expect(page).toHaveURL(/payment-result\?method=cod/)
-  await expect(page.getByRole('heading', { name: 'Payment successful' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Order placed' })).toBeVisible()
   await expect(page.getByText('Your order will be paid when it is delivered (COD).')).toBeVisible()
 
   const url = new URL(page.url())

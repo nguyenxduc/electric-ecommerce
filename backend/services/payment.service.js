@@ -6,6 +6,8 @@ import { ORDER_STATUS, PAYMENT_STATUS } from "../constants/status.js";
 import { usdToGatewayVnd } from "../lib/gatewayAmount.js";
 import { vnpayInstance } from "../lib/vnpay.js";
 import { writeAuditLog } from "./audit.service.js";
+import { oweRefund } from "./refund.service.js";
+import { withTxConflictRetry } from "../lib/transaction.js";
 
 // So tien VND cong phai bao ve. Ban ghi cu (truoc khi co amount_vnd) quy doi lai
 // tu USD theo ti gia hien tai.
@@ -24,7 +26,11 @@ export const settleGatewayPayment = async (payment, { isPaid, fields = {} }) => 
   // hoac job huy tung don con mot va IPN chen vao giua).
   let refundOwedAmount = 0;
 
-  const applied = await prisma.$transaction(async (tx) => {
+  const applied = await withTxConflictRetry(() => prisma.$transaction(async (tx) => {
+    refundOwedAmount = 0;
+    // Same lock as onSuborderCancelled: a cancellation running at the same time either
+    // sees this payment or is seen here, so the money is always owed by one of the two.
+    await tx.$queryRaw`SELECT id FROM order_groups WHERE id = ${payment.order_group_id} FOR NO KEY UPDATE`;
     // Cong thanh toan phat lai callback la chuyen binh thuong: gateway tu retry
     // khi khong nhan duoc 200, ke tan cong cung co the phat lai nguyen mot payload
     // hop le. Cap nhat co dieu kien de chi ban ghi chua paid moi duoc ghi, khong
@@ -51,8 +57,20 @@ export const settleGatewayPayment = async (payment, { isPaid, fields = {} }) => 
         },
         _sum: { total_amount: true },
       });
-      refundOwedAmount =
-        Math.round((Number(payment.amount) - Number(live._sum.total_amount || 0)) * 100) / 100;
+      // A second link paid for the same checkout: the first payment already covers it
+      const others = await tx.payment.aggregate({
+        where: {
+          order_group_id: payment.order_group_id,
+          status: PAYMENT_STATUS.PAID,
+          id: { not: payment.id },
+        },
+        _sum: { amount: true },
+      });
+      const uncovered = Math.max(
+        0,
+        Number(live._sum.total_amount || 0) - Number(others._sum.amount || 0)
+      );
+      refundOwedAmount = Math.round((Number(payment.amount) - uncovered) * 100) / 100;
       await tx.order.updateMany({
         where: {
           order_group_id: payment.order_group_id,
@@ -61,9 +79,22 @@ export const settleGatewayPayment = async (payment, { isPaid, fields = {} }) => 
         },
         data: { status: ORDER_STATUS.PROCESSING },
       });
+      if (refundOwedAmount > 0) {
+        const group = await tx.orderGroup.findUniqueOrThrow({
+          where: { id: payment.order_group_id },
+          select: { user_id: true },
+        });
+        await oweRefund(tx, {
+          orderGroupId: payment.order_group_id,
+          paymentId: payment.id,
+          userId: group.user_id,
+          amount: refundOwedAmount,
+          reason: "late_payment",
+        });
+      }
     }
     return true;
-  });
+  }));
 
   if (applied && refundOwedAmount > 0) {
     const group = await prisma.orderGroup.findUnique({

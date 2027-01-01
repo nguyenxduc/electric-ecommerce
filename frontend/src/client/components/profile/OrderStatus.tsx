@@ -137,8 +137,16 @@ const OrderStatus = ({ status, awaitingPayment }: { status: string; awaitingPaym
     delivering: 'on-the-way',
     'on-the-way': 'on-the-way',
     delivered: 'delivered',
-    completed: 'delivered',
-    cancelled: 'placed'
+    completed: 'delivered'
+  }
+
+  const closed = { cancelled: 'This order was cancelled.', returned: 'This order was returned.' }[status]
+  if (closed) {
+    return (
+      <div className="bg-white rounded-lg p-8 mb-6 text-center">
+        <p className="font-medium">{closed}</p>
+      </div>
+    )
   }
 
   const stepId = statusMap[status] || 'placed'

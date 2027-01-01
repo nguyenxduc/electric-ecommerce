@@ -24,7 +24,9 @@ import {
   Banknote,
   ShieldAlert,
   Flag,
-  Receipt
+  Receipt,
+  PackageX,
+  Undo2
 } from 'lucide-react'
 import { useValidateToken } from '../../client/hooks/useAuth'
 import { useAllChats } from '../../client/hooks/useChat'
@@ -65,6 +67,8 @@ const sections: NavSection[] = [
   {
     title: 'Operations',
     items: [
+      { to: '/admin/returns', label: 'Returns', icon: PackageX, end: true },
+      { to: '/admin/refunds', label: 'Refunds', icon: Undo2, end: true },
       { to: '/admin/cod', label: 'COD Reconciliation', icon: Banknote, end: true },
       { to: '/admin/fraud', label: 'Fraud Flags', icon: ShieldAlert, end: true },
       { to: '/admin/reports', label: 'Product Reports', icon: Flag, end: true },
