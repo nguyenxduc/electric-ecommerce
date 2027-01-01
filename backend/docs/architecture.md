@@ -882,6 +882,14 @@ list `coupon_codes`). Prisma reads an object inside `where` as a filter, so
 `{"email": {"contains": "@"}}` once allowed signing in with a guessed password and no email
 (tests/29-scalar-inputs).
 
+### Chat access
+
+Only the buyer, the owner of the shop (shop chats) and the admin may read or write a chat. The rule is
+`canAccessChat` in `services/chat.service.js`, used by the HTTP controller and by the Socket.IO events
+`join_chat` and `send_message` in `server.js`. A refused event gets an `error` event back.
+
+See `tests/76-chat-socket-access`.
+
 ### Khoa tai khoan (suspension)
 
 Admin khoa qua `PATCH /customers/:id/suspend { reason }` va mo qua
@@ -1058,3 +1066,9 @@ Manifest, ArgoCD va cluster k3d nam o repo rieng `ngx-platform`. Phia app chi ca
 - **Pipeline** (`.github/workflows/devsecops.yml`): gitleaks (ca lich su git) · semgrep (ERROR) · trivy fs (chan CRITICAL co ban va) · hadolint + trivy config · test (`ci.yml` goi qua `workflow_call`) → build image → trivy image → SBOM CycloneDX. Tren `main`: push `ghcr.io/nguyenxduc/electric-ecommerce-{api,web}:<sha7>`, ky cosign keyless theo digest, attest SBOM. Repo nay khong co quyen ghi vao ngx-platform: ben do tu keo, verify chu ky roi moi bump tag.
 - **`GET /metrics`** (prom-client): histogram `http_request_duration_seconds{method,route,status}` + metric mac dinh cua Node; nhan route lay tu khoa da gioi han cua metrics.middleware (<= 201). Ngoai /api, ingress khong dinh tuyen toi.
 - **Image runtime**: api khong co npm/yarn (chi `node ...`), web la nginx cua Alpine chay uid 101, moi duong ghi o `/tmp`.
+
+### Without Kubernetes: one Azure VM
+
+`deploy/azure/` runs the same signed images with Docker Compose behind Caddy (HTTPS, same-origin routes).
+`deploy.sh` checks the build provenance first; `release.sh` backs up, migrates and restarts. See
+`deploy/azure/README.md`.

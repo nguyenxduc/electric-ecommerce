@@ -81,6 +81,7 @@ import productQuestionRoutes from "./routes/productQuestion.route.js";
 import { startDailyJobsScheduler, stopScheduler } from "./jobs/scheduler.js";
 import { startStartupTasks } from "./jobs/startupTasks.js";
 import { setIO } from "./lib/io.js";
+import { canAccessChat, loadChatForAuth } from "./services/chat.service.js";
 
 import cors from "cors";
 import helmet from "helmet";
@@ -296,15 +297,25 @@ io.on("connection", (socket) => {
     socket.join("admin_room");
   }
 
+  // Same rule as the HTTP API. Checked on every event: chatId comes from the client.
+  const requireChatAccess = async (chatId) => {
+    const chat = await loadChatForAuth(chatId);
+    if (!chat || !canAccessChat(chat, { id: socket.userId, role: socket.userRole })) {
+      throw new Error(`User ${socket.userId} has no access to this chat`);
+    }
+    return chat;
+  };
+
   // Handle sending message
   socket.on("send_message", async (data) => {
     try {
       const { chatId, content } = data;
+      const { id } = await requireChatAccess(chatId);
 
       // Create message in database
       const message = await prisma.message.create({
         data: {
-          chat_id: BigInt(chatId),
+          chat_id: id,
           sender_id: BigInt(socket.userId),
           content: content.trim(),
         },
@@ -327,12 +338,12 @@ io.on("connection", (socket) => {
 
       // Update chat updated_at
       await prisma.chat.update({
-        where: { id: BigInt(chatId) },
+        where: { id },
         data: { updated_at: new Date() },
       });
 
       // Emit to chat room (all participants in this chat)
-      io.to(`chat_${chatId}`).emit("new_message", message);
+      io.to(`chat_${id}`).emit("new_message", message);
 
       // If customer sent message, notify ALL admins
       if (socket.userRole !== "admin") {
@@ -377,8 +388,14 @@ io.on("connection", (socket) => {
   });
 
   // Join chat room
-  socket.on("join_chat", (chatId) => {
-    socket.join(`chat_${chatId}`);
+  socket.on("join_chat", async (chatId) => {
+    try {
+      const { id } = await requireChatAccess(chatId);
+      socket.join(`chat_${id}`);
+    } catch (error) {
+      console.error("Socket join chat error:", error.message);
+      socket.emit("error", { message: "Failed to join chat" });
+    }
   });
 
   // Leave chat room
