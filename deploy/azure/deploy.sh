@@ -25,9 +25,10 @@ WEB_DIGEST=$(verified_digest web)
 echo "verified $TAG: api $API_DIGEST, web $WEB_DIGEST"
 
 # From the commit, not the working tree, so the server matches the repo.
-git archive HEAD:deploy/azure compose.yml Caddyfile release.sh |
+# autocrlf off: archiving a subfolder ignores the root .gitattributes and would send CRLF from Windows.
+git -c core.autocrlf=false archive HEAD:deploy/azure compose.yml Caddyfile release.sh |
   ssh -i "$KEY" "azureuser@$HOST" 'tar -x -C shop'
-git archive HEAD:backend/scripts backup-db.sh |
+git -c core.autocrlf=false archive HEAD:backend/scripts backup-db.sh |
   ssh -i "$KEY" "azureuser@$HOST" 'tar -x -C shop'
 ssh -i "$KEY" "azureuser@$HOST" \
   "sed -i 's/^API_DIGEST=.*/API_DIGEST=$API_DIGEST/; s/^WEB_DIGEST=.*/WEB_DIGEST=$WEB_DIGEST/' shop/.env && sh shop/release.sh"
