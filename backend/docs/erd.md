@@ -3,7 +3,7 @@
 > Sinh tu `prisma/schema.prisma` bang `npm run docs:erd`.
 > **Khong sua tay file nay** — sua schema roi chay lai lenh tren.
 
-Tong cong 49 bang nghiep vu (chua tinh 2 bang ha tang cua
+Tong cong 50 bang nghiep vu (chua tinh 2 bang ha tang cua
 cong cu migration). Chia theo mien de doc duoc; quan he bac cau giua cac
 mien duoc noi trong phan mo ta cua tung muc.
 
@@ -435,6 +435,11 @@ erDiagram
     string reason
     string status
     string reference
+    string bank_name
+    string bank_account_no
+    string bank_account_name
+    string gateway_request_id
+    string gateway_error
     bigint completed_by
     datetime completed_at
     datetime created_at
@@ -701,3 +706,10 @@ erDiagram
   Shipment ||--o{ ShipmentEvent : ""
   Shipment }o--|| CodSettlement : ""
 ```
+
+## Chua phan nhom
+
+Cac bang sau co trong schema nhung chua duoc gan mien nao trong
+`scripts/generate-erd.js` — bo sung vao `DOMAINS` de chung xuat hien:
+
+- `Payout`

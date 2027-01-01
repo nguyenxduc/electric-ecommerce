@@ -3,9 +3,12 @@ import {
   completeRefund,
   fetchRefunds,
   fetchReturns,
+  reopenRefund,
   resolveReturn,
+  sendGatewayRefund,
   type ListParams
 } from '../services/returnRefundService'
+import { completePayout, fetchPayouts, rejectPayout } from '../../seller/services/payoutService'
 
 export const useAdminReturns = (params: ListParams) =>
   useQuery({ queryKey: ['admin', 'returns', params], queryFn: () => fetchReturns(params) })
@@ -13,10 +16,18 @@ export const useAdminReturns = (params: ListParams) =>
 export const useAdminRefunds = (params: ListParams) =>
   useQuery({ queryKey: ['admin', 'refunds', params], queryFn: () => fetchRefunds(params) })
 
-// Both change the lists and the to-do counts
-const useAdminMutation = <V>(mutationFn: (v: V) => Promise<unknown>) => {
+export const useAdminPayouts = (params: ListParams) =>
+  useQuery({ queryKey: ['admin', 'payouts', params], queryFn: () => fetchPayouts(params) })
+
+// All of them change the lists and the to-do counts. Also after an error: a refused refund
+// changes its row too.
+const useAdminMutation = <V, T>(mutationFn: (v: V) => Promise<T>) => {
   const qc = useQueryClient()
-  return useMutation({ mutationFn, onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) })
+  return useMutation({ mutationFn, onSettled: () => qc.invalidateQueries({ queryKey: ['admin'] }) })
 }
 export const useResolveReturn = () => useAdminMutation(resolveReturn)
 export const useCompleteRefund = () => useAdminMutation(completeRefund)
+export const useSendGatewayRefund = () => useAdminMutation(sendGatewayRefund)
+export const useReopenRefund = () => useAdminMutation(reopenRefund)
+export const useCompletePayout = () => useAdminMutation(completePayout)
+export const useRejectPayout = () => useAdminMutation(rejectPayout)

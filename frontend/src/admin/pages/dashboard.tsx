@@ -35,6 +35,7 @@ export default function AdminDashboard() {
           { label: 'Open fraud flags', count: todo?.fraud_open, to: '/admin/fraud' },
           { label: 'Disputed returns', count: todo?.returns_disputed, to: '/admin/returns' },
           { label: 'Refunds to send', count: todo?.refunds_pending, to: '/admin/refunds' },
+          { label: 'Seller payouts to send', count: todo?.payouts_pending, to: '/admin/payouts' },
           { label: 'Open product reports', count: todo?.reports_open, to: '/admin/reports' },
           { label: 'Products taken down', count: todo?.products_taken_down, to: '/admin/products?status=taken_down' }
         ]}

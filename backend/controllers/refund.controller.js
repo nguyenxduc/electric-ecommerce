@@ -1,6 +1,24 @@
 import { asyncHandler } from "../middleware/error.middleware.js";
+import { parseBankAccount } from "../lib/bankAccount.js";
 import { writeAuditLog } from "../services/audit.service.js";
-import { completeRefund, listRefunds } from "../services/refund.service.js";
+import {
+  completeRefund,
+  listRefunds,
+  refundThroughGateway,
+  reopenRefund,
+  setRefundBankAccount,
+} from "../services/refund.service.js";
+
+const audit = (req, action, refund, metadata = {}) =>
+  writeAuditLog({
+    userId: req.user.id,
+    action,
+    resource: refund.order_id ? "order" : "order_group",
+    resourceId: refund.order_id ?? refund.order_group_id,
+    ip: req.ip,
+    userAgent: req.headers["user-agent"],
+    metadata: { refund_id: refund.id.toString(), amount: refund.amount.toString(), ...metadata },
+  });
 
 // GET /api/refunds?status=&page=&limit= — admin
 export const getRefunds = asyncHandler(async (req, res) => {
@@ -18,16 +36,37 @@ export const closeRefund = asyncHandler(async (req, res) => {
   if (!refund) {
     return res
       .status(409)
-      .json({ success: false, message: "This refund does not exist or is already done" });
+      .json({ success: false, message: "This refund does not exist, is being sent, or is already done" });
   }
-  writeAuditLog({
-    userId: req.user.id,
-    action: "REFUND_DONE",
-    resource: refund.order_id ? "order" : "order_group",
-    resourceId: refund.order_id ?? refund.order_group_id,
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
-    metadata: { refund_id: refund.id.toString(), amount: refund.amount.toString(), reference },
-  });
+  audit(req, "REFUND_DONE", refund, { reference });
   res.json({ success: true, data: refund });
+});
+
+// POST /api/refunds/:id/gateway — admin sends the money back through MoMo or VNPay
+const GATEWAY_STATUS = { done: 200, unknown: 202, refused: 502 };
+export const sendRefund = asyncHandler(async (req, res) => {
+  const { outcome, message, refund } = await refundThroughGateway({
+    id: req.params.id,
+    adminId: req.user.id,
+  });
+  audit(req, "REFUND_GATEWAY", refund, { outcome, reference: refund.reference, message });
+  res.status(GATEWAY_STATUS[outcome]).json({
+    success: outcome === "done",
+    message: message ?? undefined,
+    data: { outcome, refund },
+  });
+});
+
+// PATCH /api/refunds/:id/reopen — admin checked the portal: the gateway sent nothing
+export const retryRefund = asyncHandler(async (req, res) => {
+  const refund = await reopenRefund(req.params.id);
+  audit(req, "REFUND_REOPEN", refund);
+  res.json({ success: true, data: refund });
+});
+
+// PUT /api/refunds/:id/bank-account — the buyer says where to send the money
+export const saveRefundBankAccount = asyncHandler(async (req, res) => {
+  const bank = parseBankAccount(req.body);
+  await setRefundBankAccount({ id: req.params.id, userId: req.user.id, bank });
+  res.json({ success: true, data: bank });
 });

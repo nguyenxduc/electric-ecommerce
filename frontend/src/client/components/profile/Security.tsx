@@ -29,8 +29,8 @@ const Security = () => {
       return
     }
 
-    if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters long')
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters long')
       return
     }
 
@@ -119,9 +119,9 @@ const Security = () => {
                 value={newPassword}
                 onChange={e => setNewPassword(e.target.value)}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-12"
-                placeholder="Enter new password (at least 6 characters)"
+                placeholder="Enter new password (at least 8 characters)"
                 required
-                minLength={6}
+                minLength={8}
               />
               <button
                 type="button"

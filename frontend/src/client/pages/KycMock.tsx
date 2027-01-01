@@ -8,7 +8,7 @@ import { useCompleteMockVerification } from '../hooks/useShopVerification'
 type Outcome = 'accepted' | 'declined' | 'review'
 
 const OUTCOMES: { value: Outcome; label: string; hint: string }[] = [
-  { value: 'accepted', label: 'Pass', hint: 'Shop is approved automatically' },
+  { value: 'accepted', label: 'Pass', hint: 'Approved automatically, or sent to an admin on a public server' },
   { value: 'declined', label: 'Fail', hint: 'Application is rejected with a reason' },
   { value: 'review', label: 'Suspicious', hint: 'Stays in review for an admin' }
 ]

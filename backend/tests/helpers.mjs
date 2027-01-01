@@ -115,3 +115,31 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export const loyaltyPointsOf = async token =>
   Number((await req('/auth/me', { token })).json?.data?.loyalty_points ?? 0)
+
+// Socket.IO over the built-in WebSocket, so the backend needs no client package.
+// `closed` resolves when the connection ends.
+const SOCKET_URL = `${API.replace(/^http/, 'ws').replace(/\/api$/, '')}/socket.io/?EIO=4&transport=websocket`
+
+export const connectSocket = token =>
+  new Promise((resolve, reject) => {
+    const ws = new WebSocket(SOCKET_URL)
+    const events = []
+    const emit = (name, data) => ws.send('42' + JSON.stringify([name, data]))
+    const next = async name => {
+      for (let i = 0; i < 50; i++) {
+        const found = events.find(e => e[0] === name)
+        if (found) return found[1]
+        await new Promise(r => setTimeout(r, 50))
+      }
+      throw new Error(`no "${name}" event within 2.5 s`)
+    }
+    const closed = new Promise(r => (ws.onclose = () => r(true)))
+    ws.onerror = () => reject(new Error(`cannot open ${SOCKET_URL}`))
+    ws.onmessage = ({ data }) => {
+      if (data[0] === '0') ws.send('40' + JSON.stringify({ token }))
+      else if (data === '2') ws.send('3')
+      else if (data.startsWith('40')) resolve({ emit, next, events, closed, close: () => ws.close() })
+      else if (data.startsWith('44')) reject(new Error(data))
+      else if (data.startsWith('42')) events.push(JSON.parse(data.slice(2)))
+    }
+  })

@@ -668,11 +668,11 @@ const Login = ({
                         icon={Lock}
                         type={showPassword ? 'text' : 'password'}
                         required
-                        minLength={6}
+                        minLength={8}
                         autoComplete="new-password"
                         value={newPassword}
                         onChange={e => setNewPassword(e.target.value)}
-                        placeholder="At least 6 characters"
+                        placeholder="At least 8 characters"
                         trailing={passwordToggle}
                       />
                       <div className="flex items-center justify-between text-sm">

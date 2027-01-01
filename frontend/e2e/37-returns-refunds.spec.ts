@@ -68,9 +68,18 @@ test('return: refuse, dispute, approve, refund', async ({ browser }) => {
   await openOrder(buyer.page)
   await expect(buyer.page.getByText('This order was returned.')).toBeVisible()
   await expect(buyer.page.getByText(/being processed/)).toBeVisible()
+  // Cash order: the buyer says where the money should go
+  await buyer.page.getByLabel('Bank', { exact: true }).fill('Vietcombank')
+  await buyer.page.getByLabel('Account number').fill('0123456789')
+  await buyer.page.getByLabel('Account holder').fill('BOB TRAN')
+  await shot(buyer.page, 'buyer-refund-bank')
+  await buyer.page.getByRole('button', { name: 'Save bank account' }).click()
+  await expect(buyer.page.getByText('Bank account saved')).toBeVisible()
 
   await admin.page.goto('/admin/refunds')
   const refund = admin.page.getByRole('row').filter({ hasText: order.order_number })
+  await expect(refund).toContainText('Send to 0123456789, Vietcombank, BOB TRAN')
+  await expect(refund.getByRole('button', { name: /Refund with/ })).toHaveCount(0)
   await refund.getByRole('button', { name: 'Mark as sent' }).click()
   await admin.page.getByLabel(/Transfer reference/).fill('FT-E2E-37')
   await shot(admin.page, 'admin-refunds')

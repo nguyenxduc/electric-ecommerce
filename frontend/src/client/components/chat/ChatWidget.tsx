@@ -6,7 +6,8 @@ import {
 } from '../../hooks/useChat'
 import { useValidateToken } from '../../hooks/useAuth'
 import { toast } from 'sonner'
-import { io, Socket } from 'socket.io-client'
+import type { Socket } from 'socket.io-client'
+import { openChatSocket } from '../../../lib/chatSocket'
 import SupportChatFab from './SupportChatFab'
 import SupportChatPanel from './SupportChatPanel'
 import SupportChatPreviewModal from './SupportChatPreviewModal'
@@ -55,16 +56,9 @@ function ChatWidgetInner({
   ).length
 
   useEffect(() => {
-    const token = localStorage.getItem('accessToken')
-    if (!token) return
+    if (!localStorage.getItem('accessToken')) return
 
-    const apiUrl =
-      import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
-    const socketUrl = apiUrl.replace('/api', '')
-    const newSocket = io(socketUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling']
-    })
+    const { socket: newSocket, close } = openChatSocket()
 
     newSocket.on('connect', () => {
       if (chat?.id) {
@@ -84,9 +78,7 @@ function ChatWidgetInner({
 
     setSocket(newSocket)
 
-    return () => {
-      newSocket.close()
-    }
+    return close
   }, [chat?.id, refetch])
 
   useEffect(() => {

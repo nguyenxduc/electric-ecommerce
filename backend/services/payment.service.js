@@ -3,16 +3,11 @@
 // hoi sinh don da huy, ghi no hoan tien khi tien ve sau khi don bi huy.
 import { prisma } from "../lib/db.js";
 import { ORDER_STATUS, PAYMENT_STATUS } from "../constants/status.js";
-import { usdToGatewayVnd } from "../lib/gatewayAmount.js";
+import { expectedGatewayVnd } from "../lib/gatewayAmount.js";
 import { vnpayInstance } from "../lib/vnpay.js";
 import { writeAuditLog } from "./audit.service.js";
 import { oweRefund } from "./refund.service.js";
 import { withTxConflictRetry } from "../lib/transaction.js";
-
-// So tien VND cong phai bao ve. Ban ghi cu (truoc khi co amount_vnd) quy doi lai
-// tu USD theo ti gia hien tai.
-export const expectedGatewayVnd = (payment) =>
-  payment.amount_vnd ?? usdToGatewayVnd(payment.amount);
 
 /**
  * Ghi ket qua cho mot payment. `fields` la cac cot rieng cua tung cong

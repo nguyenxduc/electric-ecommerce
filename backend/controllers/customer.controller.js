@@ -1,4 +1,4 @@
-import { getIO } from "../lib/io.js";
+import { disconnectUser } from "../lib/io.js";
 import { SHOP_STATUS } from "../constants/status.js";
 import { prisma } from "../lib/db.js";
 import { grantUpgradeVouchers, getTierByPoints, lockUserPoints } from "../services/loyalty.service.js";
@@ -251,7 +251,7 @@ export const suspendCustomer = asyncHandler(async (req, res) => {
     }),
   ]);
   // Socket dang mo chi duoc kiem tra luc handshake: ngat ngay de khong gui tin nhan tiep
-  getIO()?.in(`user_${id}`).disconnectSockets(true);
+  disconnectUser(id);
   writeAuditLog({
     ...auditContext(req),
     action: "USER_SUSPEND",

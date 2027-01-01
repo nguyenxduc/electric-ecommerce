@@ -1,34 +1,8 @@
 // The chat socket must apply the same access rule as the HTTP API: only the buyer, the shop owner
-// and the platform admin may read or write a chat. Speaks the Socket.IO protocol over the built-in
-// WebSocket, so the backend needs no client package.
+// and the platform admin may read or write a chat.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ACCOUNTS, API, login, req } from './helpers.mjs'
-
-const SOCKET_URL = `${API.replace(/^http/, 'ws').replace(/\/api$/, '')}/socket.io/?EIO=4&transport=websocket`
-
-const connect = token =>
-  new Promise((resolve, reject) => {
-    const ws = new WebSocket(SOCKET_URL)
-    const events = []
-    const emit = (name, data) => ws.send('42' + JSON.stringify([name, data]))
-    const next = async name => {
-      for (let i = 0; i < 50; i++) {
-        const found = events.find(e => e[0] === name)
-        if (found) return found[1]
-        await new Promise(r => setTimeout(r, 50))
-      }
-      throw new Error(`no "${name}" event within 2.5 s`)
-    }
-    ws.onerror = () => reject(new Error(`cannot open ${SOCKET_URL}`))
-    ws.onmessage = ({ data }) => {
-      if (data[0] === '0') ws.send('40' + JSON.stringify({ token }))
-      else if (data === '2') ws.send('3')
-      else if (data.startsWith('40')) resolve({ emit, next, events, close: () => ws.close() })
-      else if (data.startsWith('44')) reject(new Error(data))
-      else if (data.startsWith('42')) events.push(JSON.parse(data.slice(2)))
-    }
-  })
+import { ACCOUNTS, connectSocket as connect, login, req } from './helpers.mjs'
 
 const messagesOf = async (chatId, token) =>
   (await req(`/chat/${chatId}`, { token })).json.data.messages.map(m => m.content)

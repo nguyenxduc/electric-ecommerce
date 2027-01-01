@@ -80,6 +80,7 @@ const AdminFraudPage = lazy(() => import('./admin/pages/fraud'))
 const AdminReportsPage = lazy(() => import('./admin/pages/reports'))
 const AdminReturnsPage = lazy(() => import('./admin/pages/returns'))
 const AdminRefundsPage = lazy(() => import('./admin/pages/refunds'))
+const AdminPayoutsPage = lazy(() => import('./admin/pages/payouts'))
 const AdminTaxPage = lazy(() => import('./admin/pages/tax'))
 
 const queryClient = new QueryClient({
@@ -231,6 +232,7 @@ function App() {
                 <Route path="reports" element={<AdminReportsPage />} />
                 <Route path="returns" element={<AdminReturnsPage />} />
                 <Route path="refunds" element={<AdminRefundsPage />} />
+                <Route path="payouts" element={<AdminPayoutsPage />} />
                 <Route path="tax" element={<AdminTaxPage />} />
                 <Route path="settings" element={<AdminSettingsList />} />
               </Route>

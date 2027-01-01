@@ -6,13 +6,14 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db.js";
 import { ACCESS_TOKEN_SECRET } from "../lib/jwtSecret.js";
+import { disconnectUser } from "../lib/io.js";
+import { passwordProblem } from "../lib/password.js";
 
 export const RESET_PURPOSE = "reset_password";
 const TTL_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 60 * 1000;
 const MAX_PER_HOUR = 5;
 const MAX_ATTEMPTS = 5;
-export const MIN_PASSWORD = 6;
 
 export class PasswordResetError extends Error {
   constructor(status, message, extra = {}) {
@@ -80,9 +81,8 @@ export const resetPasswordWithCode = async ({ email: rawEmail, code: rawCode, ne
   if (!isEmail(email) || !/^\d{6}$/.test(code)) {
     throw new PasswordResetError(400, "Email and 6-digit code are required");
   }
-  if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD) {
-    throw new PasswordResetError(400, `Password must be at least ${MIN_PASSWORD} characters`);
-  }
+  const weak = passwordProblem(newPassword, email);
+  if (weak) throw new PasswordResetError(400, weak);
 
   const user = await findUser(email);
   const otp = user
@@ -134,5 +134,6 @@ export const resetPasswordWithCode = async ({ email: rawEmail, code: rawCode, ne
     return true;
   });
   if (!ok) throw new PasswordResetError(400, "Invalid or expired code. Please request a new one.");
+  disconnectUser(user.id);
   return user.id;
 };

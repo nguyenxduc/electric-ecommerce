@@ -11,6 +11,7 @@ import {
   FINAL_ORDER_STATUSES,
   BUYER_CANCELLABLE_STATUSES,
   CARRIER_ORDER_STATUSES,
+  REFUND_STATUS,
   PAYMENT_METHODS,
 } from "../constants/status.js";
 import { getSettingNumber } from "../lib/settings.js";
@@ -669,7 +670,20 @@ export const getUserOrders = asyncHandler(async (req, res) => {
           disputed_at: true,
         },
       },
-      refund: { select: { amount: true, status: true, reference: true, completed_at: true } },
+      refund: {
+        select: {
+          id: true,
+          amount: true,
+          status: true,
+          reference: true,
+          completed_at: true,
+          payment_id: true,
+          gateway_error: true,
+          bank_name: true,
+          bank_account_no: true,
+          bank_account_name: true,
+        },
+      },
       // Kem hoa don de trang chi tiet khong phai goi GET /invoices/orders/:id (404 khi chua co)
       invoice: { select: { id: true, invoice_number: true } },
       order_items: {
@@ -680,7 +694,15 @@ export const getUserOrders = asyncHandler(async (req, res) => {
       },
     },
   });
-  res.json(orders.map((o) => ({ ...o, return_until: returnUntil(o) })));
+  res.json(
+    orders.map((o) => {
+      if (!o.refund) return { ...o, return_until: returnUntil(o) };
+      const { payment_id, gateway_error, ...refund } = o.refund;
+      // Cash, or the gateway did not take the refund: the money goes by bank transfer
+      const needs_bank = refund.status === REFUND_STATUS.PENDING && (!payment_id || Boolean(gateway_error));
+      return { ...o, return_until: returnUntil(o), refund: { ...refund, needs_bank } };
+    })
+  );
 });
 
 export const getAllOrders = asyncHandler(async (req, res) => {

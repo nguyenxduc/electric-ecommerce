@@ -73,7 +73,15 @@ export const RETURN_STATUS = Object.freeze({
 
 export const REFUND_STATUS = Object.freeze({
   PENDING: "pending",
+  // Sent to the gateway, answer not known yet
+  PROCESSING: "processing",
   DONE: "done",
+});
+
+export const PAYOUT_STATUS = Object.freeze({
+  PENDING: "pending",
+  PAID: "paid",
+  REJECTED: "rejected",
 });
 
 export const PAYMENT_METHODS = Object.freeze(["cod", "momo", "vnpay"]);

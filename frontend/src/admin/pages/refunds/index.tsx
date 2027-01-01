@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import AdminPagination from '../../components/common/AdminPagination'
 import Modal from '../../components/common/Modal'
 import SkeletonTable from '../../components/common/SkeletonTable'
-import { useAdminRefunds, useCompleteRefund } from '../../hooks'
+import { useAdminRefunds, useCompleteRefund, useReopenRefund, useSendGatewayRefund } from '../../hooks'
 import { errMsg } from '../../services/opsService'
 import type { AdminRefund } from '../../services/returnRefundService'
 import { formatPrice } from '../../../client/utils/formatMoney'
@@ -14,6 +14,8 @@ const REASON_LABEL: Record<AdminRefund['reason'], string> = {
   returned: 'Return approved',
   late_payment: 'Paid twice or after a cancellation'
 }
+const GATEWAYS: Record<string, string> = { momo: 'MoMo', vnpay: 'VNPay' }
+const gatewayOf = (r: AdminRefund) => GATEWAYS[r.payment?.provider ?? '']
 const orderOf = (r: AdminRefund) => r.order?.order_number ?? r.order_group.group_number
 const methodOf = (r: AdminRefund) => r.payment?.provider ?? r.order_group.payment_method ?? '-'
 
@@ -23,7 +25,10 @@ export default function AdminRefundsPage() {
   const [target, setTarget] = useState<AdminRefund | null>(null)
   const [reference, setReference] = useState('')
   const { data, isLoading } = useAdminRefunds({ status, page, limit: 10 })
+  const [sending, setSending] = useState<AdminRefund | null>(null)
   const complete = useCompleteRefund()
+  const gateway = useSendGatewayRefund()
+  const reopen = useReopenRefund()
   const pg = data?.pagination
   const close = () => {
     setTarget(null)
@@ -35,7 +40,8 @@ export default function AdminRefundsPage() {
       <div>
         <h1 className="text-xl font-semibold">Refunds</h1>
         <p className="text-sm text-gray-500">
-          This page does not move money. Send it first (payment gateway or bank transfer), then record the reference.
+          Orders paid online can be refunded through their gateway here. For cash orders, make the bank transfer first,
+          then record its reference.
         </p>
       </div>
 
@@ -83,19 +89,61 @@ export default function AdminRefundsPage() {
                   <td className="p-3">
                     <span className="uppercase">{methodOf(r)}</span>
                     <div className="text-xs text-gray-500">{r.payment?.momo_trans_id ?? r.payment?.txn_ref}</div>
+                    {r.bank_account_no ? (
+                      <div className="text-xs text-gray-700">
+                        Send to {r.bank_account_no}, {r.bank_name}, {r.bank_account_name}
+                      </div>
+                    ) : (
+                      !r.payment &&
+                      r.status !== 'done' && <div className="text-xs text-gray-500">No bank account given yet</div>
+                    )}
                   </td>
                   <td className="p-3">{REASON_LABEL[r.reason]}</td>
                   <td className="p-3">{new Date(r.created_at).toLocaleDateString()}</td>
                   <td className="p-3 whitespace-nowrap">
-                    {r.status === 'pending' ? (
-                      <button
-                        className="px-2 py-1 bg-gray-900 text-white rounded text-xs"
-                        onClick={() => setTarget(r)}
-                      >
-                        Mark as sent
-                      </button>
-                    ) : (
+                    {r.status === 'done' ? (
                       r.reference
+                    ) : (
+                      <div className="flex gap-2">
+                        {r.status === 'processing' ? (
+                          <button
+                            className="px-2 py-1 border rounded text-xs disabled:opacity-50"
+                            disabled={reopen.isPending}
+                            onClick={() =>
+                              reopen.mutate(r.id, {
+                                onSuccess: () => toast.success('The refund can be sent again'),
+                                onError: e => toast.error(errMsg(e, 'Failed to reopen the refund'))
+                              })
+                            }
+                          >
+                            Not refunded, try again
+                          </button>
+                        ) : (
+                          gatewayOf(r) && (
+                            <button
+                              className="px-2 py-1 bg-gray-900 text-white rounded text-xs"
+                              onClick={() => setSending(r)}
+                            >
+                              Refund with {gatewayOf(r)}
+                            </button>
+                          )
+                        )}
+                        <button
+                          className={`px-2 py-1 rounded text-xs ${gatewayOf(r) ? 'border' : 'bg-gray-900 text-white'}`}
+                          onClick={() => setTarget(r)}
+                        >
+                          Mark as sent
+                        </button>
+                      </div>
+                    )}
+                    {r.status === 'processing' && (
+                      <p className="mt-1 max-w-64 whitespace-normal text-xs text-orange-700">
+                        Result unknown. Look for request {r.gateway_request_id} in the {gatewayOf(r)} portal before you
+                        choose.
+                      </p>
+                    )}
+                    {r.status !== 'done' && r.gateway_error && (
+                      <p className="mt-1 max-w-64 whitespace-normal text-xs text-red-700">{r.gateway_error}</p>
                     )}
                   </td>
                 </tr>
@@ -112,6 +160,42 @@ export default function AdminRefundsPage() {
         )}
       </div>
       {pg && <AdminPagination page={page} totalPages={pg.total_pages} totalItems={pg.total_count} onPageChange={setPage} />}
+
+      {sending && (
+        <Modal
+          open
+          onClose={() => setSending(null)}
+          title={`Refund for ${orderOf(sending)}`}
+          footer={
+            <>
+              <button className="px-3 py-2 border rounded text-sm" onClick={() => setSending(null)}>
+                Cancel
+              </button>
+              <button
+                className="px-3 py-2 bg-gray-900 text-white rounded text-sm disabled:opacity-50"
+                disabled={gateway.isPending}
+                onClick={() =>
+                  gateway.mutate(sending.id, {
+                    onSuccess: ({ outcome }) =>
+                      outcome === 'done'
+                        ? toast.success('Refund sent, the buyer is notified')
+                        : toast.warning(`${gatewayOf(sending)} gave no clear answer. Check its portal.`),
+                    onError: e => toast.error(errMsg(e, 'The refund was not sent')),
+                    onSettled: () => setSending(null)
+                  })
+                }
+              >
+                {gateway.isPending ? 'Sending...' : 'Send refund'}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-gray-600">
+            {gatewayOf(sending)} sends {formatPrice(sending.amount)} back to {sending.user.name || sending.user.email}. This
+            moves money and cannot be undone.
+          </p>
+        </Modal>
+      )}
 
       {target && (
         <Modal

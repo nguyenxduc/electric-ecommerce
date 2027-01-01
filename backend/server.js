@@ -71,6 +71,7 @@ import shopRoutes from "./routes/shop.route.js";
 import kycRoutes from "./routes/kyc.route.js";
 import returnRoutes from "./routes/return.route.js";
 import refundRoutes from "./routes/refund.route.js";
+import payoutRoutes from "./routes/payout.route.js";
 import shipmentRoutes, { shippingRouter } from "./routes/shipment.route.js";
 import healthRoutes from "./routes/health.route.js";
 import { getLiveness, getReadiness, getMetrics } from "./controllers/health.controller.js";
@@ -82,6 +83,7 @@ import productQuestionRoutes from "./routes/productQuestion.route.js";
 import { startDailyJobsScheduler, stopScheduler } from "./jobs/scheduler.js";
 import { startStartupTasks } from "./jobs/startupTasks.js";
 import { setIO } from "./lib/io.js";
+import { disconnectStaleSockets } from "./lib/socketSessions.js";
 import { canAccessChat, loadChatForAuth } from "./services/chat.service.js";
 
 import cors from "cors";
@@ -198,6 +200,7 @@ app.use("/api/shops", shopRoutes);
 app.use("/api/kyc", kycRoutes);
 app.use("/api/returns", returnRoutes);
 app.use("/api/refunds", refundRoutes);
+app.use("/api/payouts", payoutRoutes);
 app.use("/api/shipping", shippingRouter);
 app.use("/api/shipments", shipmentRoutes);
 app.use("/api/health", healthRoutes);
@@ -266,10 +269,10 @@ io.use(async (socket, next) => {
     // Get user from database to get role
     const user = await prisma.user.findUnique({
       where: { id: BigInt(userId) },
-      select: { id: true, role: true, suspended_at: true, password_changed_at: true },
+      select: { id: true, role: true, suspended_at: true, deleted_at: true, password_changed_at: true },
     });
 
-    if (!user) {
+    if (!user || user.deleted_at) {
       return next(new Error("Authentication error: User not found"));
     }
     if (user.suspended_at) {
@@ -281,12 +284,19 @@ io.use(async (socket, next) => {
 
     socket.userId = userId;
     socket.userRole = user.role || "user";
+    socket.tokenPayload = decoded;
     next();
   } catch (error) {
     console.error("Socket auth error:", error);
     next(new Error("Authentication error: Invalid token"));
   }
 });
+
+const SOCKET_RECHECK_MS = 30_000;
+setInterval(
+  () => disconnectStaleSockets(io).catch((err) => console.error("Socket recheck:", err.message)),
+  SOCKET_RECHECK_MS
+).unref();
 
 io.on("connection", (socket) => {
   console.log(`User connected: ${socket.userId} (${socket.userRole})`);

@@ -9,6 +9,8 @@ import { writeAuditLog } from "../services/audit.service.js";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { suspendedMessage } from "../middleware/auth.middleware.js";
 import crypto from "node:crypto";
+import { disconnectUser } from "../lib/io.js";
+import { passwordProblem } from "../lib/password.js";
 import { normalizeVnPhone, sendSms, exposeDevCode } from "../lib/sms.js";
 import {
   PasswordResetError,
@@ -58,12 +60,8 @@ export const signup = asyncHandler(async (req, res) => {
     });
   }
 
-  if (password.length < 6) {
-    return res.status(400).json({
-      success: false,
-      error: "Password must be at least 6 characters long",
-    });
-  }
+  const weak = passwordProblem(password, email);
+  if (weak) return res.status(400).json({ success: false, error: weak });
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) {
@@ -328,12 +326,8 @@ export const changePassword = asyncHandler(async (req, res) => {
       .status(400)
       .json({ success: false, error: "Current password incorrect" });
 
-  if (new_password.length < 6) {
-    return res.status(400).json({
-      success: false,
-      error: "New password must be at least 6 characters",
-    });
-  }
+  const weak = passwordProblem(new_password, user.email);
+  if (weak) return res.status(400).json({ success: false, error: weak });
 
   const hashed = await bcrypt.hash(new_password, 10);
   // password_changed_at thu hoi moi JWT cu (thiet bi khac); thiet bi dang doi nhan token moi
@@ -341,6 +335,7 @@ export const changePassword = asyncHandler(async (req, res) => {
     where: { id: BigInt(userId) },
     data: { password_digest: hashed, password_changed_at: new Date() },
   });
+  disconnectUser(userId);
 
   writeAuditLog({
     userId,

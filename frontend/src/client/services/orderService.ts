@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import axiosClient from '../../lib/axios'
+import type { BankAccount } from '../components/common/BankAccountForm'
 
 export type CreateOrderPayload = {
   items: Array<{
@@ -67,10 +68,16 @@ export type Order = {
   // Last moment a return can be requested; null until delivered
   return_until?: string | null
   refund?: {
+    id: number
     amount: number | string
-    status: 'pending' | 'done'
+    status: 'pending' | 'processing' | 'done'
     reference: string | null
     completed_at: string | null
+    // The money goes by bank transfer: cash order, or the gateway refused the refund
+    needs_bank: boolean
+    bank_name: string | null
+    bank_account_no: string | null
+    bank_account_name: string | null
   } | null
   invoice?: { id: number; invoice_number: string } | null
   order_items: Array<{
@@ -146,6 +153,9 @@ export const requestReturn = async (orderId: number, reason: string, images: Fil
   })
   return data
 }
+
+export const saveRefundBankAccount = async (refundId: number, bank: BankAccount) =>
+  (await axiosClient.put(`/refunds/${refundId}/bank-account`, bank)).data
 
 // Ask the marketplace to review a return the shop refused
 export const disputeReturn = async (requestId: number, reason: string) =>

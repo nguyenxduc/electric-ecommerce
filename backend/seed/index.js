@@ -39,6 +39,7 @@ async function clearDatabase() {
   await prisma.message.deleteMany();
   await prisma.chat.deleteMany();
   await prisma.refund.deleteMany();
+  await prisma.payout.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.productFilterValue.deleteMany();
   await prisma.filterOption.deleteMany();

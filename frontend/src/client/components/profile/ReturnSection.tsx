@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiErrorMessage } from '../../../lib/apiError'
-import { disputeReturn, requestReturn, type Order } from '../../services/orderService'
+import { disputeReturn, requestReturn, saveRefundBankAccount, type Order } from '../../services/orderService'
 import { acceptImages, IMAGE_TYPES, MAX_IMAGES } from '../../utils/imageFiles'
 import { formatPrice } from '../../utils/formatMoney'
+import BankAccountForm, { type BankAccount } from '../common/BankAccountForm'
 import PhotoThumbs from '../common/PhotoThumbs'
 
 // The server decides (return.service.js); this only hides a button that would be refused
@@ -54,6 +55,16 @@ export default function ReturnSection({ orderId, status, request, refund, return
     onError: err => toast.error(apiErrorMessage(err, 'Failed to send your request'))
   })
 
+  const needsBank = !!refund?.needs_bank
+  const saveBank = useMutation({
+    mutationFn: (bank: BankAccount) => saveRefundBankAccount(refund!.id, bank),
+    onSuccess: () => {
+      toast.success('Bank account saved')
+      onChanged()
+    },
+    onError: err => toast.error(apiErrorMessage(err, 'Failed to save your bank account'))
+  })
+
   return (
     <>
       {refund && (
@@ -70,8 +81,20 @@ export default function ReturnSection({ orderId, status, request, refund, return
           <p className="mt-1">
             {refund.status === 'done'
               ? `Sent on ${refund.completed_at ? date(refund.completed_at) : '-'}. Transfer reference: ${refund.reference}`
-              : 'We will notify you when the money is on its way.'}
+              : needsBank && !refund.bank_account_no
+                ? 'We will send it by bank transfer. Tell us which account should receive the money.'
+                : 'We will notify you when the money is on its way.'}
           </p>
+          {needsBank && (
+            <div className="mt-3">
+              <BankAccountForm
+                initial={refund}
+                submitLabel={refund.bank_account_no ? 'Change bank account' : 'Save bank account'}
+                pending={saveBank.isPending}
+                onSubmit={bank => saveBank.mutate(bank)}
+              />
+            </div>
+          )}
         </div>
       )}
       {request && (

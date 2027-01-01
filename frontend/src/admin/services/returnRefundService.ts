@@ -21,8 +21,14 @@ export type AdminRefund = {
   id: number
   amount: number | string
   reason: 'cancelled' | 'returned' | 'late_payment'
-  status: 'pending' | 'done'
+  // processing = sent to the gateway, its answer is not known
+  status: 'pending' | 'processing' | 'done'
   reference: string | null
+  bank_name: string | null
+  bank_account_no: string | null
+  bank_account_name: string | null
+  gateway_request_id: string | null
+  gateway_error: string | null
   completed_at: string | null
   created_at: string
   order: { id: number; order_number: string | null; payment_method: string | null } | null
@@ -46,3 +52,9 @@ export const fetchRefunds = async (
 
 export const completeRefund = async (v: { id: number; reference: string }) =>
   (await axiosClient.patch(`/refunds/${v.id}/complete`, { reference: v.reference })).data
+
+/** MoMo or VNPay sends the money back. outcome "unknown" = look in the gateway portal. */
+export const sendGatewayRefund = async (id: number): Promise<{ outcome: 'done' | 'unknown' }> =>
+  (await axiosClient.post(`/refunds/${id}/gateway`, undefined, { timeout: 60_000 })).data.data
+
+export const reopenRefund = async (id: number) => (await axiosClient.patch(`/refunds/${id}/reopen`)).data

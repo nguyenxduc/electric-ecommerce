@@ -3,7 +3,8 @@ import { MessageCircle, Send, CheckCircle, XCircle, Clock } from 'lucide-react'
 import { useAllChats, useChatById, useSendMessage, useUpdateChatStatus, useMarkMessagesAsRead } from '../../../client/hooks/useChat'
 import { useValidateToken } from '../../../client/hooks/useAuth'
 import { toast } from 'sonner'
-import { io, Socket } from 'socket.io-client'
+import type { Socket } from 'socket.io-client'
+import { openChatSocket } from '../../../lib/chatSocket'
 import { apiErrorMessage } from '../../../lib/apiError'
 
 // scope 'admin' = platform support inbox; 'seller' = own shop's buyer chats
@@ -38,18 +39,13 @@ export default function AdminChatList({
     if (!userData?.user) return
     if (scope === 'admin' && userData.user.role !== 'admin') return
 
-    const token = localStorage.getItem('accessToken')
-    if (!token) return
+    if (!localStorage.getItem('accessToken')) return
 
-    const apiUrl = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:3000'
-    const socketUrl = apiUrl.replace('/api', '')
-    const newSocket = io(socketUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    })
+    const { socket: newSocket, close } = openChatSocket()
 
     newSocket.on('connect', () => {
-      console.log('Admin socket connected')
+      // A new connection is in no room yet
+      if (selectedChatIdRef.current) newSocket.emit('join_chat', selectedChatIdRef.current)
     })
 
     newSocket.on('new_chat_message', (data) => {
@@ -69,15 +65,9 @@ export default function AdminChatList({
       refetchChats()
     })
 
-    newSocket.on('disconnect', () => {
-      console.log('Admin socket disconnected')
-    })
-
     setSocket(newSocket)
 
-    return () => {
-      newSocket.close()
-    }
+    return close
   }, [userData, scope, refetchChats, refetchChat])
 
   // Join chat room when chat is selected

@@ -9,6 +9,7 @@ import { prisma } from '../lib/db.js'
 const EMAIL = ACCOUNTS.buyer2
 const ORIGINAL = 'password123'
 const NEW_PASSWORD = 'n3w-Secret!'
+const THIRD_PASSWORD = 'th1rd-Secret!'
 const user = await prisma.user.findUnique({ where: { email: EMAIL } })
 
 const forgot = email => req('/auth/forgot-password', { method: 'POST', body: { email } })
@@ -101,7 +102,7 @@ test('doi mat khau thu hoi token cu, token moi tra ve van dung duoc', async () =
   const changed = await req('/auth/change_password', {
     method: 'POST',
     token: oldToken,
-    body: { current_password: NEW_PASSWORD, new_password: ORIGINAL }
+    body: { current_password: NEW_PASSWORD, new_password: THIRD_PASSWORD }
   })
   assert.equal(changed.status, 200, JSON.stringify(changed.json))
   const fresh = changed.json.data.accessToken
@@ -114,7 +115,7 @@ test('doi mat khau thu hoi token cu, token moi tra ve van dung duoc', async () =
 })
 
 test('reset mat khau thu hoi token dang mo', async () => {
-  const token = (await login(ORIGINAL)).json.data.accessToken
+  const token = (await login(THIRD_PASSWORD)).json.data.accessToken
   await new Promise(r => setTimeout(r, 1100))
   await skipCooldown()
   const { dev_code: code } = (await forgot(EMAIL)).json.data

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useShopFinance } from '../../../admin/hooks'
 import { formatPrice } from '../../../client/utils/formatMoney'
 import { ratePercent } from '../../../admin/utils/rate'
+import PayoutPanel from './PayoutPanel'
 
 const STATUS_CLASS: Record<string, string> = {
   delivered: 'bg-green-100 text-green-700',
@@ -64,6 +65,8 @@ export default function SellerFinance() {
           )}
         </div>
       </div>
+
+      <PayoutPanel />
 
       {error ? (
         <div className="p-4 rounded border border-red-200 bg-red-50 text-red-700">
@@ -148,7 +151,7 @@ export default function SellerFinance() {
               </>
             )}
             <p className="px-3 py-2 border-t text-xs text-gray-500">
-              Showing the latest 50 orders. Pending orders are paid out once delivered. Gross includes
+              Showing the latest 50 orders. Gross includes
               platform vouchers: the platform pays that part to you. The fee of an order is fixed when
               it is placed.
             </p>

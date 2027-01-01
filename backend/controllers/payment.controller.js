@@ -9,7 +9,7 @@ import {
 } from "vnpay";
 import { prisma } from "../lib/db.js";
 import { ORDER_STATUS, PAYMENT_STATUS } from "../constants/status.js";
-import { resolveGatewayVndAmount } from "../lib/gatewayAmount.js";
+import { expectedGatewayVnd, resolveGatewayVndAmount } from "../lib/gatewayAmount.js";
 import crypto from "crypto";
 import { asyncHandler } from "../middleware/error.middleware.js";
 import { getSettingNumber } from "../lib/settings.js";
@@ -21,7 +21,6 @@ import {
   vnpayInstance,
 } from "../lib/vnpay.js";
 import {
-  expectedGatewayVnd,
   settleGatewayPayment,
   confirmVnpayCallback,
   VNPAY_RESULT,

@@ -306,7 +306,11 @@ export const resolveReturnRequest = asyncHandler(async (req, res) => {
       action === "approve" ? "Return approved ✅" : "Return rejected",
     message:
       action === "approve"
-        ? `Your return for order ${request.order.order_number} was approved. We will send your refund and let you know.`
+        ? `Your return for order ${request.order.order_number} was approved. ${
+            request.order.payment_method === "cod"
+              ? "Open the order and tell us which bank account should receive your refund."
+              : "We will send your refund and let you know."
+          }`
         : `Your return for order ${request.order.order_number} was rejected${
             note ? `: ${note}` : "."
           }`,

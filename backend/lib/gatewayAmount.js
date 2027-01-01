@@ -8,6 +8,11 @@ export const usdToGatewayVnd = (usdAmount) => {
   return Math.round(usd * USD_TO_VND_RATE);
 };
 
+// So tien VND cong phai bao ve. Ban ghi cu (truoc khi co amount_vnd) quy doi lai
+// tu USD theo ti gia hien tai.
+export const expectedGatewayVnd = (payment) =>
+  payment.amount_vnd ?? usdToGatewayVnd(payment.amount);
+
 /** Gia luu USD; chu hien cho nguoi dung (thong bao, dashboard, tro ly AI) bang VND. */
 export const toDisplayVnd = (usd) => Math.round(Number(usd || 0) * USD_TO_VND_RATE);
 export const formatVnd = (usd) => `₫${toDisplayVnd(usd).toLocaleString("vi-VN")}`;

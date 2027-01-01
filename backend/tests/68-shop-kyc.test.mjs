@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import { req, login, ACCOUNTS } from './helpers.mjs'
 import { prisma } from '../lib/db.js'
 import {
+  completeMockVerification,
   getKycMode,
   startMyVerification,
   getMyVerification,
@@ -116,6 +117,25 @@ test('Dat -> shop tu active, chu shop thanh seller, approved_by null; goi lai kh
 
   const replay = await complete(token, { reference: ref, outcome: 'declined' })
   assert.equal(replay.json.data.applied, false)
+  assert.equal((await shopOf(shopId)).status, 'active')
+})
+
+test('on a public server a simulated pass waits for an admin instead of opening the shop', mockServer, async () => {
+  const { token, user, shopId } = await newApplicant()
+  const reference = (await start(token)).json.data.verification.reference
+  const saved = { ...process.env }
+  Object.assign(process.env, { NODE_ENV: 'production', KYC_PROVIDER: 'mock', KYC_MOCK_ALLOWED: '1' })
+  try {
+    await completeMockVerification(user.id, { reference, outcome: 'accepted' })
+  } finally {
+    process.env = saved
+  }
+  assert.equal((await shopOf(shopId)).status, 'pending')
+  assert.equal((await prisma.user.findUnique({ where: { id: user.id } })).role, 'user')
+  const row = await prisma.shopVerification.findUnique({ where: { reference } })
+  assert.equal(row.status, 'review')
+  const approved = await req(`/shops/admin/${shopId}/approve`, { method: 'PATCH', token: admin })
+  assert.equal(approved.status, 200, JSON.stringify(approved.json))
   assert.equal((await shopOf(shopId)).status, 'active')
 })
 

@@ -1,5 +1,5 @@
 import { prisma } from "../lib/db.js";
-import { ORDER_STATUS, REFUND_STATUS, RETURN_STATUS, SHOP_STATUS } from "../constants/status.js";
+import { ORDER_STATUS, PAYOUT_STATUS, REFUND_STATUS, RETURN_STATUS, SHOP_STATUS } from "../constants/status.js";
 import { ROLES } from "../constants/roles.js";
 import { countUnansweredForShop } from "./productQuestion.service.js";
 
@@ -44,7 +44,7 @@ export const getShopTodo = async (shopId, ownerId) => {
 
 // Viec can xu ly cua admin san: duyet shop, chat ho tro, canh bao gian lan, hang bi go
 export const getAdminTodo = async () => {
-  const [shops_pending, unread_support, fraud_open, products_taken_down, reports_open, returns_disputed, refunds_pending] = await Promise.all([
+  const [shops_pending, unread_support, fraud_open, products_taken_down, reports_open, returns_disputed, refunds_pending, payouts_pending] = await Promise.all([
     prisma.shop.count({ where: { status: SHOP_STATUS.PENDING, deleted_at: null } }),
     prisma.message.count({
       where: {
@@ -58,7 +58,8 @@ export const getAdminTodo = async () => {
     prisma.product.count({ where: { taken_down_at: { not: null }, deleted_at: null } }),
     prisma.productReport.count({ where: { status: "open" } }),
     prisma.returnRequest.count({ where: { status: RETURN_STATUS.DISPUTED } }),
-    prisma.refund.count({ where: { status: REFUND_STATUS.PENDING } }),
+    prisma.refund.count({ where: { status: { not: REFUND_STATUS.DONE } } }),
+    prisma.payout.count({ where: { status: PAYOUT_STATUS.PENDING } }),
   ]);
   return {
     shops_pending,
@@ -68,5 +69,6 @@ export const getAdminTodo = async () => {
     reports_open,
     returns_disputed,
     refunds_pending,
+    payouts_pending,
   };
 };

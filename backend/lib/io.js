@@ -5,3 +5,5 @@ export const setIO = (instance) => {
   io = instance;
 };
 export const getIO = () => io;
+/** Closes every socket of a user: the handshake is where a socket proves who it is. */
+export const disconnectUser = (userId) => io?.in(`user_${userId}`).disconnectSockets(true);

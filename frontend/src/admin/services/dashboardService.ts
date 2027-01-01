@@ -171,6 +171,7 @@ export type AdminTodo = {
   reports_open: number
   returns_disputed: number
   refunds_pending: number
+  payouts_pending: number
 }
 
 export const getShopTodo = async (): Promise<ShopTodo> =>

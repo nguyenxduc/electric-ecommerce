@@ -252,6 +252,15 @@ export const completeMockVerification = async (userId, { reference, outcome, rea
   });
   if (!v || v.provider !== "mock") throw new AppError("Verification not found", 404);
   if (v.shop.owner_id !== BigInt(userId)) throw new AppError("Forbidden", 403);
+  // The applicant picks this result, so on a public server it must never open a shop by itself
+  if (outcome === "accepted" && process.env.NODE_ENV === "production") {
+    return applyVerificationResult({
+      reference: v.reference,
+      outcome: "review",
+      reason: "Simulated check passed. An admin must confirm the identity.",
+      raw: { simulated: true, outcome },
+    });
+  }
   return applyVerificationResult({
     reference: v.reference,
     outcome,

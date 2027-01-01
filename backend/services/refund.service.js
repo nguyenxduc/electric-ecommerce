@@ -1,10 +1,12 @@
-// Refund ledger: what the marketplace owes buyers. Money is sent by hand; an
-// admin closes the row with the reference of the transfer.
+// Refund ledger: what the marketplace owes buyers. An admin sends the money back through the
+// gateway that took it, or by bank transfer and then closes the row with its reference.
 import { prisma } from "../lib/db.js";
 import { REFUND_STATUS } from "../constants/status.js";
 import { buildPaginationMeta, parsePagination } from "../lib/pagination.js";
 import { notifyUser } from "../lib/notify.js";
-import { formatVnd } from "../lib/gatewayAmount.js";
+import { formatVnd, expectedGatewayVnd } from "../lib/gatewayAmount.js";
+import { gatewayRefundProblem, sendGatewayRefund } from "../lib/gatewayRefund.js";
+import { AppError } from "../middleware/error.middleware.js";
 
 /** Records a debt inside the transaction that caused it. orderId: one refund per order. */
 export const oweRefund = async (tx, { orderGroupId, orderId = null, paymentId = null, userId, amount, reason }) => {
@@ -23,7 +25,10 @@ export const oweRefund = async (tx, { orderGroupId, orderId = null, paymentId = 
 
 export const listRefunds = async ({ status, page, limit }) => {
   const { currentPage, perPage, skip, take } = parsePagination(page, limit);
-  const where = status ? { status: String(status) } : {};
+  // "pending" is the admin's to-do list: a refund whose result is unknown belongs there too
+  const where = !status
+    ? {}
+    : { status: status === REFUND_STATUS.PENDING ? { not: REFUND_STATUS.DONE } : String(status) };
   const [total, refunds] = await Promise.all([
     prisma.refund.count({ where }),
     prisma.refund.findMany({
@@ -43,20 +48,31 @@ export const listRefunds = async ({ status, page, limit }) => {
   return { refunds, pagination: buildPaginationMeta(currentPage, perPage, total) };
 };
 
-/** Returns the closed refund, or null when it does not exist or is already closed. */
-export const completeRefund = async ({ id, reference, adminId }) => {
+// Long enough for a gateway request to have ended, whatever its answer
+const GATEWAY_SETTLED_MS = 2 * 60_000;
+// Rows a person may act on: waiting, or sent to the gateway with no clear answer
+const actionable = () => ({
+  OR: [
+    { status: REFUND_STATUS.PENDING },
+    { status: REFUND_STATUS.PROCESSING, updated_at: { lt: new Date(Date.now() - GATEWAY_SETTLED_MS) } },
+  ],
+});
+
+/** Closes a refund and tells the buyer. Null when no row matches `where`. */
+const closeRefund = async (id, where, { reference, adminId }) => {
   const claimed = await prisma.refund.updateMany({
-    where: { id: BigInt(id), status: REFUND_STATUS.PENDING },
+    where: { id, ...where },
     data: {
       status: REFUND_STATUS.DONE,
       reference,
+      gateway_error: null,
       completed_by: BigInt(adminId),
       completed_at: new Date(),
     },
   });
   if (claimed.count === 0) return null;
   const refund = await prisma.refund.findUniqueOrThrow({
-    where: { id: BigInt(id) },
+    where: { id },
     include: {
       order: { select: { id: true, order_number: true } },
       order_group: { select: { group_number: true } },
@@ -72,4 +88,75 @@ export const completeRefund = async ({ id, reference, adminId }) => {
     link: refund.order ? `/profile?tab=orders&order=${refund.order.id}` : "/profile?tab=orders",
   });
   return refund;
+};
+
+/** The admin sent the money by hand. Null when the refund does not exist or is already closed. */
+export const completeRefund = ({ id, reference, adminId }) =>
+  closeRefund(BigInt(id), actionable(), { reference, adminId });
+
+/**
+ * Sends a refund back through MoMo or VNPay. Returns { outcome, message, refund }:
+ * done = closed; refused = waiting again, nothing was sent; unknown = stays "processing"
+ * until an admin has looked in the gateway portal.
+ */
+export const refundThroughGateway = async ({ id, adminId }) => {
+  const refund = await prisma.refund.findUnique({
+    where: { id: BigInt(id) },
+    include: { payment: true, order_group: { select: { group_number: true } } },
+  });
+  if (!refund) throw new AppError("Refund not found", 404);
+  const { payment } = refund;
+  const problem = gatewayRefundProblem(payment);
+  if (problem) throw new AppError(problem, 409);
+
+  const isFull = Number(refund.amount) === Number(payment.amount);
+  const paidVnd = expectedGatewayVnd(payment);
+  const amountVnd = isFull
+    ? paidVnd
+    : Math.floor((paidVnd * Number(refund.amount)) / Number(payment.amount)); // parts never add up to more than was paid
+  const requestId = `RF${refund.id}T${Date.now()}`;
+  const claimed = await prisma.refund.updateMany({
+    where: { id: refund.id, status: REFUND_STATUS.PENDING },
+    data: { status: REFUND_STATUS.PROCESSING, gateway_request_id: requestId, gateway_error: null },
+  });
+  if (claimed.count === 0) throw new AppError("This refund is already being sent or is done", 409);
+
+  const { outcome, reference, message } = await sendGatewayRefund({
+    payment,
+    amountVnd,
+    isFull,
+    requestId,
+    adminId,
+    description: `Refund ${refund.order_group.group_number}`,
+  });
+  const mine = { status: REFUND_STATUS.PROCESSING, gateway_request_id: requestId };
+  if (outcome === "done") {
+    return { outcome, message: null, refund: await closeRefund(refund.id, mine, { reference, adminId }) };
+  }
+  await prisma.refund.updateMany({
+    where: { id: refund.id, ...mine },
+    data: { gateway_error: message, ...(outcome === "refused" && { status: REFUND_STATUS.PENDING }) },
+  });
+  return { outcome, message, refund: await prisma.refund.findUnique({ where: { id: refund.id } }) };
+};
+
+/** The admin checked the portal: the gateway did not refund, so it may be tried again. */
+export const reopenRefund = async (id) => {
+  const { count } = await prisma.refund.updateMany({
+    where: { id: BigInt(id), status: REFUND_STATUS.PROCESSING, updated_at: { lt: new Date(Date.now() - GATEWAY_SETTLED_MS) } },
+    data: { status: REFUND_STATUS.PENDING },
+  });
+  if (count === 0) {
+    throw new AppError("Only a refund whose result has been unknown for 2 minutes can be reopened", 409);
+  }
+  return prisma.refund.findUniqueOrThrow({ where: { id: BigInt(id) } });
+};
+
+/** The buyer says where to send the money. Only their own refund, only before it is sent. */
+export const setRefundBankAccount = async ({ id, userId, bank }) => {
+  const { count } = await prisma.refund.updateMany({
+    where: { id: BigInt(id), user_id: BigInt(userId), status: REFUND_STATUS.PENDING },
+    data: bank,
+  });
+  if (count === 0) throw new AppError("No refund is waiting for a bank account", 404);
 };

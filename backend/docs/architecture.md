@@ -663,6 +663,8 @@ stateDiagram-v2
 | `PATCH /returns/:id/resolve` `{action, note}` | seller of the order, admin |
 | `GET /returns?status&page&limit` | admin |
 | `GET /refunds?status&page&limit`, `PATCH /refunds/:id/complete` `{reference}` | admin |
+| `POST /refunds/:id/gateway`, `PATCH /refunds/:id/reopen` | admin |
+| `PUT /refunds/:id/bank-account` `{bank_name, bank_account_no, bank_account_name}` | the buyer it is owed to |
 
 The windows are in `services/return.service.js`. `services/refund.service.js` keeps the
 ledger (`refunds`): `oweRefund` writes the debt in the transaction that causes it, which is
@@ -670,9 +672,35 @@ a cancelled order that was already paid, an approved return (cash orders too), o
 that arrives twice or after the orders were cancelled. `orders` and `refunds` are one to one, so an
 order is never refunded twice.
 
-No money moves by itself. An admin sends it through the gateway portal or a bank
-transfer, then closes the row with the reference, and the buyer is notified. Tests:
-`77-order-input`, `78-returns-refunds`, e2e `37-returns-refunds`.
+No money moves by itself: an admin starts every refund.
+
+- **Paid online:** `lib/gatewayRefund.js` calls the MoMo or VNPay refund API, for the whole payment or
+  for the part of one order. The row goes `pending` -> `processing` before the call, so two clicks send
+  one request. It is `done` on success and `pending` again when the gateway clearly refused or was never
+  reached. Any other answer (timeout, unknown code, wrong signature) leaves it in `processing`: the admin
+  looks the request id up in the gateway portal, then closes it or reopens it (after 2 minutes). Trying
+  again blindly could pay twice.
+- **Cash on delivery**, or when the gateway refused: the buyer gives a bank account on the order page, an admin makes the transfer and
+  closes the row with its reference. Shops never see the account.
+
+Tests: `77-order-input`, `78-returns-refunds`, `80-gateway-refunds`, e2e `37-returns-refunds`.
+
+### Seller payouts
+
+`services/payout.service.js`. Available balance = settled orders, net of platform fee and withheld tax,
+minus payouts asked for or paid. An order is settled 16 days after delivery (one more than the return
+window) when it has no open return, its dispute window is over, no "not received" report is open or
+confirmed, and the carrier has handed over the cash (`cod_settlement_id`). So money that was paid out
+never has to come back. A cash order an admin marked delivered has no shipment and counts as collected.
+
+| Endpoint | Who |
+|---|---|
+| `GET /payouts/mine`, `POST /payouts/mine` `{bank_name, bank_account_no, bank_account_name}` | seller, own shop |
+| `GET /payouts?status&page&limit` | admin |
+| `PATCH /payouts/:id/complete` `{reference}`, `PATCH /payouts/:id/reject` `{note}` | admin |
+
+A request takes the whole balance, one open request per shop (the shop row is locked), active shops only.
+The bank transfer itself is made by hand. Tests: `81-seller-payouts`, e2e `38-seller-payout`.
 
 ### Van don dieu khien don hang
 
@@ -845,6 +873,9 @@ da bo `proofs`/`verification_data`). Server khong luu anh giay to.
 Test: `tests/68-shop-kyc` (Shufti chay trong tien trinh, `fetch` gia lap), e2e
 `30-seller-kyc`.
 
+With `NODE_ENV=production` a simulated "Pass" never opens the shop: the applicant picks that result, so it
+is stored as `review` and an admin decides (test `68-shop-kyc`).
+
 ### Khoi "To-do" tren dashboard
 
 `services/todo.service.js` dem viec can xu ly, dung cho
@@ -927,6 +958,11 @@ Only the buyer, the owner of the shop (shop chats) and the admin may read or wri
 
 See `tests/76-chat-socket-access`.
 
+A socket proves who it is only once, at the handshake. `disconnectUser` closes the sockets of a user on a
+new password or a suspension, and `disconnectStaleSockets` (`lib/socketSessions.js`) checks all open sockets
+every 30 seconds for any other change: role, deleted account, an update made outside this server. The web
+app reconnects by itself with its current token (`frontend/src/lib/chatSocket.ts`).
+
 ### Khoa tai khoan (suspension)
 
 Admin khoa qua `PATCH /customers/:id/suspend { reason }` va mo qua
@@ -962,6 +998,9 @@ thoai (`purpose = "reset_password"`, cot `phone` chua email nhan ma):
 - Dev/test (`exposeDevCode()`, nhu OTP SMS console): tra `dev_code`, khong gui mail.
 - OTP so dien thoai loc theo `purpose = "verify_phone"` de ma quen mat khau khong
   chan cooldown/han muc cua no.
+
+**Password rule.** `lib/password.js`, for sign-up, change and reset: 8 characters or more, not one of the
+common passwords or a sequence, not the name in the email address. Test `82-passwords-and-sessions`.
 
 **Thu hoi phien cu.** Doi (`/auth/change_password`) hoac reset mat khau ghi
 `users.password_changed_at`. `isTokenRevoked` (`middleware/auth.middleware.js`)
