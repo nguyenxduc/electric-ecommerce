@@ -17,6 +17,14 @@ export type AdminReturn = {
   shop: { id: number; name: string; slug: string } | null
 }
 
+/** What to transfer for a refund or payout, and the VietQR code that fills it in a banking app. */
+export type BankTransfer = { amount_vnd: number; content: string; qr: string }
+// unknown = on its way, or payOS gave no clear answer: the server keeps asking
+export type TransferOutcome = 'done' | 'unknown'
+/** Sent through payOS, not through MoMo or VNPay. */
+export const isPayosTransfer = (row: { status: string; gateway_request_id: string | null }) =>
+  row.status === 'processing' && !!row.gateway_request_id?.startsWith('BT')
+
 export type AdminRefund = {
   id: number
   amount: number | string
@@ -29,6 +37,7 @@ export type AdminRefund = {
   bank_account_name: string | null
   gateway_request_id: string | null
   gateway_error: string | null
+  transfer: BankTransfer | null
   completed_at: string | null
   created_at: string
   order: { id: number; order_number: string | null; payment_method: string | null } | null
@@ -47,7 +56,7 @@ export const resolveReturn = async (v: { id: number; action: 'approve' | 'reject
 
 export const fetchRefunds = async (
   params: ListParams
-): Promise<{ refunds: AdminRefund[]; pagination: Pagination }> =>
+): Promise<{ refunds: AdminRefund[]; can_transfer: boolean; pagination: Pagination }> =>
   (await axiosClient.get('/refunds', { params })).data.data
 
 export const completeRefund = async (v: { id: number; reference: string }) =>
@@ -56,5 +65,9 @@ export const completeRefund = async (v: { id: number; reference: string }) =>
 /** MoMo or VNPay sends the money back. outcome "unknown" = look in the gateway portal. */
 export const sendGatewayRefund = async (id: number): Promise<{ outcome: 'done' | 'unknown' }> =>
   (await axiosClient.post(`/refunds/${id}/gateway`, undefined, { timeout: 60_000 })).data.data
+
+/** payOS sends the money to the buyer's bank account. */
+export const transferRefund = async (id: number): Promise<{ outcome: TransferOutcome }> =>
+  (await axiosClient.post(`/refunds/${id}/transfer`, undefined, { timeout: 70_000 })).data.data
 
 export const reopenRefund = async (id: number) => (await axiosClient.patch(`/refunds/${id}/reopen`)).data

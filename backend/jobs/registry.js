@@ -5,6 +5,8 @@
 // everyMinutes: chu ky; runOnStart: chay ngay khi scheduler khoi dong.
 // Tat mot job: <ENV_KEY>_ENABLED=0, vd. JOB_EXPIRE_UNPAID_ORDERS_ENABLED=0.
 
+import { payosReady } from "../lib/payos.js";
+
 const hours = (h) => h * 60;
 
 export const JOBS = [
@@ -32,6 +34,26 @@ export const JOBS = [
     envKey: "JOB_SYNC_SHIPMENTS",
     everyMinutes: 30,
     runOnStart: false,
+  },
+  // payOS answers before the money has arrived: closes or reopens refunds and payouts
+  ...(payosReady()
+    ? [
+        {
+          name: "sync-bank-transfers",
+          file: "syncBankTransfers.js",
+          envKey: "JOB_SYNC_BANK_TRANSFERS",
+          everyMinutes: 2,
+          runOnStart: true,
+        },
+      ]
+    : []),
+  {
+    // Identity photos that could not be deleted at once (Cloudinary or this server was down)
+    name: "purge-identity-photos",
+    file: "purgeIdentityPhotos.js",
+    envKey: "JOB_PURGE_IDENTITY_PHOTOS",
+    everyMinutes: hours(24),
+    runOnStart: true,
   },
   {
     // Quet review nghi van (trung noi dung, chung thiet bi, chu shop tu review).

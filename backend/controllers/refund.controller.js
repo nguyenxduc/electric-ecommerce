@@ -8,6 +8,7 @@ import {
   reopenRefund,
   setRefundBankAccount,
 } from "../services/refund.service.js";
+import { sendBankTransfer } from "../services/bankTransfer.service.js";
 
 const audit = (req, action, refund, metadata = {}) =>
   writeAuditLog({
@@ -55,6 +56,13 @@ export const sendRefund = asyncHandler(async (req, res) => {
     message: message ?? undefined,
     data: { outcome, refund },
   });
+});
+
+// POST /api/refunds/:id/transfer — admin sends the money to the buyer's bank account through payOS
+export const transferRefund = asyncHandler(async (req, res) => {
+  const { outcome, message, row } = await sendBankTransfer({ kind: "refund", id: req.params.id, adminId: req.user.id });
+  audit(req, "REFUND_TRANSFER", row, { outcome, message });
+  res.status(GATEWAY_STATUS[outcome]).json({ success: outcome !== "refused", message: message ?? undefined, data: { outcome } });
 });
 
 // PATCH /api/refunds/:id/reopen — admin checked the portal: the gateway sent nothing

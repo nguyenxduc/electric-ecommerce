@@ -470,11 +470,14 @@ model Refund {
   // pending | processing (sent to the gateway, answer not known yet) | done
   status             String    @default("pending")
   reference          String?
-  // Where the buyer wants the money when the gateway cannot return it (cash on delivery)
+  // Where the buyer wants the money when the gateway cannot return it (cash on delivery).
+  // bank_bin: see constants/banks.js, null on rows older than the bank list
+  bank_bin           String?
   bank_name          String?
   bank_account_no    String?
   bank_account_name  String?
-  // Our id of the last refund request sent to the gateway, and why it did not go through
+  // Our id of the last request sent to the gateway, or to payOS when it starts with "BT", and
+  // why it did not go through
   gateway_request_id String?
   gateway_error      String?
   completed_by       BigInt?
@@ -499,13 +502,18 @@ model Payout {
   id                BigInt    @id @default(autoincrement())
   shop_id           BigInt
   amount            Decimal   @db.Decimal(12, 2)
-  status            String    @default("pending") // pending | paid | rejected
+  // pending | processing (ordered at payOS, not arrived yet) | paid | rejected
+  status            String    @default("pending")
+  bank_bin          String? // constants/banks.js, null on rows older than the bank list
   bank_name         String
   bank_account_no   String
   bank_account_name String
   // note: why it was rejected
   reference         String?
   note              String?
+  // Our id of the last payOS transfer, and why it did not go through
+  gateway_request_id String?
+  gateway_error     String?
   completed_by      BigInt?
   completed_at      DateTime?
   created_at        DateTime  @default(now())
@@ -1173,7 +1181,7 @@ model ProductQuestion {
 model ShopVerification {
   id               BigInt    @id @default(autoincrement())
   shop_id          BigInt
-  provider         String // mock | shufti
+  provider         String // mock | shufti | documents
   reference        String    @unique
   status           String    @default("pending") // pending | accepted | declined | review | expired
   decision_reason  String?

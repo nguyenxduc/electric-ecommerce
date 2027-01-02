@@ -14,6 +14,7 @@ import {
   rejectShop as lifecycleRejectShop,
 } from "../services/shopLifecycle.service.js";
 import { latestVerificationByShop } from "../services/kyc/index.js";
+import { closeDocumentReview } from "../services/kyc/documents.js";
 
 export { SHOP_STATUS } from "../constants/status.js";
 
@@ -436,6 +437,7 @@ export const approveShop = asyncHandler(async (req, res) => {
     approvedBy: req.user.id,
     audit: { userId: req.user.id, ip: req.ip, userAgent: req.headers["user-agent"] },
   });
+  await closeDocumentReview(shopId, { approved: true });
   return res.json({ success: true, data: updated });
 });
 
@@ -451,6 +453,7 @@ export const rejectShop = asyncHandler(async (req, res) => {
     reason: reason || null,
     audit: { userId: req.user.id, ip: req.ip, userAgent: req.headers["user-agent"] },
   });
+  await closeDocumentReview(shopId, { approved: false, reason });
   return res.json({ success: true, data: updated });
 });
 

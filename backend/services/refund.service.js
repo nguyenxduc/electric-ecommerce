@@ -7,6 +7,8 @@ import { notifyUser } from "../lib/notify.js";
 import { emailBuyer } from "../lib/mailer.js";
 import { formatVnd, expectedGatewayVnd } from "../lib/gatewayAmount.js";
 import { gatewayRefundProblem, sendGatewayRefund } from "../lib/gatewayRefund.js";
+import { transferDetails } from "../lib/vietqr.js";
+import { payosReady } from "../lib/payos.js";
 import { AppError } from "../middleware/error.middleware.js";
 
 /** Records a debt inside the transaction that caused it. orderId: one refund per order. */
@@ -46,28 +48,35 @@ export const listRefunds = async ({ status, page, limit }) => {
       take,
     }),
   ]);
-  return { refunds, pagination: buildPaginationMeta(currentPage, perPage, total) };
+  return {
+    refunds: refunds.map((r) => ({ ...r, transfer: r.status === REFUND_STATUS.DONE ? null : transferDetails(r, "REFUND") })),
+    can_transfer: payosReady(),
+    pagination: buildPaginationMeta(currentPage, perPage, total),
+  };
 };
 
+// Starts gateway_request_id of a row sent by bank transfer (services/bankTransfer.service.js)
+export const BANK_TRANSFER_PREFIX = "BT";
 // Long enough for a gateway request to have ended, whatever its answer
 const GATEWAY_SETTLED_MS = 2 * 60_000;
-// Rows a person may act on: waiting, or sent to the gateway with no clear answer
-const actionable = () => ({
-  OR: [
-    { status: REFUND_STATUS.PENDING },
-    { status: REFUND_STATUS.PROCESSING, updated_at: { lt: new Date(Date.now() - GATEWAY_SETTLED_MS) } },
-  ],
+// Sent to MoMo or VNPay with no clear answer: a person looks in the portal and decides. Never a payOS
+// transfer: the job asks payOS how it ended, and paying it by hand as well would pay twice.
+const gatewayUnclear = () => ({
+  status: REFUND_STATUS.PROCESSING,
+  updated_at: { lt: new Date(Date.now() - GATEWAY_SETTLED_MS) },
+  NOT: { gateway_request_id: { startsWith: BANK_TRANSFER_PREFIX } },
 });
 
 /** Closes a refund and tells the buyer. Null when no row matches `where`. */
-const closeRefund = async (id, where, { reference, adminId }) => {
+export const closeRefund = async (id, where, { reference, adminId }) => {
   const claimed = await prisma.refund.updateMany({
     where: { id, ...where },
     data: {
       status: REFUND_STATUS.DONE,
       reference,
       gateway_error: null,
-      completed_by: BigInt(adminId),
+      // A bank transfer already has the admin who sent it
+      ...(adminId && { completed_by: BigInt(adminId) }),
       completed_at: new Date(),
     },
   });
@@ -91,7 +100,7 @@ const closeRefund = async (id, where, { reference, adminId }) => {
 
 /** The admin sent the money by hand. Null when the refund does not exist or is already closed. */
 export const completeRefund = ({ id, reference, adminId }) =>
-  closeRefund(BigInt(id), actionable(), { reference, adminId });
+  closeRefund(BigInt(id), { OR: [{ status: REFUND_STATUS.PENDING }, gatewayUnclear()] }, { reference, adminId });
 
 /**
  * Sends a refund back through MoMo or VNPay. Returns { outcome, message, refund }:
@@ -142,7 +151,7 @@ export const refundThroughGateway = async ({ id, adminId }) => {
 /** The admin checked the portal: the gateway did not refund, so it may be tried again. */
 export const reopenRefund = async (id) => {
   const { count } = await prisma.refund.updateMany({
-    where: { id: BigInt(id), status: REFUND_STATUS.PROCESSING, updated_at: { lt: new Date(Date.now() - GATEWAY_SETTLED_MS) } },
+    where: { id: BigInt(id), ...gatewayUnclear() },
     data: { status: REFUND_STATUS.PENDING },
   });
   if (count === 0) {
@@ -154,7 +163,13 @@ export const reopenRefund = async (id) => {
 /** The buyer says where to send the money. Only their own refund, only before it is sent. */
 export const setRefundBankAccount = async ({ id, userId, bank }) => {
   const { count } = await prisma.refund.updateMany({
-    where: { id: BigInt(id), user_id: BigInt(userId), status: REFUND_STATUS.PENDING },
+    where: {
+      id: BigInt(id),
+      user_id: BigInt(userId),
+      status: REFUND_STATUS.PENDING,
+      // A lost transfer is sent again to the account it was first ordered for
+      OR: [{ gateway_request_id: null }, { NOT: { gateway_request_id: { startsWith: BANK_TRANSFER_PREFIX } } }],
+    },
     data: bank,
   });
   if (count === 0) throw new AppError("No refund is waiting for a bank account", 404);

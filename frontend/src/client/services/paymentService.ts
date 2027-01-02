@@ -15,6 +15,10 @@ export const getPaymentMethods = async () => {
   return data.data.methods
 }
 
+/** Banks a refund or a seller payout can be sent to. */
+export const getBanks = async () =>
+  (await axiosClient.get<{ data: { bin: string; name: string }[] }>('/payments/banks')).data.data
+
 export const createVnpayPayment = async (payload: CreateVnpayPaymentPayload) => {
   const { data } = await axiosClient.post<{ paymentUrl: string; txnRef: string }>(
     '/payments/vnpay',

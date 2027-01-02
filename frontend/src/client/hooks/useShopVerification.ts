@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   completeMockVerification,
   getMyShopVerification,
+  sendIdentityPhotos,
   startShopVerification
 } from '../services/shopService'
 
@@ -19,6 +20,14 @@ export const useMyShopVerification = (enabled: boolean) =>
 
 export const useStartShopVerification = () =>
   useMutation({ mutationFn: startShopVerification })
+
+export const useSendIdentityPhotos = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: sendIdentityPhotos,
+    onSuccess: () => qc.invalidateQueries({ queryKey: SHOP_VERIFICATION_KEY })
+  })
+}
 
 export const useCompleteMockVerification = () => {
   const qc = useQueryClient()

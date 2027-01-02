@@ -2,6 +2,7 @@ import { asyncHandler } from "../middleware/error.middleware.js";
 import { parseBankAccount } from "../lib/bankAccount.js";
 import { writeAuditLog } from "../services/audit.service.js";
 import { getShopPayouts, listPayouts, requestPayout, resolvePayout } from "../services/payout.service.js";
+import { sendBankTransfer } from "../services/bankTransfer.service.js";
 
 const textOf = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const audit = (req, action, payout, metadata = {}) =>
@@ -26,7 +27,7 @@ export const getMyPayouts = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await getShopPayouts(req.shop.id, req.query) });
 });
 
-// POST /api/payouts/mine { bank_name, bank_account_no, bank_account_name } — seller
+// POST /api/payouts/mine { bank_bin, bank_account_no, bank_account_name } — seller
 export const createMyPayout = asyncHandler(async (req, res) => {
   const payout = await requestPayout(req.shop, parseBankAccount(req.body));
   audit(req, "PAYOUT_REQUEST", payout);
@@ -45,6 +46,14 @@ export const completePayout = asyncHandler(async (req, res) => {
   const payout = await resolvePayout({ id: req.params.id, adminId: req.user.id, reference });
   audit(req, "PAYOUT_PAID", payout, { reference });
   res.json({ success: true, data: payout });
+});
+
+// POST /api/payouts/:id/transfer — admin sends the money through payOS
+const TRANSFER_STATUS = { done: 200, unknown: 202, refused: 502 };
+export const transferPayout = asyncHandler(async (req, res) => {
+  const { outcome, message, row } = await sendBankTransfer({ kind: "payout", id: req.params.id, adminId: req.user.id });
+  audit(req, "PAYOUT_TRANSFER", row, { outcome, message });
+  res.status(TRANSFER_STATUS[outcome]).json({ success: outcome !== "refused", message: message ?? undefined, data: { outcome } });
 });
 
 // PATCH /api/payouts/:id/reject { note } — admin refuses, the balance is available again

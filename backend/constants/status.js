@@ -80,6 +80,8 @@ export const REFUND_STATUS = Object.freeze({
 
 export const PAYOUT_STATUS = Object.freeze({
   PENDING: "pending",
+  // Ordered at payOS, the money has not arrived yet
+  PROCESSING: "processing",
   PAID: "paid",
   REJECTED: "rejected",
 });

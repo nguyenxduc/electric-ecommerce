@@ -5,6 +5,7 @@ import {
   retryRefund,
   saveRefundBankAccount,
   sendRefund,
+  transferRefund,
 } from "../controllers/refund.controller.js";
 import { adminRoute, protectRoute } from "../middleware/auth.middleware.js";
 import { registerIdParams } from "../middleware/validateId.middleware.js";
@@ -20,6 +21,7 @@ router.use(adminRoute);
 router.get("/", getRefunds);
 router.patch("/:id/complete", closeRefund);
 router.post("/:id/gateway", sendRefund);
+router.post("/:id/transfer", transferRefund);
 router.patch("/:id/reopen", retryRefund);
 
 export default router;

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { getPaymentMethods, verifyVnpayReturn } from '../services/paymentService'
+import { getBanks, getPaymentMethods, verifyVnpayReturn } from '../services/paymentService'
 
 export const usePaymentMethods = () =>
   useQuery({ queryKey: ['payment-methods'], queryFn: getPaymentMethods })
@@ -14,3 +14,5 @@ export const useVnpayReturn = (search: string, enabled: boolean) =>
     retry: false,
     staleTime: Infinity
   })
+
+export const useBanks = () => useQuery({ queryKey: ['banks'], queryFn: getBanks, staleTime: Infinity })

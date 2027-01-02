@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 const { parse } = createRequire(new URL('../../backend/package.json', import.meta.url))('dotenv')
 
 const ALLOWED =
-  /^(GEMINI_(?!BASE_URL)|GOOGLE_API_KEY$|IMAGE_SEARCH_|REVIEW_MODERATION_|CLOUDINARY_|SMTP_|MAIL_FROM$|GHN_|GHTK_|VNP_(?!RETURN_URL)|MOMO_(?!IPN_URL|REDIRECT_URL)|SHUFTI_(?!REDIRECT_URL|CALLBACK_URL)|KYC_PROVIDER$)/
+  /^(GEMINI_(?!BASE_URL)|GOOGLE_API_KEY$|IMAGE_SEARCH_|REVIEW_MODERATION_|CLOUDINARY_|SMTP_|MAIL_FROM$|GHN_|GHTK_|VNP_(?!RETURN_URL)|MOMO_(?!IPN_URL|REDIRECT_URL)|PAYOS_PAYOUT_|SHUFTI_(?!REDIRECT_URL|CALLBACK_URL)|KYC_PROVIDER$)/
 
 for (const [key, value] of Object.entries(parse(readFileSync(process.argv[2])))) {
   if (!ALLOWED.test(key) || !value) continue

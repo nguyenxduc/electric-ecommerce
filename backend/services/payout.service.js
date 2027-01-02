@@ -1,5 +1,5 @@
-// Seller payouts. A shop takes out its whole available balance; an admin makes the bank transfer
-// and closes the request with its reference.
+// Seller payouts. A shop takes out its whole available balance; an admin sends it through payOS, or
+// makes the bank transfer by hand and closes the request with its reference.
 //
 // Available = settled orders (net of fee and withheld tax) - payouts already asked for or paid.
 // An order is settled when nobody can return or dispute it any more, no "not received" report is
@@ -9,6 +9,8 @@ import { ORDER_STATUS, PAYOUT_STATUS, RETURN_STATUS, SHOP_STATUS } from "../cons
 import { AppError } from "../middleware/error.middleware.js";
 import { notifyAdmins, notifyUser } from "../lib/notify.js";
 import { formatVnd } from "../lib/gatewayAmount.js";
+import { transferDetails } from "../lib/vietqr.js";
+import { payosReady } from "../lib/payos.js";
 import { buildPaginationMeta, parsePagination } from "../lib/pagination.js";
 import { INCOME_SUM, shopIncome } from "./finance.service.js";
 import { SHIPPER_FLAG } from "./shipperFraud.service.js";
@@ -18,7 +20,9 @@ import { DISPUTE_WINDOW_DAYS, RETURN_WINDOW_DAYS } from "./return.service.js";
 const daysAgo = (days) => new Date(Date.now() - days * 86_400_000);
 // One day more than the return window: a return filed in its last seconds must be seen here
 const HOLD_DAYS = RETURN_WINDOW_DAYS + 1;
-const BANK_FIELDS = { bank_name: true, bank_account_no: true, bank_account_name: true };
+const BANK_FIELDS = { bank_bin: true, bank_name: true, bank_account_no: true, bank_account_name: true };
+// Asked for, money not with the shop yet
+const OPEN = [PAYOUT_STATUS.PENDING, PAYOUT_STATUS.PROCESSING];
 
 const settledOrders = async (db) => {
   const notReceived = await db.fraudFlag.findMany({
@@ -85,7 +89,7 @@ const balanceOf = async (db, shopId) => {
     }),
   ]);
   const sumOf = (status) => Number(taken.find((t) => t.status === status)?._sum.amount || 0);
-  const requested = sumOf(PAYOUT_STATUS.PENDING);
+  const requested = OPEN.reduce((sum, status) => sum + sumOf(status), 0);
   const paid = sumOf(PAYOUT_STATUS.PAID);
   return {
     available: Math.max(0, round2(settled - requested - paid)),
@@ -103,7 +107,7 @@ export const getShopPayouts = async (shopId, { page, limit } = {}) => {
   const [balance, total, payouts, last_bank] = await Promise.all([
     balanceOf(prisma, shopId),
     prisma.payout.count({ where }),
-    prisma.payout.findMany({ where, orderBy, skip, take, omit: { completed_by: true } }),
+    prisma.payout.findMany({ where, orderBy, skip, take, omit: { completed_by: true, gateway_request_id: true, gateway_error: true } }),
     prisma.payout.findFirst({ where, orderBy, select: BANK_FIELDS }),
   ]);
   return {
@@ -121,7 +125,7 @@ export const requestPayout = async (shop, bank) => {
     // Two clicks at once: the second one waits here, then sees the first request
     const [locked] = await tx.$queryRaw`SELECT status FROM shops WHERE id = ${shop.id} FOR NO KEY UPDATE`;
     if (locked?.status !== SHOP_STATUS.ACTIVE) throw new AppError("Only an active shop can withdraw", 403);
-    const open = await tx.payout.count({ where: { shop_id: shop.id, status: PAYOUT_STATUS.PENDING } });
+    const open = await tx.payout.count({ where: { shop_id: shop.id, status: { in: OPEN } } });
     if (open) throw new AppError("A withdrawal is already waiting for the marketplace", 409);
     const { available } = await balanceOf(tx, shop.id);
     if (available <= 0) throw new AppError("There is nothing to withdraw yet", 409);
@@ -137,7 +141,8 @@ export const requestPayout = async (shop, bank) => {
 
 export const listPayouts = async ({ status, page, limit }) => {
   const { currentPage, perPage, skip, take } = parsePagination(page, limit);
-  const where = status ? { status: String(status) } : {};
+  // "pending" is the admin's to-do list: a transfer on its way belongs there too
+  const where = !status ? {} : { status: status === PAYOUT_STATUS.PENDING ? { in: OPEN } : String(status) };
   const [total, payouts] = await Promise.all([
     prisma.payout.count({ where }),
     prisma.payout.findMany({
@@ -149,25 +154,31 @@ export const listPayouts = async ({ status, page, limit }) => {
       take,
     }),
   ]);
-  return { payouts, pagination: buildPaginationMeta(currentPage, perPage, total) };
+  return {
+    payouts: payouts.map((p) => ({ ...p, transfer: OPEN.includes(p.status) ? transferDetails(p, "PAYOUT") : null })),
+    can_transfer: payosReady(),
+    pagination: buildPaginationMeta(currentPage, perPage, total),
+  };
 };
 
-/** reference = the transfer was made; note = the request is refused and the money is available again. */
-export const resolvePayout = async ({ id, adminId, reference = null, note = null }) => {
+/** Closes a payout and tells the shop. Null when no row matches `where`. */
+export const closePayout = async (id, where, { adminId, reference = null, note = null }) => {
   const paid = Boolean(reference);
   const { count } = await prisma.payout.updateMany({
-    where: { id: BigInt(id), status: PAYOUT_STATUS.PENDING },
+    where: { id, ...where },
     data: {
       status: paid ? PAYOUT_STATUS.PAID : PAYOUT_STATUS.REJECTED,
       reference,
       note,
-      completed_by: BigInt(adminId),
+      gateway_error: null,
+      // A bank transfer already has the admin who sent it
+      ...(adminId && { completed_by: BigInt(adminId) }),
       completed_at: new Date(),
     },
   });
-  if (count === 0) throw new AppError("This withdrawal does not exist or is already closed", 409);
+  if (count === 0) return null;
   const payout = await prisma.payout.findUniqueOrThrow({
-    where: { id: BigInt(id) },
+    where: { id },
     include: { shop: { select: { owner_id: true } } },
   });
   await notifyUser({
@@ -179,5 +190,13 @@ export const resolvePayout = async ({ id, adminId, reference = null, note = null
     type: "SHOP",
     link: "/seller/finance",
   });
+  return payout;
+};
+
+/** reference = the transfer was made; note = the request is refused and the money is available again. */
+export const resolvePayout = async ({ id, adminId, reference = null, note = null }) => {
+  // Not while payOS is sending it: paying it by hand as well would pay twice
+  const payout = await closePayout(BigInt(id), { status: PAYOUT_STATUS.PENDING }, { adminId, reference, note });
+  if (!payout) throw new AppError("This withdrawal does not exist, is being sent, or is already closed", 409);
   return payout;
 };

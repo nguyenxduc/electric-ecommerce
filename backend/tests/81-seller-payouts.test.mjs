@@ -8,7 +8,7 @@ const admin = await login(ACCOUNTS.admin)
 const buyer = await prisma.user.findUnique({ where: { email: ACCOUNTS.buyer } })
 const RUN = Date.now()
 const DAY = 86_400_000
-const BANK = { bank_name: 'ACB', bank_account_no: '00112233', bank_account_name: 'TEST SELLER' }
+const BANK = { bank_bin: '970416', bank_account_no: '00112233', bank_account_name: 'TEST SELLER' }
 after(() => prisma.$disconnect())
 
 let n = 0

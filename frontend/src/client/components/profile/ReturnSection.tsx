@@ -5,7 +5,7 @@ import { apiErrorMessage } from '../../../lib/apiError'
 import { disputeReturn, requestReturn, saveRefundBankAccount, type Order } from '../../services/orderService'
 import { acceptImages, IMAGE_TYPES, MAX_IMAGES } from '../../utils/imageFiles'
 import { formatPrice } from '../../utils/formatMoney'
-import BankAccountForm, { type BankAccount } from '../common/BankAccountForm'
+import BankAccountForm, { type BankAccountInput } from '../common/BankAccountForm'
 import PhotoThumbs from '../common/PhotoThumbs'
 
 // The server decides (return.service.js); this only hides a button that would be refused
@@ -57,7 +57,7 @@ export default function ReturnSection({ orderId, status, request, refund, return
 
   const needsBank = !!refund?.needs_bank
   const saveBank = useMutation({
-    mutationFn: (bank: BankAccount) => saveRefundBankAccount(refund!.id, bank),
+    mutationFn: (bank: BankAccountInput) => saveRefundBankAccount(refund!.id, bank),
     onSuccess: () => {
       toast.success('Bank account saved')
       onChanged()

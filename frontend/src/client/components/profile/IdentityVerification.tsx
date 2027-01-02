@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { ScanFace, Loader2, ShieldAlert, RotateCcw } from 'lucide-react'
 import { apiErrorMessage, apiErrorResponse } from '../../../lib/apiError'
 import type { Shop } from '../../services/shopService'
+import IdentityPhotosForm from './IdentityPhotosForm'
 import { useMyShopVerification, useStartShopVerification } from '../../hooks/useShopVerification'
 
 // Khoi "Xac minh danh tinh" cho shop dang cho duyet. Dat -> shop tu duoc duyet.
@@ -67,11 +68,17 @@ const IdentityVerification = ({ shop }: { shop: Shop }) => {
         <ShieldAlert className="w-5 h-5 mt-0.5" />
         <div>
           <p className="font-medium">Identity check needs a manual review</p>
-          <p className="text-sm mt-1">We couldn't confirm your identity automatically. An admin will review your application.</p>
+          <p className="text-sm mt-1">
+            {data.mode === 'documents'
+              ? 'We have your photos. An admin will compare them and you will get a notification.'
+              : "We couldn't confirm your identity automatically. An admin will review your application."}
+          </p>
         </div>
       </div>
     )
   }
+
+  if (data.mode === 'documents') return <IdentityPhotosForm />
 
   const inProgress = v?.status === 'pending'
   return (

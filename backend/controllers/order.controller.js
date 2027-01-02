@@ -25,6 +25,7 @@ import {
 } from "../services/orderLifecycle.service.js";
 import { validateReceiver } from "../services/address.service.js";
 import { returnUntil } from "../services/return.service.js";
+import { BANK_TRANSFER_PREFIX } from "../services/refund.service.js";
 import { normalizeShippingAddress, quoteShippingForGroups } from "../services/shipping/index.js";
 import {
   assessCheckoutRisk,
@@ -691,6 +692,8 @@ export const getUserOrders = asyncHandler(async (req, res) => {
           completed_at: true,
           payment_id: true,
           gateway_error: true,
+          gateway_request_id: true,
+          bank_bin: true,
           bank_name: true,
           bank_account_no: true,
           bank_account_name: true,
@@ -709,9 +712,12 @@ export const getUserOrders = asyncHandler(async (req, res) => {
   res.json(
     orders.map((o) => {
       if (!o.refund) return { ...o, return_until: returnUntil(o) };
-      const { payment_id, gateway_error, ...refund } = o.refund;
+      const { payment_id, gateway_error, gateway_request_id, ...refund } = o.refund;
       // Cash, or the gateway did not take the refund: the money goes by bank transfer
-      const needs_bank = refund.status === REFUND_STATUS.PENDING && (!payment_id || Boolean(gateway_error));
+      const needs_bank =
+        refund.status === REFUND_STATUS.PENDING &&
+        (!payment_id || Boolean(gateway_error)) &&
+        !gateway_request_id?.startsWith(BANK_TRANSFER_PREFIX); // being sent to the account on file
       return { ...o, return_until: returnUntil(o), refund: { ...refund, needs_bank } };
     })
   );

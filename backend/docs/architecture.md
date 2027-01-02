@@ -683,8 +683,8 @@ stateDiagram-v2
 | `PATCH /returns/:id/resolve` `{action, note}` | seller of the order, admin |
 | `GET /returns?status&page&limit` | admin |
 | `GET /refunds?status&page&limit`, `PATCH /refunds/:id/complete` `{reference}` | admin |
-| `POST /refunds/:id/gateway`, `PATCH /refunds/:id/reopen` | admin |
-| `PUT /refunds/:id/bank-account` `{bank_name, bank_account_no, bank_account_name}` | the buyer it is owed to |
+| `POST /refunds/:id/gateway`, `PATCH /refunds/:id/reopen`, `POST /refunds/:id/transfer` | admin |
+| `PUT /refunds/:id/bank-account` `{bank_bin, bank_account_no, bank_account_name}` | the buyer it is owed to |
 
 The windows are in `services/return.service.js`. `services/refund.service.js` keeps the
 ledger (`refunds`): `oweRefund` writes the debt in the transaction that causes it, which is
@@ -700,8 +700,9 @@ No money moves by itself: an admin starts every refund.
   reached. Any other answer (timeout, unknown code, wrong signature) leaves it in `processing`: the admin
   looks the request id up in the gateway portal, then closes it or reopens it (after 2 minutes). Trying
   again blindly could pay twice.
-- **Cash on delivery**, or when the gateway refused: the buyer gives a bank account on the order page, an admin makes the transfer and
-  closes the row with its reference. Shops never see the account.
+- **Cash on delivery**, or when the gateway refused: the buyer gives a bank account on the order page (bank
+  from `constants/banks.js`, `GET /payments/banks`) and an admin sends the money by bank transfer, see
+  below. Shops never see the account.
 
 Tests: `77-order-input`, `78-returns-refunds`, `80-gateway-refunds`, e2e `37-returns-refunds`.
 
@@ -715,12 +716,29 @@ never has to come back. A cash order an admin marked delivered has no shipment a
 
 | Endpoint | Who |
 |---|---|
-| `GET /payouts/mine`, `POST /payouts/mine` `{bank_name, bank_account_no, bank_account_name}` | seller, own shop |
+| `GET /payouts/mine`, `POST /payouts/mine` `{bank_bin, bank_account_no, bank_account_name}` | seller, own shop |
 | `GET /payouts?status&page&limit` | admin |
-| `PATCH /payouts/:id/complete` `{reference}`, `PATCH /payouts/:id/reject` `{note}` | admin |
+| `POST /payouts/:id/transfer`, `PATCH /payouts/:id/complete` `{reference}`, `PATCH /payouts/:id/reject` `{note}` | admin |
 
 A request takes the whole balance, one open request per shop (the shop row is locked), active shops only.
-The bank transfer itself is made by hand. Tests: `81-seller-payouts`, e2e `38-seller-payout`.
+Tests: `81-seller-payouts`, e2e `38-seller-payout`.
+
+### Bank transfers (refunds and payouts)
+
+Both ledgers are paid in one of two ways:
+
+- **By QR:** `lib/vietqr.js` builds a VietQR code with the account, the amount in VND and a message
+  (`NGX REFUND 12`). The admin scans it with a banking app, then records the reference.
+- **Through payOS** (`PAYOS_PAYOUT_*` set): `services/bankTransfer.service.js` claims the row
+  (`processing`, id `BTR...`/`BTP...` in `gateway_request_id`) and orders the transfer with `lib/payos.js`.
+  payOS answers before the money arrives, so the job `sync-bank-transfers` (every 2 minutes) asks for the
+  result: `SUCCEEDED` closes the row, `FAILED`/`CANCELLED`/`REVERSED` puts it back with the reason and tells
+  the admins.
+
+Money never goes out twice. While a row is `processing` an admin can neither close, refuse nor reopen it. It
+goes back when payOS reports a failure, when payOS said no and has no order with our id 2 minutes later, or when
+payOS was silent and has none after 10 minutes. In the last case the next try looks the order up first and uses
+the same id, which payOS accepts once. payOS has no sandbox. Test: `84-bank-transfers` (payOS faked).
 
 ### Van don dieu khien don hang
 
@@ -892,6 +910,15 @@ da bo `proofs`/`verification_data`). Server khong luu anh giay to.
 
 Test: `tests/68-shop-kyc` (Shufti chay trong tien trinh, `fetch` gia lap), e2e
 `30-seller-kyc`.
+
+**`KYC_PROVIDER=documents`** (`services/kyc/documents.js`) needs no outside service: the applicant sends photos
+(`POST /shops/me/verification/documents`, `front`, `selfie`, optional `back`), the attempt becomes `review` and an
+admin compares them (`GET /shops/admin/:id/identity`), then approves or rejects the shop. The photos are
+Cloudinary `authenticated` images: no public URL, signed links that end after 5 minutes, every look is in the audit
+log (`SHOP_KYC_VIEW`). They are deleted when the shop is rejected, new photos are sent or an admin deletes the
+account; an approved shop keeps them. Their ids are saved before the upload, so the daily job
+`purge-identity-photos` can delete what was left behind when Cloudinary or the server was down.
+Test: `85-identity-photos`.
 
 With `NODE_ENV=production` a simulated "Pass" never opens the shop: the applicant picks that result, so it
 is stored as `review` and an admin decides (test `68-shop-kyc`).

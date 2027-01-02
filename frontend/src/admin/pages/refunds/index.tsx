@@ -3,9 +3,16 @@ import { toast } from 'sonner'
 import AdminPagination from '../../components/common/AdminPagination'
 import Modal from '../../components/common/Modal'
 import SkeletonTable from '../../components/common/SkeletonTable'
-import { useAdminRefunds, useCompleteRefund, useReopenRefund, useSendGatewayRefund } from '../../hooks'
+import { PayosStatus, PayosTransferModal, TransferQr } from '../../components/common/BankTransferParts'
+import {
+  useAdminRefunds,
+  useCompleteRefund,
+  useReopenRefund,
+  useSendGatewayRefund,
+  useTransferRefund
+} from '../../hooks'
 import { errMsg } from '../../services/opsService'
-import type { AdminRefund } from '../../services/returnRefundService'
+import { isPayosTransfer, type AdminRefund } from '../../services/returnRefundService'
 import { formatPrice } from '../../../client/utils/formatMoney'
 
 const STATUSES = ['pending', 'done']
@@ -29,6 +36,8 @@ export default function AdminRefundsPage() {
   const complete = useCompleteRefund()
   const gateway = useSendGatewayRefund()
   const reopen = useReopenRefund()
+  const [wiring, setWiring] = useState<AdminRefund | null>(null)
+  const transfer = useTransferRefund()
   const pg = data?.pagination
   const close = () => {
     setTarget(null)
@@ -40,8 +49,10 @@ export default function AdminRefundsPage() {
       <div>
         <h1 className="text-xl font-semibold">Refunds</h1>
         <p className="text-sm text-gray-500">
-          Orders paid online can be refunded through their gateway here. For cash orders, make the bank transfer first,
-          then record its reference.
+          Orders paid online can be refunded through their gateway here.{' '}
+          {data?.can_transfer
+            ? 'For cash orders, payOS sends the money to the bank account the buyer gave.'
+            : 'For cash orders, "Pay by QR" shows a code for your banking app. Make the transfer first, then record its reference.'}
         </p>
       </div>
 
@@ -103,8 +114,15 @@ export default function AdminRefundsPage() {
                   <td className="p-3 whitespace-nowrap">
                     {r.status === 'done' ? (
                       r.reference
+                    ) : isPayosTransfer(r) ? (
+                      <PayosStatus row={r} />
                     ) : (
                       <div className="flex gap-2">
+                        {r.status === 'pending' && r.transfer && data.can_transfer && (
+                          <button className="px-2 py-1 bg-gray-900 text-white rounded text-xs" onClick={() => setWiring(r)}>
+                            Send with payOS
+                          </button>
+                        )}
                         {r.status === 'processing' ? (
                           <button
                             className="px-2 py-1 border rounded text-xs disabled:opacity-50"
@@ -129,20 +147,20 @@ export default function AdminRefundsPage() {
                           )
                         )}
                         <button
-                          className={`px-2 py-1 rounded text-xs ${gatewayOf(r) ? 'border' : 'bg-gray-900 text-white'}`}
+                          className="px-2 py-1 border rounded text-xs"
                           onClick={() => setTarget(r)}
                         >
-                          Mark as sent
+                          {r.status === 'pending' && r.transfer ? 'Pay by QR' : 'Mark as sent'}
                         </button>
                       </div>
                     )}
-                    {r.status === 'processing' && (
+                    {r.status === 'processing' && !isPayosTransfer(r) && (
                       <p className="mt-1 max-w-64 whitespace-normal text-xs text-orange-700">
                         Result unknown. Look for request {r.gateway_request_id} in the {gatewayOf(r)} portal before you
                         choose.
                       </p>
                     )}
-                    {r.status !== 'done' && r.gateway_error && (
+                    {r.status !== 'done' && !isPayosTransfer(r) && r.gateway_error && (
                       <p className="mt-1 max-w-64 whitespace-normal text-xs text-red-700">{r.gateway_error}</p>
                     )}
                   </td>
@@ -197,6 +215,15 @@ export default function AdminRefundsPage() {
         </Modal>
       )}
 
+      {wiring && (
+        <PayosTransferModal
+          title={`Refund for ${orderOf(wiring)}`}
+          row={wiring}
+          send={transfer}
+          onClose={() => setWiring(null)}
+        />
+      )}
+
       {target && (
         <Modal
           open
@@ -232,6 +259,7 @@ export default function AdminRefundsPage() {
             Confirm that you sent {formatPrice(target.amount)} to {target.user.name || target.user.email}. This cannot
             be undone.
           </p>
+          {target.status === 'pending' && <TransferQr row={target} />}
           <label className="mt-3 block text-sm text-gray-600">
             Transfer reference (shown to the buyer)
             <input

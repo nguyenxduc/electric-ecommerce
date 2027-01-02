@@ -435,6 +435,7 @@ erDiagram
     string reason
     string status
     string reference
+    string bank_bin
     string bank_name
     string bank_account_no
     string bank_account_name

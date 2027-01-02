@@ -1,3 +1,4 @@
+import { BANKS } from "../constants/banks.js";
 import {
   ProductCode,
   IpnSuccess,
@@ -70,6 +71,11 @@ const getSettingValue = async (key, defaultValue = null) => {
 export const getPaymentMethods = asyncHandler(async (_req, res) => {
   res.json({ success: true, data: { methods: await availablePaymentMethods() } });
 });
+
+// GET /api/payments/banks - banks a refund or payout can be sent to
+export const getBanks = (_req, res) => {
+  res.set("Cache-Control", "public, max-age=86400").json({ success: true, data: BANKS });
+};
 
 export const createVnpayPayment = asyncHandler(async (req, res) => {
   if (!hasVnpayConfig()) {

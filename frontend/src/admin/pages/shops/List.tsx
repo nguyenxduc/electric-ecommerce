@@ -509,6 +509,51 @@ export default function AdminShopsList() {
 }
 
 // Ho so dang ky ban hang (wizard o trang Profile) de admin duyet co can cu
+const PHOTO_LABEL = { front: 'Document, front', back: 'Document, back', selfie: 'Selfie' }
+
+/** Loaded on request only: each look at somebody's documents is in the audit log. */
+function IdentityPhotos({ shopId }: { shopId: number }) {
+  const photos = useMutation({
+    mutationFn: () => adminShopService.identityPhotos(shopId),
+    onError: err => toast.error(apiErrorMessage(err, 'Failed to load the identity photos'))
+  })
+  return (
+    <div>
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Identity</h4>
+      {!photos.data ? (
+        <button
+          className="px-3 py-1.5 text-sm border rounded disabled:opacity-50"
+          disabled={photos.isPending}
+          onClick={() => photos.mutate()}
+        >
+          {photos.isPending ? 'Loading...' : 'Show identity photos'}
+        </button>
+      ) : photos.data.documents.length === 0 ? (
+        <p className="text-sm text-amber-800">The owner has not sent identity photos.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            {photos.data.documents.map(d => (
+              <a key={d.kind} href={d.url} target="_blank" rel="noreferrer" className="block text-xs text-gray-600">
+                <img
+                  src={d.url}
+                  alt={PHOTO_LABEL[d.kind]}
+                  referrerPolicy="no-referrer"
+                  className="mb-1 h-28 w-full rounded border object-cover"
+                />
+                {PHOTO_LABEL[d.kind]}
+              </a>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-gray-500">
+            Sent {fmtDate(photos.data.submitted_at!)}. Check that the face, the name and the owner of the shop match.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 function ShopReviewModal({
   shop,
   onClose,
@@ -580,6 +625,7 @@ function ShopReviewModal({
               </dl>
             </div>
           ))}
+          <IdentityPhotos shopId={shop.id} />
         </div>
         {shop.status === 'pending' && (
           <div className="flex justify-end gap-2 p-5 border-t">

@@ -22,7 +22,7 @@ test('seller withdraws the available balance', async ({ browser }) => {
     await expect(seller.getByText('Withdrawal requested').last()).toBeVisible()
   }
   await seller.getByRole('button', { name: 'Withdraw', exact: true }).click()
-  await seller.getByLabel('Bank', { exact: true }).fill('ACB')
+  await seller.getByRole('combobox', { name: 'Bank', exact: true }).selectOption({ label: 'ACB' })
   await seller.getByLabel('Account number').fill('0011223344')
   await seller.getByLabel('Account holder').fill('TECH WORLD')
   await shot(seller, 'seller-payout-form')
@@ -46,7 +46,9 @@ test('seller withdraws the available balance', async ({ browser }) => {
   await ask()
 
   await admin.reload()
-  await row.getByRole('button', { name: 'Mark as paid' }).click()
+  await row.getByRole('button', { name: 'Pay by QR' }).click()
+  await expect(admin.getByText(/^NGX PAYOUT \d+$/)).toBeVisible()
+  await shot(admin, 'admin-payout-qr')
   await admin.getByLabel(/Transfer reference/).fill('FT-E2E-38')
   await admin.getByRole('button', { name: 'Confirm' }).click()
   await expect(admin.getByText('Payout recorded, the shop is notified')).toBeVisible()

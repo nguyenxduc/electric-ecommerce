@@ -1,3 +1,4 @@
+import { forgetOwnerDocuments } from "../services/kyc/documents.js";
 import { disconnectUser } from "../lib/io.js";
 import { SHOP_STATUS } from "../constants/status.js";
 import { prisma } from "../lib/db.js";
@@ -216,6 +217,7 @@ export const deleteCustomer = asyncHandler(async (req, res) => {
     where: { id },
     data: { deleted_at: new Date() },
   });
+  await forgetOwnerDocuments(id);
   res.json({ message: "Customer deleted successfully" });
 });
 

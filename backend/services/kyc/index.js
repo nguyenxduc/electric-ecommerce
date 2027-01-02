@@ -10,6 +10,8 @@ import { writeAuditLog } from "../audit.service.js";
 import { approveShopTx, rejectShopTx, afterApproved, afterRejected } from "../shopLifecycle.service.js";
 import * as mock from "./providers/mock.js";
 import * as shufti from "./providers/shufti.js";
+import { checkDocumentFiles, storeDocuments } from "./documents.js";
+import { privateImagesReady } from "../../lib/cloudinary.js";
 
 export const KYC_STATUS = {
   PENDING: "pending",
@@ -27,9 +29,10 @@ const RESULT_GRACE_MINUTES = 10;
 const PROVIDERS = { mock, shufti };
 
 /**
- * Che do dang bat: mock | shufti | off. Mac dinh mock de may dev/partner demo duoc.
+ * Che do dang bat: mock | shufti | documents | off. Mac dinh mock de may dev/partner demo duoc.
  * Gia lap cho nguoi dung tu chon "Dat" nen bi tat tren production, tru khi
  * may demo dat KYC_MOCK_ALLOWED=1. Thieu key Shufti -> off (khong lui ve gia lap).
+ * documents: photos checked by an admin, needs Cloudinary to store them.
  */
 export const getKycMode = (env = process.env) => {
   const mode = (env.KYC_PROVIDER || "mock").trim().toLowerCase();
@@ -39,6 +42,7 @@ export const getKycMode = (env = process.env) => {
   if (mode === "shufti") {
     return shufti.SHUFTI_REQUIRED_ENV.every((k) => env[k]) ? "shufti" : "off";
   }
+  if (mode === "documents") return privateImagesReady() ? "documents" : "off";
   return "off";
 };
 
@@ -107,14 +111,9 @@ const refreshFromShufti = async (v) => {
   }
 };
 
-/**
- * Tao lan xac minh cho shop pending cua user. Dang co lan con han -> tra lai lan do.
- * Toi da 3 lan / shop / 24h. Dich vu loi -> xoa ban ghi (khong tinh luot), 503.
- */
-export const startMyVerification = async (owner) => {
-  const mode = getKycMode();
-  if (mode === "off") throw new AppError("Identity verification is not enabled", 409);
-  const shop = await findOwnShop(owner.id);
+/** Opens an attempt for the pending shop of this owner, or returns the open one. At most 3 per shop in 24 h. */
+const openAttempt = async (ownerId, mode) => {
+  const shop = await findOwnShop(ownerId);
   if (shop.status !== SHOP_STATUS.PENDING) {
     throw new AppError("Only shops under review can be verified", 409);
   }
@@ -140,6 +139,36 @@ export const startMyVerification = async (owner) => {
     });
     return { row: created, reused: false };
   });
+  return { shop, row, reused };
+};
+
+const unavailable = (row, err) => {
+  console.warn(`[kyc] could not start the verification (${row.reference}): ${err.message}`);
+  return new AppError(
+    "Identity verification is temporarily unavailable. Your application stays in review and an admin will check it.",
+    503,
+    { code: "KYC_UNAVAILABLE" }
+  );
+};
+
+/** files: { front, back, selfie } paths. The photos wait for an admin. */
+export const submitMyDocuments = async (owner, files) => {
+  const mode = getKycMode();
+  if (mode !== "documents") throw new AppError("Identity photos are not enabled", 409);
+  checkDocumentFiles(files);
+  const { shop, row, reused } = await openAttempt(owner.id, mode);
+  if (reused) throw new AppError("Your photos are already being sent", 409);
+  try {
+    return { mode, verification: publicView(await storeDocuments(shop, row, files)) };
+  } catch (err) {
+    throw err instanceof AppError ? err : unavailable(row, err);
+  }
+};
+
+export const startMyVerification = async (owner) => {
+  const mode = getKycMode();
+  if (!PROVIDERS[mode]) throw new AppError("Identity verification is not enabled", 409);
+  const { shop, row, reused } = await openAttempt(owner.id, mode);
   // Lan dang mo (ke ca dang tao do request song song) -> tra lai, khong goi dich vu lan nua
   if (reused) return { mode, verification: publicView(row) };
 
@@ -155,13 +184,9 @@ export const startMyVerification = async (owner) => {
     });
     return { mode, verification: publicView(updated) };
   } catch (err) {
+    // The attempt does not count
     await prisma.shopVerification.deleteMany({ where: { id: row.id, status: KYC_STATUS.PENDING } });
-    console.warn(`[kyc] could not start the verification (${row.reference}): ${err.message}`);
-    throw new AppError(
-      "Identity verification is temporarily unavailable. Your application stays in review and an admin will check it.",
-      503,
-      { code: "KYC_UNAVAILABLE" }
-    );
+    throw unavailable(row, err);
   }
 };
 

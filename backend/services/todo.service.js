@@ -59,7 +59,7 @@ export const getAdminTodo = async () => {
     prisma.productReport.count({ where: { status: "open" } }),
     prisma.returnRequest.count({ where: { status: RETURN_STATUS.DISPUTED } }),
     prisma.refund.count({ where: { status: { not: REFUND_STATUS.DONE } } }),
-    prisma.payout.count({ where: { status: PAYOUT_STATUS.PENDING } }),
+    prisma.payout.count({ where: { status: { in: [PAYOUT_STATUS.PENDING, PAYOUT_STATUS.PROCESSING] } } }),
   ]);
   return {
     shops_pending,

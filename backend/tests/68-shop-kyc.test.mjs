@@ -14,6 +14,7 @@ import {
   getMyVerification,
   handleShuftiCallback
 } from '../services/kyc/index.js'
+import { privateImagesReady } from '../lib/cloudinary.js'
 import { verifySignature, mapEvent } from '../services/kyc/providers/shufti.js'
 
 const admin = await login(ACCOUNTS.admin)
@@ -72,6 +73,7 @@ test('che do KYC: mac dinh mock, tat gia lap tren production, thieu key Shufti t
   assert.equal(getKycMode({ KYC_PROVIDER: 'mock', NODE_ENV: 'production' }), 'off')
   assert.equal(getKycMode({ KYC_PROVIDER: 'mock', NODE_ENV: 'production', KYC_MOCK_ALLOWED: '1' }), 'mock')
   assert.equal(getKycMode({ KYC_PROVIDER: 'shufti' }), 'off')
+  assert.equal(getKycMode({ KYC_PROVIDER: 'documents' }), privateImagesReady() ? 'documents' : 'off')
   assert.equal(getKycMode({ KYC_PROVIDER: 'shufti', SHUFTI_CLIENT_ID: 'a', SHUFTI_SECRET_KEY: 'b' }), 'shufti')
 })
 

@@ -69,7 +69,7 @@ test('return: refuse, dispute, approve, refund', async ({ browser }) => {
   await expect(buyer.page.getByText('This order was returned.')).toBeVisible()
   await expect(buyer.page.getByText(/being processed/)).toBeVisible()
   // Cash order: the buyer says where the money should go
-  await buyer.page.getByLabel('Bank', { exact: true }).fill('Vietcombank')
+  await buyer.page.getByRole('combobox', { name: 'Bank', exact: true }).selectOption({ label: 'Vietcombank' })
   await buyer.page.getByLabel('Account number').fill('0123456789')
   await buyer.page.getByLabel('Account holder').fill('BOB TRAN')
   await shot(buyer.page, 'buyer-refund-bank')
@@ -80,7 +80,8 @@ test('return: refuse, dispute, approve, refund', async ({ browser }) => {
   const refund = admin.page.getByRole('row').filter({ hasText: order.order_number })
   await expect(refund).toContainText('Send to 0123456789, Vietcombank, BOB TRAN')
   await expect(refund.getByRole('button', { name: /Refund with/ })).toHaveCount(0)
-  await refund.getByRole('button', { name: 'Mark as sent' }).click()
+  await refund.getByRole('button', { name: 'Pay by QR' }).click()
+  await expect(admin.page.getByRole('img', { name: 'VietQR code of this transfer' })).toBeVisible()
   await admin.page.getByLabel(/Transfer reference/).fill('FT-E2E-37')
   await shot(admin.page, 'admin-refunds')
   await admin.page.getByRole('button', { name: 'Confirm' }).click()

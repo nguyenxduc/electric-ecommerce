@@ -183,14 +183,14 @@ test('cash orders: no gateway, the buyer gives a bank account only the admin rea
   const refund = await owed({ provider: 'cod' })
   await assert.rejects(send(refund), /not paid online/)
 
-  const bank = { bank_name: ' Vietcombank ', bank_account_no: '0123 456-789', bank_account_name: 'JANE SMITH' }
+  const bank = { bank_bin: '970436', bank_account_no: '0123 456-789', bank_account_name: 'JANE SMITH' }
   const put = (token, body) => http(`/refunds/${refund.id}/bank-account`, { method: 'PUT', token, body })
   const mine = await http('/auth/login', { method: 'POST', body: { email: ACCOUNTS.buyer, password: 'password123' } })
   const token = mine.json.data.accessToken
   assert.equal((await put(undefined, bank)).status, 401)
   assert.equal((await put(await login(ACCOUNTS.buyer2), bank)).status, 404, 'someone else')
   assert.equal((await put(token, { ...bank, bank_account_no: '12x' })).status, 400)
-  assert.equal((await put(token, { ...bank, bank_name: { a: 1 } })).status, 400)
+  assert.equal((await put(token, { ...bank, bank_bin: '123456' })).status, 400)
   assert.equal((await put(token, bank)).status, 200)
   const row = await fresh(refund)
   assert.equal(row.bank_account_no, '0123456789')

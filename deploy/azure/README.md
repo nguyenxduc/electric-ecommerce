@@ -51,6 +51,10 @@ version: `./deploy.sh <host> <7-character commit>`. Migrations are not undone.
 - VNPay: register `https://<host>/api/payments/vnpay-ipn` as the IPN URL in the merchant portal.
 - An admin can take MoMo or VNPay off the checkout page in Settings ("Offer MoMo at checkout"), for example
   while the gateway is down.
+- Real identity checks: `KYC_PROVIDER=documents`. Applicants send photos, an admin compares them in
+  Shops, tab "Needs review". It needs the `CLOUDINARY_*` keys.
+- Refunds and payouts through payOS: set the `PAYOS_PAYOUT_*` keys and add the IP of the VM to the payout
+  channel at my.payos.vn. payOS has no sandbox, so this moves real money. Without the keys admins pay by QR code.
 - The mock KYC page is off in production. To show it in a demo, set `KYC_PROVIDER=mock` and
   `KYC_MOCK_ALLOWED=1`.
 

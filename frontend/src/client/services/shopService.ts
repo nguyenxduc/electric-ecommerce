@@ -145,7 +145,7 @@ export const getFollowedShops = async (params?: { page?: number; limit?: number 
 }
 
 // ---- Xac minh danh tinh chu shop (KYC) ----
-export type KycMode = 'mock' | 'shufti' | 'off'
+export type KycMode = 'mock' | 'shufti' | 'documents' | 'off'
 export type KycStatus = 'pending' | 'accepted' | 'declined' | 'review' | 'expired'
 export type ShopVerification = {
   reference: string
@@ -169,6 +169,17 @@ export const getMyShopVerification = async (): Promise<MyShopVerification> => {
 export const startShopVerification = async (): Promise<{ mode: KycMode; verification: ShopVerification }> => {
   const res = await axiosClient.post('/shops/me/verification')
   return res.data?.data
+}
+
+export type IdentityPhotos = { front: File; back?: File | null; selfie: File }
+/** An admin compares the photos, so the result does not come right away. */
+export const sendIdentityPhotos = async (photos: IdentityPhotos) => {
+  const form = new FormData()
+  for (const [k, file] of Object.entries(photos)) if (file) form.append(k, file)
+  await axiosClient.post('/shops/me/verification/documents', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120_000
+  })
 }
 
 export const completeMockVerification = async (payload: {

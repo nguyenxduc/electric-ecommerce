@@ -48,6 +48,10 @@ export const adminShopService = {
   list(params?: { status?: string; kyc?: 'review'; search?: string; page?: number; limit?: number }) {
     return axiosClient.get<AdminShopListResponse>('/shops/admin/all', { params })
   },
+  /** Every call is written to the audit log; the links work for 5 minutes. */
+  async identityPhotos(id: number): Promise<{ submitted_at: string | null; documents: { kind: 'front' | 'back' | 'selfie'; url: string }[] }> {
+    return (await axiosClient.get(`/shops/admin/${id}/identity`)).data.data
+  },
   approve(id: number) {
     return axiosClient.patch(`/shops/admin/${id}/approve`, {})
   },

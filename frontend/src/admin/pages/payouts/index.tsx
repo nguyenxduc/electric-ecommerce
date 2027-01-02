@@ -4,7 +4,8 @@ import AdminPagination from '../../components/common/AdminPagination'
 import Modal from '../../components/common/Modal'
 import ReasonModal from '../../components/common/ReasonModal'
 import SkeletonTable from '../../components/common/SkeletonTable'
-import { useAdminPayouts, useCompletePayout, useRejectPayout } from '../../hooks'
+import { PayosStatus, PayosTransferModal, TransferQr } from '../../components/common/BankTransferParts'
+import { useAdminPayouts, useCompletePayout, useRejectPayout, useTransferPayout } from '../../hooks'
 import { errMsg } from '../../services/opsService'
 import type { AdminPayout } from '../../../seller/services/payoutService'
 import { formatPrice } from '../../../client/utils/formatMoney'
@@ -16,10 +17,12 @@ export default function AdminPayoutsPage() {
   const [page, setPage] = useState(1)
   const [paying, setPaying] = useState<AdminPayout | null>(null)
   const [refusing, setRefusing] = useState<AdminPayout | null>(null)
+  const [sending, setSending] = useState<AdminPayout | null>(null)
   const [reference, setReference] = useState('')
   const { data, isLoading } = useAdminPayouts({ status, page, limit: 10 })
   const complete = useCompletePayout()
   const reject = useRejectPayout()
+  const transfer = useTransferPayout()
   const pg = data?.pagination
   const close = () => {
     setPaying(null)
@@ -31,7 +34,9 @@ export default function AdminPayoutsPage() {
       <div>
         <h1 className="text-xl font-semibold">Seller Payouts</h1>
         <p className="text-sm text-gray-500">
-          This page does not move money. Make the bank transfer first, then record its reference.
+          {data?.can_transfer
+            ? 'payOS sends the money when you press "Send with payOS". You can also transfer it yourself and record the reference.'
+            : '"Pay by QR" shows a code for your banking app. Make the transfer first, then record its reference.'}
         </p>
       </div>
 
@@ -82,10 +87,17 @@ export default function AdminPayoutsPage() {
                   </td>
                   <td className="p-3">{new Date(p.created_at).toLocaleDateString()}</td>
                   <td className="p-3">
-                    {p.status === 'pending' ? (
+                    {p.status === 'processing' ? (
+                      <PayosStatus row={p} />
+                    ) : p.status === 'pending' ? (
                       <div className="flex gap-2 whitespace-nowrap">
-                        <button className="px-2 py-1 bg-gray-900 text-white rounded text-xs" onClick={() => setPaying(p)}>
-                          Mark as paid
+                        {p.transfer && data.can_transfer && (
+                          <button className="px-2 py-1 bg-gray-900 text-white rounded text-xs" onClick={() => setSending(p)}>
+                            Send with payOS
+                          </button>
+                        )}
+                        <button className="px-2 py-1 border rounded text-xs" onClick={() => setPaying(p)}>
+                          {p.transfer ? 'Pay by QR' : 'Mark as paid'}
                         </button>
                         <button className="px-2 py-1 border rounded text-xs" onClick={() => setRefusing(p)}>
                           Refuse
@@ -93,6 +105,9 @@ export default function AdminPayoutsPage() {
                       </div>
                     ) : (
                       (p.reference ?? p.note)
+                    )}
+                    {p.status === 'pending' && p.gateway_error && (
+                      <p className="mt-1 max-w-64 text-xs text-red-700">{p.gateway_error}</p>
                     )}
                   </td>
                 </tr>
@@ -145,6 +160,7 @@ export default function AdminPayoutsPage() {
             Confirm that you sent {formatPrice(paying.amount)} to {paying.bank_account_name}, {paying.bank_account_no} (
             {paying.bank_name}). This cannot be undone.
           </p>
+          <TransferQr row={paying} />
           <label className="mt-3 block text-sm text-gray-600">
             Transfer reference (shown to the shop)
             <input
@@ -155,6 +171,14 @@ export default function AdminPayoutsPage() {
             />
           </label>
         </Modal>
+      )}
+      {sending && (
+        <PayosTransferModal
+          title={`Payout to ${sending.shop.name}`}
+          row={sending}
+          send={transfer}
+          onClose={() => setSending(null)}
+        />
       )}
       {refusing && (
         <ReasonModal

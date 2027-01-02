@@ -9,6 +9,7 @@ import { fetchMyPayouts, requestPayout } from '../../services/payoutService'
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: 'Waiting', cls: 'bg-yellow-100 text-yellow-800' },
+  processing: { label: 'On its way', cls: 'bg-blue-100 text-blue-800' },
   paid: { label: 'Paid', cls: 'bg-green-100 text-green-700' },
   rejected: { label: 'Refused', cls: 'bg-red-100 text-red-700' }
 }
