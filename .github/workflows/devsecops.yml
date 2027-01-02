@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: devsecops-${{ github.ref }}
+  # On main every run is on its own: a deploy that waits for approval must not hold up the next push
+  group: devsecops-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   # Khong huy run tren main: huy giua Push va Sign se de lai image chua ky tren GHCR.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -255,3 +256,57 @@ jobs:
           subject-name: ${{ env.IMAGE_NAME }}
           subject-digest: ${{ env.IMAGE_DIGEST }}
           push-to-registry: true
+
+  # Runs deploy/azure/deploy.sh once a reviewer approves (environment "production", main only).
+  # Setup, and what the identity may do: deploy/azure/setup-cd.sh.
+  deploy:
+    name: Deploy to Azure
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_HOST }}
+    permissions:
+      contents: read
+      id-token: write # sign in to Azure (OIDC)
+      attestations: read # deploy.sh verifies the provenance of the images
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse an older release
+        run: |
+          [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ] ||
+            { echo "::error::main has a newer commit, approve that run instead"; exit 1; }
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Open SSH for this runner
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; echo "$SSH_PRIVATE_KEY" > ~/.ssh/ngx_azure; echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts)
+          az network nsg rule update -g ngx-shop --nsg-name shop-nsg -n ssh-deploy -o none \
+            --access Allow --source-address-prefixes "$(curl -fsS4 --retry 3 https://api.ipify.org)"
+          for _ in $(seq 20); do
+            ssh -i ~/.ssh/ngx_azure -o BatchMode=yes -o ConnectTimeout=5 "azureuser@$HOST" true && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/azure/deploy.sh "$HOST"
+      - name: Close SSH
+        if: always()
+        run: >
+          az network nsg rule update -g ngx-shop --nsg-name shop-nsg -n ssh-deploy -o none
+          --access Deny --source-address-prefixes '*'

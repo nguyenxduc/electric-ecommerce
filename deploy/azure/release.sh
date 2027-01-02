@@ -3,6 +3,10 @@
 set -eu
 cd "$(dirname "$0")"
 
+# The pipeline and a person may both start a release
+exec 9>.release.lock
+flock -n 9 || { echo "Another release is running" >&2; exit 1; }
+
 docker compose pull --quiet
 docker compose up -d --wait db
 sql() { docker compose exec -T db psql -U postgres -d ecommerce -Atc "$1"; }

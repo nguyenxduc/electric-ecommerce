@@ -54,15 +54,16 @@ case "$*" in
   *BACKUP_ONCE*) [ -z "$BACKUP_FAILS" ] || exit 1;;
 esac`
   )
+  fake('flock', 'exit ${LOCKED:-0}')
   const release = env => {
-    fs.rmSync(path.join(dir, 'calls.log'), { force: true })
+    fs.writeFileSync(path.join(dir, 'calls.log'), '')
     const { status } = run('release.sh', { DB_FAILS: '', BACKUP_FAILS: '', ...env })
     const calls = fs.readFileSync(path.join(dir, 'calls.log'), 'utf8')
     return { status, migrated: /run --rm migrate/.test(calls), backedUp: /BACKUP_ONCE/.test(calls) }
   }
 
   assert.deepEqual(release({}), { status: 0, migrated: true, backedUp: true })
-  for (const env of [{ BACKUP_FAILS: '1' }, { DB_FAILS: '1' }]) {
+  for (const env of [{ BACKUP_FAILS: '1' }, { DB_FAILS: '1' }, { LOCKED: '1' }]) {
     const r = release(env)
     assert.notEqual(r.status, 0, JSON.stringify(env))
     assert.equal(r.migrated, false, `${JSON.stringify(env)} must not migrate`)

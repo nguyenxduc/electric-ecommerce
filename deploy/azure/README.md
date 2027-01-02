@@ -27,9 +27,19 @@ ssh -i ~/.ssh/ngx_azure azureuser@<host> grep SEED shop/.env
 
 ## New release
 
-Push to `main`, wait for the DevSecOps workflow to finish, then run `./deploy.sh <host>`. It checks the
-build provenance of the images, backs up the database, migrates and restarts. To go back to an older
+Push to `main`. When every check has passed, the job "Deploy to Azure" of the DevSecOps workflow waits:
+open the run on GitHub, press **Review deployments**, tick `production` and approve. The job opens SSH for
+its own IP, runs `deploy.sh` and closes SSH again. It refuses a commit that is no longer the newest on `main`.
+
+`deploy.sh` checks the build provenance of the images, backs up the database, migrates and restarts. It
+also works from your computer: `./deploy.sh <host>` once the images are published. To go back to an older
 version: `./deploy.sh <host> <7-character commit>`. Migrations are not undone.
+
+Once per server, after `provision.sh`: `./setup-cd.sh <host>` (needs `az login` and `gh auth login`). It
+creates an Azure identity that can only change the firewall rule `ssh-deploy`, the GitHub environment
+`production` with you as the approver, and an SSH key for the pipeline. Run it again to replace that key.
+To switch the pipeline off: `az identity delete -g ngx-shop -n ngx-deploy`, and remove the line
+`ngx-deploy` from `~/.ssh/authorized_keys` on the VM.
 
 ## Operations
 
